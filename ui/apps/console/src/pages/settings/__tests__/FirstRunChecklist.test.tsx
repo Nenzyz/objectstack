@@ -539,7 +539,8 @@ describe('the basics: one form, pre-filled from the browser, written by one Save
     expect((within(editor).getByLabelText('Organization name') as HTMLInputElement).value).toBe('');
     const shown = within(editor)
       .getAllByRole('combobox')
-      .map((box) => (box as HTMLInputElement).value || box.textContent);
+      // The currency picker's trigger is a <button value="CNY">: its label is the text.
+      .map((box) => (box.tagName === 'INPUT' ? (box as HTMLInputElement).value : box.textContent));
     expect(shown).toEqual(expect.arrayContaining(['CNY — Chinese Yuan']));
     expect(shown).toHaveLength(4);
     await settle();
