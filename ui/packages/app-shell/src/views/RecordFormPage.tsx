@@ -439,6 +439,7 @@ export function RecordFormPage({ mode }: RecordFormPageProps) {
                   key={`${mode}:${objectName}:${recordId ?? 'new'}`}
                   schema={{
                     type: 'object-form',
+                    validationMode: 'onTouched',
                     formType: 'simple',
                     objectName: objectDef.name,
                     mode,
