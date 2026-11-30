@@ -1296,6 +1296,9 @@ export class ObjectRegistrationFacet {
         (authored ??= new Set()).add(key);
       }
     }
+    const ownerFiles = (owner as { enable?: { files?: boolean } }).enable?.files;
+    const baseFiles = (baseDefinition as { enable?: { files?: boolean } }).enable?.files;
+    if (ownerFiles !== baseFiles) (authored ??= new Set()).add('enable.files');
     return authored;
   }
 

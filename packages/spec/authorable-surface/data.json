@@ -731,6 +731,7 @@
     "data/ObjectDependencyNode:object",
     "data/ObjectDependencyNode:references",
     "data/ObjectExtension:description",
+    "data/ObjectExtension:enable",
     "data/ObjectExtension:extend",
     "data/ObjectExtension:fieldPatches",
     "data/ObjectExtension:fields",
