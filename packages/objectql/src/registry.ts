@@ -305,6 +305,12 @@ function mergeObjectDefinitions(
     merged.description = extension.description;
   }
 
+  // Additive `enable.files: true`: never clears a base flag. A tenant-authored
+  // `files` yields like the scalars above (ADR-0029 D9.2a).
+  if (extension.enable?.files === true && !yields('enable.files')) {
+    merged.enable = { ...base.enable, files: true } as ServiceObject['enable'];
+  }
+
   // [ADR-0146 D10, second rule] The extension's display patches of the
   // owner's own fields (`ownFields`) — never of a field an extension adds,
   // whatever the priorities, or the answer would depend on which extender the

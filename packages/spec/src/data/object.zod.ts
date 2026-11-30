@@ -5911,7 +5911,7 @@ export const ObjectExtensionSchema = lazySchema(() => strictObject({
   guidance: {
     // The merge in `objectql/src/engine.ts` copies EXACTLY the declared keys
     // (extend / fields / fieldPatches / label / pluralLabel / description /
-    // validations / indexes / priority) onto the extension def. Anything else
+    // validations / indexes / enable.files / priority) onto the extension def. Anything else
     // is not "unsupported yet" — there is no slot for it to arrive through.
     actions:
       '`actions` cannot be contributed through an object extension — the merge carries ' +
@@ -6031,6 +6031,22 @@ export const ObjectExtensionSchema = lazySchema(() => strictObject({
   /** Additional indexes to add */
   indexes: z.array(IndexSchema).optional().describe('Additional indexes to merge into the target object'),
   
+  /**
+   * Additive capability flag. An extension may only switch the generic
+   * Attachments panel ON for the object it extends (`enable: { files: true }`).
+   * It can never clear a flag (`files: false` is refused) and carries no other
+   * `enable` key (`trackHistory`, `apiEnabled`, … belong to the owning package).
+   */
+  enable: z.strictObject({
+    files: z.literal(true, {
+      error: '`enable.files` on an object extension can only be `true`: an extension adds the Attachments panel to an object another package owns, it never switches one off. Drop the key to leave the object unchanged.',
+    }),
+  }, {
+    error: (issue) => issue.code === 'unrecognized_keys'
+      ? `\`enable\` on an object extension carries only \`files: true\` (${issue.keys.map((k) => `\`${k}\``).join(', ')} refused): every other capability flag belongs to the package that owns the extended object. Declare it there.`
+      : undefined,
+  }).partial().optional().describe('Additive capability flags: only `files: true` (enable the Attachments panel).'),
+
   /** Merge priority. Higher number applied later (wins on conflict). Default: 200 */
   priority: z.number().int().min(0).max(999).default(200).describe('Merge priority (higher = applied later)'),
 }).superRefine((extension, ctx) => {

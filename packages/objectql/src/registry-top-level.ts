@@ -420,7 +420,7 @@ export function parseFQN(fqn: string): { namespace: string | undefined; shortNam
  */
 const OBJECT_FOLD_SCALAR_KEYS = ['label', 'pluralLabel', 'description'] as const;
 
-type ObjectFoldScalarKey = (typeof OBJECT_FOLD_SCALAR_KEYS)[number];
+type ObjectFoldScalarKey = (typeof OBJECT_FOLD_SCALAR_KEYS)[number] | 'enable.files';
 
 /**
  * [ADR-0146 D10, second rule] An object extension's per-field display patches:
@@ -433,7 +433,8 @@ type ObjectFoldScalarKey = (typeof OBJECT_FOLD_SCALAR_KEYS)[number];
 type ObjectFieldPatches = NonNullable<ObjectExtensionParsed['fieldPatches']>;
 
 /** An `extend` contributor's body: a partial object that may carry {@link ObjectFieldPatches}. */
-type ObjectExtensionBody = Partial<ServiceObject> & { fieldPatches?: ObjectFieldPatches };
+/** `enable`: an extension body only ever carries `files: true` (spec-enforced); the fold input is also a full definition, so the type reads `boolean`. */
+type ObjectExtensionBody = Partial<ServiceObject> & { fieldPatches?: ObjectFieldPatches; enable?: { files?: boolean } };
 
 /** [#28835] One extension's `fields` as the fold merged them, with the package that declared them. */
 type FoldedExtensionFields = { packageId: string | undefined; fields: unknown };

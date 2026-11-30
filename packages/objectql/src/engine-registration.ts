@@ -336,6 +336,8 @@ export class RegistrationFacet {
                   description: ext.description,
                   validations: ext.validations,
                   indexes: ext.indexes,
+                  // Additive `enable.files: true` only (ObjectExtensionSchema.enable).
+                  enable: ext.enable,
               };
               // Register as extension (namespace is undefined since we're targeting by FQN)
               this._registry.registerObject(stampPackage(extDef, id, version), id, undefined, 'extend', priority);
