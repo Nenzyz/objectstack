@@ -296,9 +296,11 @@ describe('the source schemas still declare their full member sets', () => {
   // `confirmOnDiscard` by reference to `ComponentPropsMap['object-form']`; the
   // `form` slot carries both. (objectstack#27159 kept the three split-only
   // members as by-reference tombstones, so the count did not move.)
-  it('ObjectFormSchema declares 71 members and no longer carries the #5155 index signature', () => {
+  // 74 with the Form UX Track B members `onDirtyChange`, `stickyActions` and
+  // `validationMode` (the `form` slot carries all three).
+  it('ObjectFormSchema declares 74 members and no longer carries the #5155 index signature', () => {
     const form = exportedType('ObjectFormSchema');
-    expect(memberNames(form)).toHaveLength(71);
+    expect(memberNames(form)).toHaveLength(74);
     expect(memberNames(form)).toEqual(expect.arrayContaining(['fields', 'sections', 'submitText']));
     expect(declaresStringIndex(form)).toBe(false);
   });
