@@ -8,7 +8,7 @@
  * strings were seeded from @objectstack/platform-objects.)
  *
  *   os i18n extract packages/plugins/plugin-audit/scripts/i18n-extract.config.ts \
- *     --locales=zh-CN,ja-JP,es-ES,zh-Hant,ar,fr,pt-BR,ru,de,ko --fill=default --objects-only --no-metadata-forms \
+ *     --locales=zh-CN,ja-JP,es-ES,zh-Hant,ar,fr,pt-BR,ru,uk,de,ko --fill=default --objects-only --no-metadata-forms \
  *     --source-hashes \
  *     --out=packages/plugins/plugin-audit/src/translations
  *
@@ -61,6 +61,7 @@ import { ptBRObjects } from '../src/translations/pt-BR.objects.generated.js';
 import { ruObjects } from '../src/translations/ru.objects.generated.js';
 import { deObjects } from '../src/translations/de.objects.generated.js';
 import { koObjects } from '../src/translations/ko.objects.generated.js';
+import { ukObjects } from '../src/translations/uk.objects.generated.js';
 import { SysAuditLogDetailPage } from '../src/sys-audit-log.page.js';
 import { auditPageTranslations } from '../src/translations/pages.js';
 
@@ -94,6 +95,7 @@ const config: ObjectStackDefinition = defineStack({
     { 'ru': { objects: ruObjects, pages: auditPageTranslations['ru'] } },
     { 'de': { objects: deObjects, pages: auditPageTranslations['de'] } },
     { 'ko': { objects: koObjects, pages: auditPageTranslations['ko'] } },
+    { 'uk': { objects: ukObjects, pages: auditPageTranslations['uk'] } },
   ],
 });
 

@@ -6,10 +6,7 @@
  * The platform locale table: the one list of languages the platform
  * supports, with no tiers. It is the rule every surface (the Console UI,
  * platform metadata, the built-in emails) is held to: each surface carries
- * every language on it. That is the target, not yet the state: the Console
- * ships ten packs without `zh-Hant`, and platform metadata and the built-in
- * emails ship four locales (`en` or `en-US`, `zh-CN`, `ja-JP`, `es-ES`). The
- * surfaces are backfilled to the table in later phases.
+ * every language on it — and since uk joined, every surface does.
  *
  * Adding or removing a language is a change to this table followed by one
  * backfill of every surface. A change that adds a translatable string adds it
@@ -30,6 +27,7 @@ const ROWS = [
   { tag: 'fr', label: 'Français', rtl: false },
   { tag: 'pt-BR', label: 'Português (Brasil)', rtl: false },
   { tag: 'ru', label: 'Русский', rtl: false },
+  { tag: 'uk', label: 'Українська', rtl: false },
   { tag: 'de', label: 'Deutsch', rtl: false },
   { tag: 'ja', label: '日本語', rtl: false },
   { tag: 'ko', label: '한국어', rtl: false },
@@ -89,6 +87,7 @@ export const PLATFORM_LOCALE_READ_ALIASES = Object.freeze({
   'ja-JP': 'ja',
   'es-ES': 'es',
   pt: 'pt-BR',
+  'uk-UA': 'uk',
   'en-US': 'en',
 } as const satisfies Record<string, PlatformLocaleTag>);
 
