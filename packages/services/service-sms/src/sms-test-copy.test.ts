@@ -11,7 +11,7 @@ import { SMS_TEST_COPY, smsTestCopy, type SmsTestCopy, type SmsTestCopyLocale } 
 
 const KEY_OF_TAG: Record<PlatformLocaleTag, SmsTestCopyLocale> = {
   en: 'en', 'zh-Hans': 'zh-CN', 'zh-Hant': 'zh-Hant', es: 'es-ES', ar: 'ar', fr: 'fr',
-  'pt-BR': 'pt-BR', ru: 'ru', de: 'de', ja: 'ja-JP', ko: 'ko',
+  'pt-BR': 'pt-BR', ru: 'ru', uk: 'uk', de: 'de', ja: 'ja-JP', ko: 'ko',
 };
 const KEYS = PLATFORM_LOCALE_TAGS.map((tag) => KEY_OF_TAG[tag]);
 

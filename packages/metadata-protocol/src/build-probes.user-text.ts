@@ -71,6 +71,7 @@ const WIDGET_ON_DASHBOARD: Readonly<Record<PlatformLocaleTag, (p: UserTextParams
   fr: (p) => `Le widget « ${p.widget} » du tableau de bord « ${p.dashboard} »`,
   'pt-BR': (p) => `O widget "${p.widget}" do painel "${p.dashboard}"`,
   ru: (p) => `Виджет «${p.widget}» на дашборде «${p.dashboard}»`,
+  uk: (p) => `Віджет «${p.widget}» на дашборді «${p.dashboard}»`,
   de: (p) => `Das Widget „${p.widget}“ im Dashboard „${p.dashboard}“`,
   ja: (p) => `ダッシュボード「${p.dashboard}」のウィジェット「${p.widget}」`,
   ko: (p) => `대시보드 "${p.dashboard}"의 위젯 "${p.widget}"`,

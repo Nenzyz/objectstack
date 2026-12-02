@@ -368,6 +368,7 @@ const REQUEST_LOCALE: Readonly<Record<PlatformLocaleTag, string>> = {
     fr: 'fr-FR',
     'pt-BR': 'pt-BR',
     ru: 'ru-RU',
+    uk: 'uk-UA',
     de: 'de-DE',
     ja: 'ja-JP',
     ko: 'ko-KR',
