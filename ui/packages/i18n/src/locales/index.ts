@@ -81,6 +81,7 @@ import frTimesheet from '../namespaces/timesheet/fr.js';
 import esTimesheet from '../namespaces/timesheet/es.js';
 import ptBrTimesheet from '../namespaces/timesheet/pt-BR.js';
 import ruTimesheet from '../namespaces/timesheet/ru.js';
+import ukTimesheet from '../namespaces/timesheet/uk.js';
 import arTimesheet from '../namespaces/timesheet/ar.js';
 import type { PlatformLocaleTag } from '@objectstack/spec/system';
 
@@ -199,11 +200,11 @@ export const ru: typeof ruPack & typeof ruMarketplace & typeof ruDeveloper & typ
   ruTimesheet,
   'ru',
 );
-export const uk: typeof ukPack & typeof ukMarketplace & typeof ukDeveloper & typeof enTimesheet = complete(
+export const uk: typeof ukPack & typeof ukMarketplace & typeof ukDeveloper & typeof ukTimesheet = complete(
   ukPack,
   ukMarketplace,
   ukDeveloper,
-  enTimesheet,
+  ukTimesheet,
   'uk',
 );
 export const ar: typeof arPack & typeof arMarketplace & typeof arDeveloper & typeof arTimesheet = complete(
