@@ -3446,7 +3446,7 @@ const DataTableRenderer = ({ schema }: { schema: DataTableSchema }) => {
           <TableHeader className="sticky top-0 bg-background z-10">
             <TableRow ref={headerRowRef}>
               {selectable && (
-                <TableHead className={cn("w-10 bg-background", showRowNumbers ? "px-0" : "px-3", frozenColumns > 0 && "sticky left-0 z-20")}>
+                <TableHead className={cn("w-10 min-w-10 bg-background", showRowNumbers ? "px-0" : "px-3", frozenColumns > 0 && "sticky left-0 z-20")}>
                   {/* Select-all is a multi-select affordance; a 'single' view
                       keeps the column (alignment) but offers no way to select
                       more than one row (#2941). */}
@@ -3471,7 +3471,7 @@ const DataTableRenderer = ({ schema }: { schema: DataTableSchema }) => {
               {/* With selection on, the row number shares the select-all
                   column's cell (objectui#12423), so `#` heads it only alone. */}
               {showRowNumbers && !selectable && (
-                <TableHead className={cn("w-10 bg-background text-center px-3", frozenColumns > 0 && "sticky left-0 z-20")}>
+                <TableHead className={cn("w-10 min-w-10 bg-background text-center px-3", frozenColumns > 0 && "sticky left-0 z-20")}>
                   <span className="text-xs text-muted-foreground">#</span>
                 </TableHead>
               )}
@@ -3636,7 +3636,7 @@ const DataTableRenderer = ({ schema }: { schema: DataTableSchema }) => {
                 </TableHead>
               ))}
               {addColumnEnabled && (
-                <TableHead className="w-10 bg-background px-1 text-center">
+                <TableHead className="w-10 min-w-10 bg-background px-1 text-center">
                   <button
                     type="button"
                     onClick={fieldAuthoring!.onAddColumn}
@@ -3899,7 +3899,7 @@ const DataTableRenderer = ({ schema }: { schema: DataTableSchema }) => {
                             if ((e.target as HTMLElement).closest('[role="checkbox"]')) return;
                             handleSelectRow(rowId, !isSelected);
                           }}
-                          className={cn(cellClassName, "w-10 relative cursor-pointer", showRowNumbers ? "px-0 text-center" : "px-3", frozenColumns > 0 && ["sticky left-0 z-10 bg-background", STICKY_ROW_TINT])}
+                          className={cn(cellClassName, "w-10 min-w-10 relative cursor-pointer", showRowNumbers ? "px-0 text-center" : "px-3", frozenColumns > 0 && ["sticky left-0 z-10 bg-background", STICKY_ROW_TINT])}
                         >
                           {/* objectui#12423 — the leading cell (see
                               `leadingCellCount`): the row number by default,
@@ -3943,7 +3943,7 @@ const DataTableRenderer = ({ schema }: { schema: DataTableSchema }) => {
                         </TableCell>
                       )}
                       {showRowNumbers && !selectable && (
-                        <TableCell className={cn("text-center w-10 relative", cellClassName, frozenColumns > 0 && ["sticky left-0 z-10 bg-background", STICKY_ROW_TINT])}>
+                        <TableCell className={cn("text-center w-10 min-w-10 relative", cellClassName, frozenColumns > 0 && ["sticky left-0 z-10 bg-background", STICKY_ROW_TINT])}>
                           <span className={cn("text-xs text-muted-foreground tabular-nums select-none", !selectable && schema.onRowClick && "group-hover/row:invisible")}>
                             {globalIndex + 1}
                           </span>
@@ -4369,7 +4369,7 @@ const DataTableRenderer = ({ schema }: { schema: DataTableSchema }) => {
                           </div>
                         </TableCell>
                       )}
-                      {addColumnEnabled && <TableCell aria-hidden className="w-10" />}
+                      {addColumnEnabled && <TableCell aria-hidden className="w-10 min-w-10" />}
                     </TableRow>
                     )}
                     </ActiveListRow>
