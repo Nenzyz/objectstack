@@ -1,5 +1,11 @@
 # @objectstack/http-conformance
 
+## 0.1.15
+
+### Patch Changes
+
+- @objectstack/core@18.7.0
+
 ## 0.1.14
 
 ### Patch Changes

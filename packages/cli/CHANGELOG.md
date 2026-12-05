@@ -1,5 +1,65 @@
 # @objectstack/cli
 
+## 18.7.0
+
+### Patch Changes
+
+- Updated dependencies [deb046c]
+- Updated dependencies [de3a110]
+- Updated dependencies [148c064]
+  - @objectstack/service-settings@18.7.0
+  - @objectstack/cloud-connection@18.7.0
+  - @objectstack/spec@18.7.0
+  - @objectstack/objectql@18.7.0
+  - @objectstack/platform-objects@18.7.0
+  - @objectstack/plugin-approvals@18.7.0
+  - @objectstack/plugin-audit@18.7.0
+  - @objectstack/plugin-security@18.7.0
+  - @objectstack/plugin-sharing@18.7.0
+  - @objectstack/plugin-webhooks@18.7.0
+  - @objectstack/plugin-email@18.7.0
+  - @objectstack/service-storage@18.7.0
+  - @objectstack/service-datasource@18.7.0
+  - @objectstack/service-mailbox@18.7.0
+  - @objectstack/service-messaging@18.7.0
+  - @objectstack/service-realtime@18.7.0
+  - @objectstack/console@18.7.0
+  - @objectstack/plugin-auth@18.7.0
+  - @objectstack/runtime@18.7.0
+  - @objectstack/service-sms@18.7.0
+  - @objectstack/verify@18.7.0
+  - @objectstack/account@18.7.0
+  - @objectstack/setup@18.7.0
+  - @objectstack/client@18.7.0
+  - @objectstack/core@18.7.0
+  - create-objectstack@18.7.0
+  - @objectstack/driver-memory@18.7.0
+  - @objectstack/driver-mongodb@18.7.0
+  - @objectstack/driver-sql@18.7.0
+  - @objectstack/driver-sqlite-wasm@18.7.0
+  - @objectstack/driver-turso@18.7.0
+  - @objectstack/formula@18.7.0
+  - @objectstack/lint@18.7.0
+  - @objectstack/mcp@18.7.0
+  - @objectstack/metadata@18.7.0
+  - @objectstack/metadata-core@18.7.0
+  - @objectstack/metadata-protocol@18.7.0
+  - @objectstack/observability@18.7.0
+  - @objectstack/plugin-hono-server@18.7.0
+  - @objectstack/plugin-pinyin-search@18.7.0
+  - @objectstack/rest@18.7.0
+  - @objectstack/service-analytics@18.7.0
+  - @objectstack/service-automation@18.7.0
+  - @objectstack/service-cache@18.7.0
+  - @objectstack/service-job@18.7.0
+  - @objectstack/service-package@18.7.0
+  - @objectstack/service-push@18.7.0
+  - @objectstack/service-queue@18.7.0
+  - @objectstack/trigger-api@18.7.0
+  - @objectstack/trigger-record-change@18.7.0
+  - @objectstack/trigger-schedule@18.7.0
+  - @objectstack/types@18.7.0
+
 ## 18.6.0
 
 ### Minor Changes

@@ -1,5 +1,18 @@
 # @object-ui/data-objectstack
 
+## 18.7.0
+
+### Patch Changes
+
+- Updated dependencies [de3a110]
+- Updated dependencies [cb87eef]
+- Updated dependencies [6720c3e]
+- Updated dependencies [148c064]
+  - @objectstack/spec@18.7.0
+  - @object-ui/types@18.7.0
+  - @objectstack/client@18.7.0
+  - @object-ui/core@18.7.0
+
 ## 18.6.0
 
 ### Patch Changes

@@ -1,5 +1,27 @@
 # @object-ui/types
 
+## 18.7.0
+
+### Patch Changes
+
+- cb87eef: feat(app-shell): the full-page record form guards unsaved edits and pins its Save / Cancel bar
+  
+  Clause-②: no
+  Metadata-protocol: none
+  
+  - **Leave guard.** `RecordFormPage` now registers its unsaved input with the unsaved-edits seam while the form is edited: an in-app link, the header's menus, the Back button and a tab close ask "You have unsaved changes. Are you sure you want to leave?" first. A pristine form, a successful save and Cancel register nothing, so none of them prompts. `ObjectForm` chains a host's `schema.onDirtyChange` after its own record-invalidation report at both hand-off sites.
+  - **Sticky action bar.** A form given `stickyActions: true` pins its Save / Cancel row to the bottom of the viewport at every viewport (`data-testid="form-sticky-actions"`), so it stays reachable on a long page form. Without the key the DOM is unchanged. `RecordFormPage` sets it.
+  
+  Both keys are package-local hand-off slots on `FormSchema` / `ObjectFormSchema`; nothing is added to `@objectstack/spec`.
+- 6720c3e: feat(form): record forms default `validationMode` to `onTouched`
+  
+  Record forms (`ModalForm`, `DrawerForm`, `RecordFormPage`) now default to `validationMode: 'onTouched'`: a touched field validates on blur and re-validates as it changes, while untouched fields stay quiet until Save, which still reports every error and focuses the first. `ObjectForm` now forwards `schema.validationMode` to the renderer, and a caller-supplied value wins. The renderer's own default stays `'onSubmit'`, so embedded forms elsewhere are unchanged.
+  
+  Clause-②: no
+- Updated dependencies [de3a110]
+- Updated dependencies [148c064]
+  - @objectstack/spec@18.7.0
+
 ## 18.6.0
 
 ### Minor Changes

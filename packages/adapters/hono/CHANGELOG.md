@@ -1,5 +1,13 @@
 # @objectstack/hono
 
+## 18.7.0
+
+### Patch Changes
+
+- @objectstack/runtime@18.7.0
+  - @objectstack/plugin-hono-server@18.7.0
+  - @objectstack/types@18.7.0
+
 ## 18.6.0
 
 ### Patch Changes

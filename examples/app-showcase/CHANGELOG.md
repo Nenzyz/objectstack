@@ -1,5 +1,25 @@
 # @objectstack/example-showcase
 
+## 0.3.29
+
+### Patch Changes
+
+- Updated dependencies [deb046c]
+- Updated dependencies [de3a110]
+- Updated dependencies [148c064]
+  - @objectstack/cloud-connection@18.7.0
+  - @objectstack/spec@18.7.0
+  - @objectstack/service-datasource@18.7.0
+  - @objectstack/runtime@18.7.0
+  - @objectstack/connector-mcp@18.7.0
+  - @objectstack/connector-openapi@18.7.0
+  - @objectstack/connector-rest@18.7.0
+  - @objectstack/connector-slack@18.7.0
+  - @objectstack/driver-sql@18.7.0
+  - @objectstack/organizations@18.7.0
+  - @objectstack/service-i18n@18.7.0
+  - @objectstack/service-print@18.7.0
+
 ## 0.3.28
 
 ### Patch Changes

@@ -1,5 +1,28 @@
 # @objectstack/objectql
 
+## 18.7.0
+
+### Minor Changes
+
+- de3a110: feat(spec,objectql): objectExtensions: additive `enable.files`
+  
+  Clause-②: no
+  Metadata-protocol: none
+  
+  An object extension may now declare `enable: { files: true }`, which turns the generic Attachments panel on for an object another package owns. It is additive only: `files: false`, `trackHistory` and any other `enable` key are refused with an explicit sentence, and the fold never clears a base flag. Two extenders declaring it are idempotent, and a tenant-authored `files` on the base yields (ADR-0029 D9.2a). The storage service's `FILES_DISABLED` gate reads the merged definition, so an extended object accepts attachments with no change there.
+
+### Patch Changes
+
+- Updated dependencies [de3a110]
+- Updated dependencies [148c064]
+  - @objectstack/spec@18.7.0
+  - @objectstack/core@18.7.0
+  - @objectstack/formula@18.7.0
+  - @objectstack/metadata@18.7.0
+  - @objectstack/metadata-core@18.7.0
+  - @objectstack/metadata-protocol@18.7.0
+  - @objectstack/types@18.7.0
+
 ## 18.6.0
 
 ### Minor Changes

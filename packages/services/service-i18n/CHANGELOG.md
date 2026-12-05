@@ -1,5 +1,15 @@
 # @objectstack/service-i18n
 
+## 18.7.0
+
+### Patch Changes
+
+- Updated dependencies [de3a110]
+- Updated dependencies [148c064]
+  - @objectstack/spec@18.7.0
+  - @objectstack/core@18.7.0
+  - @objectstack/types@18.7.0
+
 ## 18.6.0
 
 ### Minor Changes

@@ -1,5 +1,13 @@
 # @object-ui/mobile
 
+## 18.7.0
+
+### Patch Changes
+
+- Updated dependencies [cb87eef]
+- Updated dependencies [6720c3e]
+  - @object-ui/types@18.7.0
+
 ## 18.6.0
 
 ### Patch Changes
