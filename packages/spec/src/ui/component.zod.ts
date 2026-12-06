@@ -1589,6 +1589,32 @@ export const RecordDetailsProps = strictObject({
     'Render the detail body\'s own heading (renderer default: off).',
   ),
   /**
+   * Presentation knobs (optional, no schema default — absence means "author
+   * said nothing", the renderer default applies and today's output is kept).
+   * Read points: `presentation` → plugin-detail `resolveSectionFace`
+   * (DetailSection face); `labelLayout` → `DetailSection.renderField`;
+   * `emptyFields` → `sectionEmptyFold` + the `DetailView` header toggle.
+   */
+  presentation: z.enum(['flat', 'card']).optional().describe(
+    "How each section is framed. 'card': a bordered card with a header (renderer default on an authored page). "
+    + "'flat': a title over a hairline, then the field grid, with no card (the face the synthesized default record page uses). "
+    + "A section's own `showBorder` overrides it for that section: `showBorder: true` draws a card under 'flat', and "
+    + "`showBorder: false` draws a borderless card under 'card'. A print page always prints the card face.",
+  ),
+  labelLayout: z.enum(['stacked', 'inline']).optional().describe(
+    "Where a field's label sits. 'stacked': label above value (renderer default). 'inline': label and value side by side "
+    + "on one row, the label column fixed and the value column filling the rest. A narrow container stacks again, and the "
+    + "phone read-mode row is always inline.",
+  ),
+  emptyFields: z.enum(['per-section', 'header-toggle', 'edit-only']).optional().describe(
+    "How empty fields are hidden in read mode. 'per-section' (renderer default): each section that hides empty fields "
+    + "draws its own 'Show N empty fields' toggle. 'header-toggle': sections draw no toggle; one toggle above the block "
+    + "shows or hides every hidden empty field, counted across the sections. 'edit-only': empty fields are never shown "
+    + "in read mode (print included) and no toggle is drawn; inline-edit mode shows every field as an input. A section's "
+    + "`hideEmpty: true` still hides an all-empty section under every mode. Print prints every field under 'per-section' "
+    + "and 'header-toggle'. The reader's show/hide choice is remembered per object.",
+  ),
+  /**
    * ── The record-block field-security pair (#18159, spec half of
    * objectui#8649). Declared on `record:details`, `record:highlights` and
    * `record:related_list`; this is the family header the other two point at.

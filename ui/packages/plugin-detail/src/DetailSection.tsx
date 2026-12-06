@@ -32,7 +32,6 @@ import {
   useInlineEdit,
   usePrintPage,
   usePredicateScope,
-  useRecordPagePreferences,
 } from '@object-ui/react';
 import { resolveFieldAffordance, isDeadlineSettled } from '@object-ui/core';
 import { withHomeAmountSource } from '@object-ui/i18n';
@@ -59,7 +58,9 @@ import { NON_EDITABLE_SYSTEM_FIELDS } from './systemFields';
 import { InlineFieldInput } from './InlineFieldInput';
 import { headerColorClass } from './headerColor';
 import { DetailsColumnCapContext, framelessSectionColumns, useDefaultRecordPage } from './defaultRecordPage';
-import { hasCellValue } from './emptiness';
+import { resolveSectionFace } from './sectionFace';
+import { useShowEmptyFields } from './useShowEmptyFields';
+import { hasCellValue, sectionEmptyFold, type EmptyFieldsMode } from './emptiness';
 import {
   enrichDetailField,
   isComputedDetailField,
@@ -179,6 +180,12 @@ export interface DetailSectionProps {
   dataSource?: any;
   /** Virtual scrolling configuration for sections with many fields */
   virtualScroll?: VirtualScrollOptions;
+  /** `record:details.presentation` — block default face; absent = the page's own. */
+  presentation?: 'flat' | 'card';
+  /** `record:details.labelLayout` — absent = stacked. */
+  labelLayout?: 'stacked' | 'inline';
+  /** `record:details.emptyFields` — absent = per-section. */
+  emptyFields?: EmptyFieldsMode;
 }
 
 export const DetailSection: React.FC<DetailSectionProps> = ({
@@ -193,6 +200,9 @@ export const DetailSection: React.FC<DetailSectionProps> = ({
   autoFocusField,
   dataSource,
   virtualScroll,
+  presentation,
+  labelLayout,
+  emptyFields,
 }) => {
   const [collapsedState, setIsCollapsed] = React.useState(section.defaultCollapsed ?? false);
   // objectui#11958 — on a page that declares `print`, a collapsible section
@@ -206,7 +216,16 @@ export const DetailSection: React.FC<DetailSectionProps> = ({
   // objectstack#27055 — on the synthesized default record page a section is
   // drawn frameless: a title, a hairline and the field grid, no card. Paper
   // keeps the card face (objectui#12732), so a print page never takes it.
-  const frameless = useDefaultRecordPage() && !isPrintPage;
+  const face = resolveSectionFace({
+    presentation,
+    showBorder: section.showBorder,
+    title: section.title,
+    collapsible: section.collapsible,
+    defaultRecordPage: useDefaultRecordPage(),
+    printPage: isPrintPage,
+  });
+  const frameless = face === 'flat';
+  const inlineLabels = labelLayout === 'inline';
   // The record page's two-column tier caps the grid at two (objectstack#27524).
   const framelessColumnCap = React.useContext(DetailsColumnCapContext);
   const [copiedField, setCopiedField] = React.useState<string | null>(null);
@@ -218,20 +237,7 @@ export const DetailSection: React.FC<DetailSectionProps> = ({
   // record of the object and after a reload. With no store (no host, no
   // signed-in user) or no object name, it stays this section's own state,
   // forgotten on unmount, as before.
-  const recordPagePreferences = useRecordPagePreferences();
-  const [localShowEmpty, setLocalShowEmpty] = React.useState(false);
-  const rememberedShowEmpty =
-    recordPagePreferences && objectName
-      ? {
-          shown: recordPagePreferences.get(objectName).showEmptyFields === true,
-          set: (shown: boolean) => recordPagePreferences.update(objectName, { showEmptyFields: shown }),
-        }
-      : null;
-  const showEmptyOverride = rememberedShowEmpty ? rememberedShowEmpty.shown : localShowEmpty;
-  const toggleShowEmpty = () => {
-    if (rememberedShowEmpty) rememberedShowEmpty.set(!rememberedShowEmpty.shown);
-    else setLocalShowEmpty((s) => !s);
-  };
+  const { shown: showEmptyOverride, toggle: toggleShowEmpty } = useShowEmptyFields(objectName);
   const { t } = useDetailTranslation();
   // The word a read-only boolean row is drawn with (objectui#12933): the same
   // `common.yes` / `common.no` pair every read-only boolean face reads
@@ -344,11 +350,6 @@ export const DetailSection: React.FC<DetailSectionProps> = ({
     return !hasCellValue(data?.[field.name] ?? field.value);
   }, [data]);
 
-  const emptyCount = React.useMemo(
-    () => section.fields.filter(isEmptyValue).length,
-    [section.fields, isEmptyValue]
-  );
-
   // Auto-hide-empty heuristic — the whole contract for the empty ROWS of a
   // section that still has a filled one (objectui#7129 Q2-C, maintainer
   // 2026-09-01, untouched by objectui#8603). When a section has empty rows AND
@@ -377,15 +378,8 @@ export const DetailSection: React.FC<DetailSectionProps> = ({
   // missing. The AUTHORED all-empty hide below is not gated: it is what the
   // section declares, and it leaves no control behind.
   const isMobile = useIsMobile();
-  const AUTO_HIDE_MIN_FIELDS = isMobile ? 3 : 4;
-  const AUTO_HIDE_RATIO = isMobile ? 0.2 : 0.25;
-  const filledCount = section.fields.length - emptyCount;
-  const shouldAutoHideEmpty =
-    !isPrintPage &&
-    !isEditing &&
-    section.fields.length >= AUTO_HIDE_MIN_FIELDS &&
-    emptyCount / section.fields.length >= AUTO_HIDE_RATIO &&
-    filledCount > 0;
+  const { emptyCount, filledCount, shouldAutoHide: shouldAutoHideEmpty, hideSection: hideAllEmptySection, foldSection: foldAllEmptySection, alwaysHide } =
+    sectionEmptyFold(section, data, { isEditing, isPrintPage, isMobile, mode: emptyFields });
 
   // The authored `record:details` section key, restored under objectui#8603
   // (director seat batch #137 item 3, maintainer 2026-09-15) after
@@ -418,9 +412,6 @@ export const DetailSection: React.FC<DetailSectionProps> = ({
   // which would be a new defect rather than a restored behaviour. What the
   // contract governs is what a READER sees, and that is what this leaves
   // unchanged.
-  const allFieldsEmpty = section.fields.length > 0 && filledCount === 0;
-  const hideAllEmptySection = section.hideEmpty === true && allFieldsEmpty && !isEditing;
-
   // objectui#13386 (ruling C, batch #7 item 4, maintainer 2026-10-23) — what a
   // KEPT all-empty section draws for a reader: its heading plus ONE fold row,
   // the same "Show N empty fields" toggle a partly-filled section uses, instead
@@ -439,15 +430,12 @@ export const DetailSection: React.FC<DetailSectionProps> = ({
   // Same two boundaries as the heuristic above, for the same reasons: edit mode
   // renders every row as an input (the ruling leaves it unchanged), and a print
   // page prints every declared row with no toggle (objectui#12717).
-  const foldAllEmptySection =
-    allFieldsEmpty && !hideAllEmptySection && !isEditing && !isPrintPage;
-
   // The authored all-empty hide is not the reader's to undo: it applies
   // whatever the reader's "show empty fields" choice is, now that the choice is
   // one per object and reaches sections that never drew the toggle
   // (objectstack#25883).
   const hideEmptyEffective =
-    hideAllEmptySection || (!showEmptyOverride && (shouldAutoHideEmpty || foldAllEmptySection));
+    hideAllEmptySection || alwaysHide || (!showEmptyOverride && (shouldAutoHideEmpty || foldAllEmptySection));
 
   // Filter out empty fields when the auto-hide heuristic kicked in, when an
   // all-empty section is folded, or when one is hiding itself (its early
@@ -469,9 +457,14 @@ export const DetailSection: React.FC<DetailSectionProps> = ({
   // A frameless section (objectstack#27055) takes 1–3 columns by the fields it
   // shows, never the object-wide count, and at most two beside the right
   // column of the two-column tier (objectstack#27524).
-  const effectiveColumns = frameless
-    ? framelessSectionColumns(visibleFields.length, framelessColumnCap)
+  // When the author chose `presentation: 'flat'`, an authored `columns` still
+  // caps the grid. Inline rows read best at most two per row.
+  const baseColumns = frameless
+    ? (presentation !== undefined
+        ? Math.min(rawColumns, framelessSectionColumns(visibleFields.length, framelessColumnCap))
+        : framelessSectionColumns(visibleFields.length, framelessColumnCap))
     : Math.min(rawColumns, Math.max(1, visibleFields.length));
+  const effectiveColumns = inlineLabels ? Math.min(baseColumns, 2) : baseColumns;
 
   const renderField = (field: DetailViewField) => {
     const value = data?.[field.name] ?? field.value;
@@ -783,11 +776,19 @@ export const DetailSection: React.FC<DetailSectionProps> = ({
     // overflows into the neighbouring cell — visible once columns narrow
     // (objectui#2578). Allowing the item to shrink lets the value wrap.
     return (
-      <div key={field.name} className={cn("space-y-1.5 group min-w-0", spanClass)}>
+      <div
+        key={field.name}
+        className={cn(
+          inlineLabels
+            ? 'group min-w-0 grid grid-cols-1 gap-1 @md:grid-cols-[minmax(7rem,38%)_1fr] @md:items-baseline @md:gap-3'
+            : 'space-y-1.5 group min-w-0',
+          spanClass,
+        )}
+      >
         {/* The label as authored, in the header highlights' style: no case
             transform, which only Latin text takes, so a translated label and
             an untranslated one beside it read in one style. */}
-        <div className="text-xs font-medium text-muted-foreground">
+        <div className={cn('text-xs font-medium text-muted-foreground', inlineLabels && '@md:text-sm @md:truncate')}>
           {fieldLabel(objectName || '', field.name, field.label || field.name)}
         </div>
         {isEditing && fieldEditable ? (
@@ -955,7 +956,9 @@ export const DetailSection: React.FC<DetailSectionProps> = ({
     ? layoutFields.slice(0, visibleCount)
     : layoutFields;
 
-  const showEmptyToggle = emptyCount > 0 && (shouldAutoHideEmpty || foldAllEmptySection);
+  // 'header-toggle' draws the one control above the block (DetailView); 'edit-only' has none.
+  const showEmptyToggle =
+    (emptyFields ?? 'per-section') === 'per-section' && emptyCount > 0 && (shouldAutoHideEmpty || foldAllEmptySection);
 
   const content = (
     <>
@@ -1059,9 +1062,8 @@ export const DetailSection: React.FC<DetailSectionProps> = ({
   // skip the Card chrome entirely. This is the universal case for an
   // auto-generated single section (no need for a "Details" wrapper around
   // a single block of fields).
-  const isFlat = !section.title && !section.collapsible && section.showBorder === false;
-  if (isFlat) {
-    return <div className={cn(className)}>{content}</div>;
+  if (face === 'bare') {
+    return <div className={cn('@container', className)} data-detail-section-face="bare">{content}</div>;
   }
 
   // objectui#12732 — on a print page a collapsible section takes this branch
@@ -1070,7 +1072,7 @@ export const DetailSection: React.FC<DetailSectionProps> = ({
   // description) instead of the disclosure button, chevron and hover chrome.
   if (!section.collapsible || isPrintPage) {
     return (
-      <Card className={cn(section.showBorder === false ? 'border-none shadow-none' : '', className)}>
+      <Card data-detail-section-face="card" className={cn(section.showBorder === false ? 'border-none shadow-none' : '', className)}>
         {section.title && (
           <CardHeader className={cn('py-3 px-4 sm:py-4 sm:px-6', headerColorClass(section.headerColor))}>
             <CardTitle className="flex items-center justify-between text-base font-semibold tracking-tight">
@@ -1084,7 +1086,7 @@ export const DetailSection: React.FC<DetailSectionProps> = ({
             )}
           </CardHeader>
         )}
-        <CardContent className="pt-3 sm:pt-4 px-3 sm:px-6 pb-4 sm:pb-5">
+        <CardContent className="@container pt-3 sm:pt-4 px-3 sm:px-6 pb-4 sm:pb-5">
           {content}
         </CardContent>
       </Card>
@@ -1102,7 +1104,7 @@ export const DetailSection: React.FC<DetailSectionProps> = ({
         one. `className` stays on the outer `Collapsible`: relocating it is a
         different behaviour, unmeasured by that card.
       */}
-      <Card className={cn(section.showBorder === false ? 'border-none shadow-none' : '')}>
+      <Card data-detail-section-face="card" className={cn(section.showBorder === false ? 'border-none shadow-none' : '')}>
         {/*
           objectui#12625 — the disclosure is a NATIVE button inside the
           header, not the header itself. `CollapsibleTrigger asChild` on the
@@ -1143,7 +1145,7 @@ export const DetailSection: React.FC<DetailSectionProps> = ({
           )}
         </CardHeader>
         <CollapsibleContent>
-          <CardContent className="pt-3 sm:pt-4 px-3 sm:px-6 pb-4 sm:pb-5">
+          <CardContent className="@container pt-3 sm:pt-4 px-3 sm:px-6 pb-4 sm:pb-5">
             {content}
           </CardContent>
         </CollapsibleContent>

@@ -63,6 +63,7 @@ afterEach(() => cleanup());
 const SLOTTED: Array<[template: string, slots: string[], unplaced: string[]]> = [
   ['default', ['header', 'sidebar', 'main', 'aside', 'footer'], ['left_sidebar', 'content']],
   ['header-sidebar-main', ['header', 'sidebar', 'main'], ['aside', 'footer', 'right_sidebar']],
+  ['profile-rail', ['header', 'sidebar', 'main'], ['aside', 'footer']],
   ['three-column', ['header', 'sidebar', 'main', 'aside', 'footer'], ['left_sidebar', 'right_sidebar']],
 ];
 

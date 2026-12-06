@@ -39,7 +39,7 @@ export const pageForm = defineForm({
         },
         // A list/interface page renders via InterfaceListPage and ignores the
         // region template, so hide it there (same rationale as Data Context / Layout).
-        { field: 'template', colSpan: 2, visibleWhen: "data.type != 'list'", helpText: 'Layout template (e.g., "header-sidebar-main")' },
+        { field: 'template', colSpan: 2, visibleWhen: "data.type != 'list'", helpText: "Layout template: default, header-sidebar-main, profile-rail, three-column or dashboard" },
         { field: 'description', widget: 'textarea', colSpan: 2, helpText: 'Page description for navigation' },
         // #19331 — `source` is declared by PageSchema and was offered by no
         // control, so a source-authored page could only be written through the

@@ -927,3 +927,12 @@ on the node itself, naming `properties.entries`.
 ## License
 
 MIT — see [LICENSE](./LICENSE).
+
+
+## `record:details` presentation keys
+
+Three optional keys on the `record:details` block (spec `RecordDetailsProps`). Absent keys keep today's rendering.
+
+- `presentation: 'card' | 'flat'` — section frame. Resolved by `resolveSectionFace`; a section's own `showBorder` wins; print always uses the card face. The synthesized default record page keeps its flat face.
+- `labelLayout: 'stacked' | 'inline'` — label above the value, or on one row (stacks again in a narrow container; at most two columns).
+- `emptyFields: 'per-section' | 'header-toggle' | 'edit-only'` — where the "Show N empty fields" control lives. `sectionEmptyFold` is the one decision both each section and the header toggle read.

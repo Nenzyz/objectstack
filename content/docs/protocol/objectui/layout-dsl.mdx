@@ -74,7 +74,8 @@ Page
 
 Top-level layout structures that define macro organization. `template` is one of the
 layouts the console registers — `default` (`header`, `sidebar`, `main`, `aside`,
-`footer`), `header-sidebar-main` (`header`, `sidebar`, `main`), `three-column` (the same
+`footer`), `header-sidebar-main` (`header`, `sidebar`, `main`), `profile-rail` (the same three, the
+`sidebar` a sticky profile rail), `three-column` (the same
 five as `default`) or `dashboard` (`header`, `footer`, and every other region a grid cell)
 — and each region's `name` is a slot that template places. Any other template name, and
 on a `kind: 'full'` page any region name the template does not place, is refused when the
@@ -856,7 +857,7 @@ interface Page {
   // ever shipped). They live in PAGE_TYPE_ROADMAP; authoring one now fails
   // validation. See page.zod.ts (PageTypeSchema / PAGE_TYPE_ROADMAP).
   object?: string;       // bound object for record pages
-  template?: 'default' | 'header-sidebar-main' | 'three-column' | 'dashboard';  // default 'default'
+  template?: 'default' | 'header-sidebar-main' | 'profile-rail' | 'three-column' | 'dashboard';  // default 'default'
   regions?: PageRegion[]; // named regions, each holding components (optional; defaults to []),
                           // except on a kind 'full' record page, which must place at least one component
                           // (one binding no object may draw an interfaceConfig.source instead)

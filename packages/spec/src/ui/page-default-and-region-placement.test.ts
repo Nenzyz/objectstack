@@ -145,6 +145,7 @@ describe('Q2 — the template set is closed', () => {
     expect(PAGE_TEMPLATE_SLOTS).toEqual({
       default: ['header', 'sidebar', 'main', 'aside', 'footer'],
       'header-sidebar-main': ['header', 'sidebar', 'main'],
+      'profile-rail': ['header', 'sidebar', 'main'],
       'three-column': ['header', 'sidebar', 'main', 'aside', 'footer'],
       dashboard: ['header', 'footer'],
     });

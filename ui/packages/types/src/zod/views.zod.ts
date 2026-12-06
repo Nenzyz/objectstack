@@ -225,6 +225,9 @@ export const DetailViewSchema = BaseSchema.extend({
   // so the TS twin takes that row's type by reference. Until then
   // `.passthrough()` kept an authored value unjudged.
   showHeader: z.boolean().optional().describe('Draw the view\'s own heading (title, follow-star, copy-id chip); drawn unless false. record:details sets it from its own showHeader'),
+  presentation: z.enum(['flat', 'card']).optional().describe('Section frame, set by record:details from its own presentation; absent = renderer default'),
+  labelLayout: z.enum(['stacked', 'inline']).optional().describe('Label placement, set by record:details from its own labelLayout; absent = stacked'),
+  emptyFields: z.enum(['per-section', 'header-toggle', 'edit-only']).optional().describe('Empty-field control, set by record:details from its own emptyFields; absent = per-section'),
   showBack: z.boolean().optional().describe('Show back button'),
   backUrl: z.string().optional().describe('Back button URL'),
   // RUNTIME SLOT (objectui#7344, the objectui#6182 ruling in the objectui#6124

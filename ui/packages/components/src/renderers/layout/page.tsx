@@ -82,6 +82,9 @@ const PAGE_REGION_ROW_CLASS = 'flex flex-col @3xl/regions:flex-row flex-1 gap-6'
 /** A rail (sidebar / aside) keeps its width beside `main`, never shrinks. */
 const PAGE_RAIL_SHRINK_CLASS = '@3xl/regions:shrink-0';
 
+/** The profile rail stays in view while `main` scrolls, once the row is side by side. */
+const PAGE_STICKY_RAIL_CLASS = '@3xl/regions:sticky @3xl/regions:top-4 @3xl/regions:self-start @3xl/regions:max-h-[calc(100dvh-6rem)] @3xl/regions:overflow-y-auto';
+
 /** Sidebar/aside width — full width while the row is stacked, fixed once the
  *  row is side by side, so a narrow layout stacks the rail above/below the
  *  main column instead of squeezing it. */
@@ -541,6 +544,35 @@ const HeaderSidebarMainTemplate: React.FC<{ schema: PageNodeSchema }> = ({ schem
   );
 };
 
+/** Template: profile-rail — a sticky profile rail (sidebar) beside a `main` workspace */
+const ProfileRailTemplate: React.FC<{ schema: PageNodeSchema }> = ({ schema }) => {
+  const regions = schema.regions || [];
+  if (regions.length === 0) return <FlatContent schema={schema} />;
+
+  const header = findRegion(regions, 'header');
+  const sidebar = findRegion(regions, 'sidebar');
+  const main = findRegion(regions, 'main');
+  const unplaced = getRemainingRegions(regions, PAGE_TEMPLATE_SLOTS['profile-rail']);
+
+  return (
+    <div className={cn(PAGE_REGION_LAYOUT_CONTAINER_CLASS, 'flex flex-col gap-6')} data-template="profile-rail">
+      <RunningRegions header={header && <RegionContent region={header} />}>
+        <div className={PAGE_REGION_ROW_CLASS}>
+          {sidebar && (
+            <aside className={cn(PAGE_RAIL_SHRINK_CLASS, PAGE_STICKY_RAIL_CLASS, getSidebarWidthClass(sidebar.width as string || 'medium'))}>
+              <RegionContent region={sidebar} rail />
+            </aside>
+          )}
+          <div className="flex-1 min-w-0 space-y-6">
+            {main && <RegionContent region={main} />}
+            <UnplacedRegionsRefusal regions={unplaced} template="profile-rail" />
+          </div>
+        </div>
+      </RunningRegions>
+    </div>
+  );
+};
+
 /** Template: three-column — sidebar + main + aside */
 const ThreeColumnTemplate: React.FC<{ schema: PageNodeSchema }> = ({ schema }) => {
   const regions = schema.regions || [];
@@ -615,6 +647,7 @@ const DashboardTemplate: React.FC<{ schema: PageNodeSchema }> = ({ schema }) => 
 const TEMPLATE_REGISTRY: Record<PageTemplate, React.FC<{ schema: PageNodeSchema }>> = {
   'default': DefaultTemplate,
   'header-sidebar-main': HeaderSidebarMainTemplate,
+  'profile-rail': ProfileRailTemplate,
   'three-column': ThreeColumnTemplate,
   'dashboard': DashboardTemplate,
 };

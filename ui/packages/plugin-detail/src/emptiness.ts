@@ -168,3 +168,45 @@ export function hasCellValue(value: unknown): boolean {
   // the extra implementation this function exists to remove.
   return recordDisplayValueAt({ value }, 'value') !== undefined;
 }
+
+/** How a `record:details` block hides empty fields (spec `RecordDetailsProps.emptyFields`). */
+export type EmptyFieldsMode = 'per-section' | 'header-toggle' | 'edit-only';
+
+/**
+ * The ONE read-mode empty-field decision for a section. `DetailSection` draws
+ * from it and `DetailView`'s header toggle counts from it, so the header's
+ * number can never disagree with what the sections hide.
+ *
+ * - `shouldAutoHide`: the density heuristic (>= N fields, >= ratio empty, at
+ *   least one filled; screen only).
+ * - `hideSection`: an authored `hideEmpty: true` all-empty section (reader
+ *   cannot undo it).
+ * - `foldSection`: a kept all-empty section drawn as heading + fold row.
+ * - `alwaysHide`: `'edit-only'` in read mode (print included) hides every
+ *   empty field with no way to show them.
+ */
+export function sectionEmptyFold(
+  section: { fields: ReadonlyArray<{ name: string; value?: unknown }>; hideEmpty?: boolean },
+  data: Record<string, unknown> | null | undefined,
+  ctx: { isEditing: boolean; isPrintPage: boolean; isMobile: boolean; mode?: EmptyFieldsMode },
+): {
+  emptyCount: number;
+  filledCount: number;
+  shouldAutoHide: boolean;
+  hideSection: boolean;
+  foldSection: boolean;
+  alwaysHide: boolean;
+} {
+  const total = section.fields.length;
+  const emptyCount = section.fields.filter((f) => !hasCellValue(data?.[f.name] ?? f.value)).length;
+  const filledCount = total - emptyCount;
+  const allEmpty = total > 0 && filledCount === 0;
+  const alwaysHide = ctx.mode === 'edit-only' && !ctx.isEditing;
+  const minFields = ctx.isMobile ? 3 : 4;
+  const ratio = ctx.isMobile ? 0.2 : 0.25;
+  const shouldAutoHide =
+    !alwaysHide && !ctx.isPrintPage && !ctx.isEditing && total >= minFields && emptyCount / total >= ratio && filledCount > 0;
+  const hideSection = (section.hideEmpty === true && allEmpty && !ctx.isEditing) || (alwaysHide && allEmpty);
+  const foldSection = !alwaysHide && allEmpty && !hideSection && !ctx.isEditing && !ctx.isPrintPage;
+  return { emptyCount, filledCount, shouldAutoHide, hideSection, foldSection, alwaysHide };
+}

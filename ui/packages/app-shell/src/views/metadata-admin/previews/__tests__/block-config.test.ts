@@ -162,9 +162,8 @@ describe('record:details sections ↔ spec section-entry coverage (#3819)', () =
    */
   const DEFERRED_SECTION_CONTROLS = [
     'group',
-    'hideEmpty',
-    'collapsible',
-    'showBorder',
+    // `hideEmpty`, `collapsible` and `showBorder` gained controls with the
+    // record:details presentation work and are no longer deferred.
     'defaultCollapsed',
     'icon',
     'description',
@@ -175,7 +174,7 @@ describe('record:details sections ↔ spec section-entry coverage (#3819)', () =
     'count',
   ];
 
-  it('exposes an editor for every key the spec declares on a section, bar the deferred nine', () => {
+  it('exposes an editor for every key the spec declares on a section, bar the deferred six', () => {
     expect(sectionsField?.kind).toBe('array');
     const authored = (sectionsField?.itemFields ?? []).map((f) => f.name);
     const missing = specSectionKeys.filter(
@@ -894,5 +893,29 @@ describe('stripRetiredBlockProps (objectui#7772)', () => {
         ).toBe(true);
       }
     }
+  });
+});
+
+describe('BLOCK_CONFIG — record:details presentation knobs', () => {
+  const field = (name: string) => BLOCK_CONFIG['record:details'].find((f) => f.name === name);
+
+  it('exposes presentation, labelLayout, emptyFields and columns as clearable selects', () => {
+    for (const name of ['presentation', 'labelLayout', 'emptyFields', 'columns']) {
+      const f = field(name);
+      expect(f?.kind, name).toBe('select');
+      expect((f as { clearable?: boolean }).clearable, name).toBe(true);
+    }
+  });
+
+  it('columns offers the string members 1..4, never numbers', () => {
+    const f = field('columns') as { options: Array<{ value: unknown }> };
+    expect(f.options.map((o) => o.value)).toEqual(['1', '2', '3', '4']);
+  });
+
+  it('each select offers exactly the spec enum', () => {
+    const values = (n: string) => (field(n) as { options: Array<{ value: string }> }).options.map((o) => o.value);
+    expect(values('presentation')).toEqual(['card', 'flat']);
+    expect(values('labelLayout')).toEqual(['stacked', 'inline']);
+    expect(values('emptyFields')).toEqual(['per-section', 'header-toggle', 'edit-only']);
   });
 });

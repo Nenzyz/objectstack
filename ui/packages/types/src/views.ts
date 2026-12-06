@@ -777,6 +777,10 @@ export interface DetailViewSchema extends BaseSchema {
    * @default true
    */
   showHeader?: z.input<typeof SpecRecordDetailsProps>['showHeader'];
+  /** `record:details` presentation knobs, carried onto the node it builds (spec `RecordDetailsProps`). Absent = renderer default. */
+  presentation?: z.input<typeof SpecRecordDetailsProps>['presentation'];
+  labelLayout?: z.input<typeof SpecRecordDetailsProps>['labelLayout'];
+  emptyFields?: z.input<typeof SpecRecordDetailsProps>['emptyFields'];
   /**
    * Show back button
    * @default true

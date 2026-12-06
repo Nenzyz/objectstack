@@ -127,7 +127,9 @@ export type BlockPropField = (
   // `.default(true)` such as `record:related_list.showViewAll`): the checkbox
   // shows it, so an unset key never reads as the opposite of what renders.
   | { name: string; label: string; kind: 'boolean'; defaultValue?: boolean }
-  | { name: string; label: string; kind: 'select'; options: Array<{ value: string; label: string }> }
+  // `clearable` offers a leading "Default" row that REMOVES the key, for an optional
+  // prop whose absence means "the renderer's default" (e.g. `record:details.presentation`).
+  | { name: string; label: string; kind: 'select'; options: Array<{ value: string; label: string }>; clearable?: boolean }
   | { name: string; label: string; kind: 'string-list'; placeholder?: PlaceholderSpec }
   // `addLabel` is REQUIRED (#3913). It was optional, and the inspector rendered
   // a bare English `'Add'` when it was absent — an untranslatable literal that
@@ -560,6 +562,28 @@ export const BLOCK_CONFIG: Record<string, BlockPropField[]> = {
     { name: 'fields', label: 'engine.inspector.pageBlock.field.record:highlights.fields', kind: 'field-list', objectFrom: 'page' },
   ],
   'record:details': [
+    // Presentation knobs (spec `RecordDetailsProps`). Optional with no schema
+    // default: "Default" removes the key, so the renderer's own default applies.
+    { name: 'presentation', label: 'engine.inspector.pageBlock.field.record:details.presentation', kind: 'select', clearable: true, options: [
+      { value: 'card', label: 'engine.inspector.pageBlock.option.presentation.card' },
+      { value: 'flat', label: 'engine.inspector.pageBlock.option.presentation.flat' },
+    ] },
+    { name: 'labelLayout', label: 'engine.inspector.pageBlock.field.record:details.labelLayout', kind: 'select', clearable: true, options: [
+      { value: 'stacked', label: 'engine.inspector.pageBlock.option.labelLayout.stacked' },
+      { value: 'inline', label: 'engine.inspector.pageBlock.option.labelLayout.inline' },
+    ] },
+    { name: 'emptyFields', label: 'engine.inspector.pageBlock.field.record:details.emptyFields', kind: 'select', clearable: true, options: [
+      { value: 'per-section', label: 'engine.inspector.pageBlock.option.emptyFields.per-section' },
+      { value: 'header-toggle', label: 'engine.inspector.pageBlock.option.emptyFields.header-toggle' },
+      { value: 'edit-only', label: 'engine.inspector.pageBlock.option.emptyFields.edit-only' },
+    ] },
+    // A STRING enum ('1'..'4'): a number is refused at publish (objectui#8604).
+    { name: 'columns', label: 'engine.inspector.pageBlock.field.record:details.columns', kind: 'select', clearable: true, options: [
+      { value: '1', label: 'engine.inspector.pageBlock.option.columns.1' },
+      { value: '2', label: 'engine.inspector.pageBlock.option.columns.2' },
+      { value: '3', label: 'engine.inspector.pageBlock.option.columns.3' },
+      { value: '4', label: 'engine.inspector.pageBlock.option.columns.4' },
+    ] },
     {
       // A section's `name` is its i18n anchor, not decoration: the renderer
       // resolves the heading through `objects.<object>._sections.<name>.label`
@@ -589,6 +613,9 @@ export const BLOCK_CONFIG: Record<string, BlockPropField[]> = {
         { name: 'label', label: 'engine.inspector.pageBlock.field.record:details.sections.label', kind: 'text' },
         { name: 'columns', label: 'engine.inspector.pageBlock.field.record:details.sections.columns', kind: 'number', placeholder: { literal: '2' } },
         { name: 'fields', label: 'engine.inspector.pageBlock.field.record:details.sections.fields', kind: 'field-list', objectFrom: 'page' },
+        { name: 'showBorder', label: 'engine.inspector.pageBlock.field.record:details.sections.showBorder', kind: 'boolean' },
+        { name: 'collapsible', label: 'engine.inspector.pageBlock.field.record:details.sections.collapsible', kind: 'boolean' },
+        { name: 'hideEmpty', label: 'engine.inspector.pageBlock.field.record:details.sections.hideEmpty', kind: 'boolean', defaultValue: true },
       ],
     },
   ],

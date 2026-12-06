@@ -52,6 +52,7 @@ import { usePermissions } from '@object-ui/permissions';
 import { useLocalization, useDisplayLocale, resolveFieldCurrency, recordCurrencyPath } from '@object-ui/i18n';
 import type { DetailViewSchema, DataSource, ActionSchema, SchemaNode } from '@object-ui/types';
 import { useDetailTranslation } from './useDetailTranslation';
+import { HeaderEmptyFieldsToggle } from './HeaderEmptyFieldsToggle';
 import { useRecordEditable } from './useRecordEditable';
 import { getCellRenderer, resolveCellRendererType, coerceToSafeValue, formatPercent, percentCellScale } from '@object-ui/fields';
 import { resolveFieldScale } from '@objectstack/spec/data';
@@ -1159,8 +1160,18 @@ export const DetailView: React.FC<DetailViewProps> = ({
   // objectui#13386 — a body whose sections are ALL empty draws one fold row
   // for the whole body (`EmptySectionsFold`). Only when the sections ARE the
   // body: section groups draw fields of their own beside them.
+  const emptyFieldsMode = schema.emptyFields ?? 'per-section';
+  const headerEmptyToggle =
+    emptyFieldsMode === 'header-toggle' && schema.sections?.length && !schema.sectionGroups?.length ? (
+      <HeaderEmptyFieldsToggle
+        sections={schema.sections}
+        data={{ ...data, ...editedValues }}
+        objectName={schema.objectName}
+        isEditing={isInlineEditing}
+      />
+    ) : null;
   const foldEmptySections = (rendered: React.ReactNode) =>
-    schema.sectionGroups?.length ? rendered : (
+    schema.sectionGroups?.length || emptyFieldsMode !== 'per-section' ? rendered : (
       <EmptySectionsFold
         sections={schema.sections ?? []}
         data={{ ...data, ...editedValues }}
@@ -1958,6 +1969,7 @@ export const DetailView: React.FC<DetailViewProps> = ({
         const onTabChange = (schema as any).onTabChange as ((value: string) => void) | undefined;
         const detailsContent = (
           <div className="space-y-3 sm:space-y-4">
+            {headerEmptyToggle}
             {/* Section Groups */}
             {schema.sectionGroups && schema.sectionGroups.length > 0 && (
               schema.sectionGroups.map((group, index) => (
@@ -1988,6 +2000,9 @@ export const DetailView: React.FC<DetailViewProps> = ({
                     onEnterInlineEdit={inlineEdit ? handleEnterInlineEditField : undefined}
                     autoFocusField={autoFocusField}
                     dataSource={dataSource}
+                    presentation={schema.presentation}
+                    labelLayout={schema.labelLayout}
+                    emptyFields={schema.emptyFields}
                   />
                 </SectionBoundary>
               ))
@@ -2006,6 +2021,9 @@ export const DetailView: React.FC<DetailViewProps> = ({
                 onEnterInlineEdit={inlineEdit ? handleEnterInlineEditField : undefined}
                 autoFocusField={autoFocusField}
                 dataSource={dataSource}
+                presentation={schema.presentation}
+                labelLayout={schema.labelLayout}
+                emptyFields={schema.emptyFields}
               />
             )}
             {/* Comments in details tab */}
@@ -2124,6 +2142,7 @@ export const DetailView: React.FC<DetailViewProps> = ({
           {/* Sections */}
           {schema.sections && schema.sections.length > 0 && (
             <div className="space-y-3 sm:space-y-4">
+              {headerEmptyToggle}
               {(() => {
                 const renderSectionAt = (section: NonNullable<typeof schema.sections>[number], index: number) => (
                   <SectionBoundary key={index} section={section} index={index}>
@@ -2137,6 +2156,9 @@ export const DetailView: React.FC<DetailViewProps> = ({
                       onEnterInlineEdit={inlineEdit ? handleEnterInlineEditField : undefined}
                       autoFocusField={autoFocusField}
                       dataSource={dataSource}
+                      presentation={schema.presentation}
+                      labelLayout={schema.labelLayout}
+                      emptyFields={schema.emptyFields}
                     />
                   </SectionBoundary>
                 );
@@ -2167,6 +2189,9 @@ export const DetailView: React.FC<DetailViewProps> = ({
               onEnterInlineEdit={inlineEdit ? handleEnterInlineEditField : undefined}
               autoFocusField={autoFocusField}
               dataSource={dataSource}
+              presentation={schema.presentation}
+              labelLayout={schema.labelLayout}
+              emptyFields={schema.emptyFields}
             />
           )}
 

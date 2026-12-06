@@ -558,8 +558,11 @@ export function PageBlockInspector({ selection, draft, onPatch, onClearSelection
           ? String(blockProps[src.objectProp])
           : undefined;
   const readProp = (name: string): unknown => blockProps[name] ?? (block as any)[name];
-  const patchProp = (name: string, value: unknown) =>
-    patch({ properties: { ...blockProps, [name]: value } } as Partial<Block>);
+  const patchProp = (name: string, value: unknown) => {
+    // `undefined` removes the key (an optional prop going back to the renderer default).
+    const { [name]: _removed, ...rest } = blockProps;
+    patch({ properties: value === undefined ? rest : { ...blockProps, [name]: value } } as Partial<Block>);
+  };
 
   // Properties already handled by curated fields — excluded from the generic
   // "Advanced" section so each property has exactly one editor. A field homed
@@ -637,7 +640,11 @@ export function PageBlockInspector({ selection, draft, onPatch, onClearSelection
         return (
           <InspectorSelectField key={k} label={fieldLabel(f.label)}
             value={read(f.name) != null ? String(read(f.name)) : undefined}
-            options={optionLabels(f.options)} onCommit={(v) => write(f.name, v)} disabled={readOnly} />
+            options={f.clearable
+              ? [{ value: '', label: t('engine.inspector.pageBlock.select.default', locale) }, ...optionLabels(f.options)]
+              : optionLabels(f.options)}
+            // `''` is the "Default" row: the key is removed, not stored as an empty string.
+            onCommit={(v) => write(f.name, f.clearable && v === '' ? undefined : v)} disabled={readOnly} />
         );
       case 'json':
         // Same editor the "Advanced" section uses, but reachable for a prop the

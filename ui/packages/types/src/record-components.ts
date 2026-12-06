@@ -295,6 +295,12 @@ export interface RecordDetailsComponentProps {
    * Declared here since objectui#9040 (see `inlineEdit` above).
    */
   showHeader?: boolean;
+  /** Section frame — spec `RecordDetailsProps.presentation`. Renderer default: card (flat on the default record page). */
+  presentation?: 'flat' | 'card';
+  /** Label placement — spec `RecordDetailsProps.labelLayout`. Renderer default: 'stacked'. */
+  labelLayout?: 'stacked' | 'inline';
+  /** Empty-field control — spec `RecordDetailsProps.emptyFields`. Renderer default: 'per-section'. */
+  emptyFields?: 'per-section' | 'header-toggle' | 'edit-only';
   /**
    * Fold the body's field list through the viewer's FIELD-read permissions
    * before rendering (`@objectstack/spec` `RecordDetailsProps.enforceFieldSecurity`,

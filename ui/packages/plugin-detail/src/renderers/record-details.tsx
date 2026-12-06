@@ -1166,6 +1166,10 @@ const RecordDetailsBody: React.FC<RecordDetailsRendererProps> = ({
     // record:details is composed under a Lightning page:header the inner
     // title/star/copy chip would duplicate the surrounding page header.
     showHeader: schema.showHeader ?? false,
+    // Passed unchanged: defaults live in plugin-detail's DetailSection / DetailView.
+    presentation: schema.presentation,
+    labelLayout: schema.labelLayout,
+    emptyFields: schema.emptyFields,
     inlineEdit: inlineEditDefault,
   };
 

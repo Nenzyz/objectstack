@@ -61,7 +61,7 @@ const homePage = {
 | `type` | `enum` | optional | Page type (see below; default `'record'`) |
 | `object` | `string` | optional | Associated object (for `record` type) |
 | `record` | `{ object, view?, filter?, sort? }` | optional | The row an `app` page is about. The console reads it once per page open: the FIRST row of this query under `sort`, under the caller's identity. Every component's `visibleWhen` sees that row as `record`; a record block that binds its own row still provides that row to its own subtree. A page drawn through `interfaceConfig.source` reads no binding. A count or a plan is a field on that row — a `summary` roll-up (`record.environment_count > 1`) or the object's own field (`record.plan != 'free'`). Three states: while the read is pending, the page body is not drawn; no row, or a read the server refuses as forbidden (403), binds `record` as null; any other failure draws no page body. **Refused on any page that is not `type: 'app'`** (a record page's row is the record it opens) |
-| `template` | `enum` | optional | Layout template: `'default'` (the default), `'header-sidebar-main'`, `'three-column'` or `'dashboard'` — see [Templates](#templates). Any other name is refused |
+| `template` | `enum` | optional | Layout template: `'default'` (the default), `'header-sidebar-main'`, `'profile-rail'`, `'three-column'` or `'dashboard'` — see [Templates](#templates). Any other name is refused |
 | `kind` | `enum` | optional | Page override mode (default `'full'`). `full` \| `slotted` = structured authoring; `html` = author-written constrained JSX/HTML compiled (parsed, never executed) to the tree (ADR-0080; ADR-0081 named it `html`); `react` = real-React source executed at render by the runtime (ADR-0081) — it runs author JS, so it is gated by a host capability that defaults ON and is disabled server-side via `OS_PAGE_REACT=off`. See [Authoring modes](#authoring-modes) |
 | `regions` | `PageRegion[]` | optional | Layout regions with components (default `[]` — `list` pages render via `interfaceConfig`, `slotted` pages via `slots`, `html`/`react` pages via `source`; a `kind: 'full'` `record` page draws only these components, so one that places none is refused — delete it instead to keep the object's default record page, and give a page meant as a home, app or list page its `type`, which defaults to `record` (a record page with no `object` and an `interfaceConfig.source` draws as a list and is not judged)) |
 | `slots` | `object` | optional | Slot overrides for a `kind: 'slotted'` record page — see [Slotted pages](#slotted-pages) |
@@ -163,6 +163,7 @@ case-insensitively.
 | :--- | :--- |
 | `default` | `header`, `sidebar`, `main`, `aside`, `footer` — `sidebar` and `aside` beside `main`, `header` and `footer` spanning it |
 | `header-sidebar-main` | `header`, `sidebar`, `main` |
+| `profile-rail` | `header`, `sidebar`, `main` — the `sidebar` is a sticky profile rail (identity, highlights, quick actions) beside a `main` workspace, usually a `page:tabs`; made for record pages. The rail stacks above `main` on a narrow container |
 | `three-column` | `header`, `sidebar`, `main`, `aside`, `footer` |
 | `dashboard` | `header`, `footer`, and **any other name** — every other region is a grid cell |
 
@@ -845,3 +846,40 @@ const accountRecordPage = {
 - [App Metadata](/docs/ui/apps) — Organize pages into applications
 - [React Pages](/docs/ui/react-pages) — choosing between the `html` and `react` source-authoring tiers, and the `react` tier's authoring guide in full
 - [Validating metadata](/docs/deployment/validating-metadata) — Every author-time rule a page is held to
+
+### A profile-rail record page
+
+`profile-rail` puts a sticky profile rail beside a tabbed workspace. The `record:details`
+block in the workspace takes three optional presentation keys (all default to today's
+look, so a page that sets none renders unchanged):
+
+```json
+{
+  "name": "account_profile",
+  "label": "Account",
+  "type": "record",
+  "object": "account",
+  "template": "profile-rail",
+  "regions": [
+    { "name": "sidebar", "components": [
+      { "type": "record:highlights", "properties": { "fields": ["owner", "status"] } },
+      { "type": "record:quick_actions", "properties": { "actionNames": ["edit"] } }
+    ] },
+    { "name": "main", "components": [
+      { "type": "page:tabs", "properties": { "items": [
+        { "label": "Details", "value": "details", "components": [
+          { "type": "record:details", "properties": {
+            "presentation": "card", "labelLayout": "inline", "emptyFields": "header-toggle"
+          } }
+        ] }
+      ] } }
+    ] }
+  ]
+}
+```
+
+| `record:details` key | Values (default) | Meaning |
+| :--- | :--- | :--- |
+| `presentation` | `card` · `flat` (`card` on an authored page; the synthesized default page keeps `flat`) | `flat` is a title over a hairline with no card. A section's own `showBorder` overrides it. A print page always prints the card face |
+| `labelLayout` | `stacked` · `inline` (`stacked`) | `inline` puts label and value on one row; a narrow container stacks again |
+| `emptyFields` | `per-section` · `header-toggle` · `edit-only` (`per-section`) | `header-toggle` draws one "Show N empty fields" control above the block; `edit-only` never shows empty fields in read mode (print included) and draws no toggle. `per-section` and `header-toggle` print every field |

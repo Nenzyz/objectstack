@@ -65,7 +65,7 @@ export function pageBlockSpan(type: unknown, rail = false): PageBlockSpan {
  * Is this region a rail — the narrow `sidebar` / `aside` column beside `main`?
  * Both are on every layout that places those slots beside `main` (no
  * template, `default`, `full-width`, `three-column`); `header-sidebar-main`
- * places only `sidebar` there (an `aside` joins `main`'s column); the
+ * and `profile-rail` place only `sidebar` there (an `aside` joins `main`'s column); the
  * `dashboard` template makes every region but `header` / `footer` a grid cell,
  * so it has none. The page renderer passes the same answer structurally, by
  * the slot it places a region in.
@@ -73,7 +73,7 @@ export function pageBlockSpan(type: unknown, rail = false): PageBlockSpan {
 export function isPageRailRegion(regionName: unknown, template?: unknown): boolean {
   if (template === 'dashboard') return false;
   const name = typeof regionName === 'string' ? regionName.toLowerCase() : '';
-  return name === 'sidebar' || (name === 'aside' && template !== 'header-sidebar-main');
+  return name === 'sidebar' || (name === 'aside' && template !== 'header-sidebar-main' && template !== 'profile-rail');
 }
 
 /**
