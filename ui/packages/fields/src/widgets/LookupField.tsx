@@ -27,7 +27,7 @@ import { PeoplePicker } from './PeoplePicker.js';
 import { useRecordQuery } from './useRecordQuery.js';
 import { objectResolvesSearch } from './searchOffer.js';
 import { deriveLookupColumns } from './deriveLookupColumns.js';
-import { buildExpandFields, declaredNameField, getRecordDisplayName, mergeFilterNodes, resolveAffordance, resolveNameField, toPredicateRecord, withoutDeniedFields } from '@object-ui/core';
+import { buildExpandFields, declaredNameField, getRecordDisplayName, mergeFilterNodes, recordDisplayValueAt, resolveAffordance, resolveNameField, toPredicateRecord, withoutDeniedFields } from '@object-ui/core';
 import { getRecentLookupIds, pushRecentLookupId } from './recentLookups.js';
 import { getPersonInitials } from './personDisplay.js';
 import { declaredLookupAutofillPatch, type LookupAutofillPair } from './lookupAutofill.js';
@@ -163,24 +163,16 @@ function recordToOption(
 
   // Object-level resolver, excluding its id floor so we don't shadow the
   // explicit `String(val)` tail.
-  let unified: string | undefined;
-  if (objectDef) {
-    const resolved = getRecordDisplayName(objectDef, shown, { titleField: displayField });
-    const id = record?.id ?? record?._id;
-    const isFloor =
-      resolved === 'Untitled' ||
-      (id !== null && id !== undefined && resolved === `Record #${id}`);
-    if (!isFloor) unified = resolved;
-  }
-
+  const resolved = getRecordDisplayName(objectDef, shown, { titleField: displayField });
+  const id = record?.id ?? record?._id;
+  const isFloor =
+    resolved === 'Untitled' ||
+    (id !== null && id !== undefined && resolved === `Record #${id}`);
+  // A blank title never wins; the row's own description (subtitle) column is
+  // the last human-readable rung before the bare id.
   const label =
-    unified ??
-    shown[displayField ?? DEFAULT_DISPLAY_FIELD] ??
-    shown.label ??
-    shown.name ??
-    shown.full_name ??
-    shown.title ??
-    shown.subject ??
+    (isFloor ? undefined : resolved) ??
+    recordDisplayValueAt(shown, descriptionField) ??
     shown.externalId ??
     String(val);
   const description = descriptionField ? record[descriptionField] : undefined;
