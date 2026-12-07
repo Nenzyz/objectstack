@@ -676,5 +676,20 @@ function recordTitleAboveFloor(
     }
   }
 
+  // 4c. Identifier keys (`number`, `code`, `*_number`): a record whose title
+  //     field is blank but which carries a human identifier (`contract_number:
+  //     'CTR-0004'`) reads better than the `Record #<id>` floor.
+  if (options?.deriveFromRecordKeys !== false && record && typeof record === 'object') {
+    for (const key of ['number', 'code']) {
+      const v = recordDisplayValueAt(record, key);
+      if (v) return v;
+    }
+    for (const key of Object.keys(record)) {
+      if (!key.toLowerCase().endsWith('_number')) continue;
+      const v = recordDisplayValueAt(record, key);
+      if (v) return v;
+    }
+  }
+
   return undefined;
 }
