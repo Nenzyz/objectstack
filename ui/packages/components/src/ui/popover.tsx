@@ -20,10 +20,24 @@ const PopoverTrigger = PopoverPrimitive.Trigger
 const PopoverContent = React.forwardRef<
   React.ElementRef<typeof PopoverPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof PopoverPrimitive.Content>
->(({ className, align = "center", sideOffset = 4, ...props }, ref) => (
+>(({ className, align = "center", sideOffset = 4, onWheel, onTouchMove, ...props }, ref) => (
   <PopoverPrimitive.Portal>
     <PopoverPrimitive.Content
       ref={ref}
+      // A Popover is non-modal and portals to <body>, outside the `RemoveScroll`
+      // shard of an enclosing modal Dialog. react-remove-scroll then treats its
+      // wheel/touchmove as "outside" the lock and preventDefault()s them on
+      // `document`, so a long list can't scroll. Stopping propagation here keeps
+      // the event from ever reaching that document listener. (Select, DropdownMenu,
+      // ContextMenu and Menubar are modal and bring their own lock — unaffected.)
+      onWheel={(e) => {
+        onWheel?.(e)
+        e.stopPropagation()
+      }}
+      onTouchMove={(e) => {
+        onTouchMove?.(e)
+        e.stopPropagation()
+      }}
       data-radix-scroll-lock-ignore=""
       align={align}
       sideOffset={sideOffset}
