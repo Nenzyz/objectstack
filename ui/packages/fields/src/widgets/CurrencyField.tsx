@@ -7,7 +7,7 @@ import { useLocalization, useDisplayLocale, readHomeAmountSource, formatDisplayN
 import { formatDate } from '@object-ui/core';
 import { resolveFieldCurrency, currencySymbol } from '../currency.js';
 import { useFieldTranslation } from './useFieldTranslation.js';
-import { useBadInputRefusal, BadInputMessage, BAD_INPUT_BORDER } from './numberBadInput.js';
+import { useBadInputRefusal, BadInputMessage } from './numberBadInput.js';
 import { formatCurrency, currencyDisplayWidth } from './number-format.js';
 import { HomeAmountPreview } from './homeAmountPreview.js';
 import { useFollowedParentRecord } from './followedParentRow.js';
@@ -199,9 +199,19 @@ export function CurrencyField({ value, onChange, field, readonly, error, classNa
 
   return (
     <div className="space-y-1">
-      <div className="relative">
+      {/* Input group: the symbol is a `flex-none` sibling of a `flex-1`
+          borderless input, so a symbol of any length (`₴`, `CHF`, `грн`) takes
+          its own width and can never sit on top of the number. */}
+      <div
+        data-testid="currency-input-group"
+        className={cn(
+          'flex items-center rounded-md border border-input bg-background ring-offset-background focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2',
+          (error || refusal) && 'border-red-500 focus-within:ring-red-500',
+          (readonly || props.disabled) && 'opacity-50',
+        )}
+      >
         {symbol && (
-          <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-500">
+          <span data-testid="currency-symbol" className="flex-none pl-3 text-sm text-gray-500">
             {symbol}
           </span>
         )}
@@ -226,7 +236,7 @@ export function CurrencyField({ value, onChange, field, readonly, error, classNa
           // (and carries the wrong width for a JPY or KWD field).
           placeholder={currencyField?.placeholder}
           disabled={readonly || props.disabled}
-          className={cn(PHONE_TOUCH_HEIGHT, symbol ? 'pl-8' : '', refusal ? BAD_INPUT_BORDER : '', className)}
+          className={cn(PHONE_TOUCH_HEIGHT, 'min-w-0 flex-1 border-0 bg-transparent shadow-none focus-visible:ring-0 focus-visible:ring-offset-0 disabled:opacity-100', symbol && 'pl-2', className)}
           // Surface the field's declared range (e.g. `min: 0` on a budget) so the
           // browser's spinner/keyboard affordances respect it (objectui#2572);
           // server-side validation still owns enforcement.

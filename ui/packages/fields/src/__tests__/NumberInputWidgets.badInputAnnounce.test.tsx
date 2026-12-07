@@ -197,7 +197,9 @@ describe.each(WIDGETS)('$name announces bad input (objectui#6780)', ({ example, 
   it('marks the refused control with the shared refusal border', () => {
     const { box } = mount();
     fireEvent.change(box, { target: { value: '1e' } });
-    expect(box.className).toContain('border-red-500');
+    // The currency widget draws its border on the input group around the box.
+    const bordered = box.closest('[data-testid="currency-input-group"]') ?? box;
+    expect(bordered.className).toContain('border-red-500');
   });
 
   it.each(BAD_INPUT_AGREED_CLEAN)('stays silent for %s, which the browser can read', text => {

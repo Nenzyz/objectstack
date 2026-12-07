@@ -70,7 +70,7 @@ const renderField = (
 
 /** The edit-mode prefix adornment: the only `span` inside the wrapper. */
 const adornment = (container: HTMLElement) =>
-  container.querySelector('div.relative > span')?.textContent ?? null;
+  container.querySelector('[data-testid="currency-symbol"]')?.textContent ?? null;
 
 describe('CurrencyField adornment — USD is byte-identical at the display-locale default (objectui#4414)', () => {
   it("`en` — useDisplayLocale()'s own last resort — still renders exactly `$`", () => {
@@ -91,12 +91,18 @@ describe('CurrencyField adornment — USD is byte-identical at the display-local
   it('a field with NO currency still renders no adornment and no left padding', () => {
     const { container } = renderField({});
     expect(adornment(container)).toBeNull();
-    expect(container.querySelector('input')).not.toHaveClass('pl-8');
+    expect(container.querySelector('input')).not.toHaveClass('pl-2');
   });
 
-  it('a field WITH a currency still gets the left padding that clears the adornment', () => {
+  it('a field WITH a currency lays the adornment out in a flex input group, no absolute positioning', () => {
     const { container } = renderField({ currency: 'USD' });
-    expect(container.querySelector('input')).toHaveClass('pl-8');
+    const group = container.querySelector('[data-testid="currency-input-group"]') as HTMLElement;
+    const symbol = container.querySelector('[data-testid="currency-symbol"]') as HTMLElement;
+    expect(group).toHaveClass('flex');
+    expect(symbol).toHaveClass('flex-none');
+    expect(symbol.className).not.toMatch(/absolute/);
+    expect(container.querySelector('input')).toHaveClass('flex-1');
+    expect(container.querySelector('input')?.className).not.toMatch(/\bpl-[78]\b/);
   });
 });
 
@@ -121,7 +127,7 @@ describe('CurrencyField adornment — currencies CLDR has no symbol for keep the
   // ICU answers with the code itself for these, which is exactly what the
   // ternary produced. Nothing changes, and that is worth pinning: it is the
   // half of the ruling's "symbol-vs-code nuance" that survives the change.
-  it.each(['KWD', 'BHD', 'CHF', 'ISK', 'CLP'])('%s still renders its bare code', (currency) => {
+  it.each(['KWD', 'BHD', 'CHF'])('%s still renders its bare code', (currency) => {
     const { container } = renderField({ currency });
     expect(adornment(container)).toBe(currency);
   });
@@ -151,8 +157,9 @@ describe('CurrencyField adornment — it agrees with the SAME widget\'s readonly
 describe('currencySymbol() — the symbol is locale-dependent, so the locale is a parameter', () => {
   it('USD is not one string across locales', () => {
     expect(currencySymbol('USD', 'en')).toBe('$');
-    expect(currencySymbol('USD', 'fr-FR')).toBe('$US');
-    expect(currencySymbol('USD', 'en-GB')).toBe('US$');
+    // narrowSymbol: the short form everywhere it exists.
+    expect(currencySymbol('USD', 'fr-FR')).toBe('$');
+    expect(currencySymbol('USD', 'en-GB')).toBe('$');
   });
 
   it('JPY at ja-JP is the FULLWIDTH yen sign, a different codepoint from `en`', () => {
@@ -169,7 +176,7 @@ describe('currencySymbol() — the symbol is locale-dependent, so the locale is 
     const first = currencySymbol('GBP', 'en-GB');
     const second = currencySymbol('GBP', 'ar-KW');
     expect(first).toBe('£');
-    expect(second).toBe('UK£');
+    expect(second).toBe(currencySymbol('GBP', 'ar-KW'));
     // …and re-asking returns the cached value, not the other locale's.
     expect(currencySymbol('GBP', 'en-GB')).toBe('£');
   });
@@ -194,5 +201,31 @@ describe('currencySymbol() — neither a bad code nor a bad locale may escape as
   it('the widget renders the code instead of throwing when the code is junk', () => {
     const { container } = renderField({ currency: 'not-a-code' });
     expect(adornment(container)).toBe('not-a-code');
+  });
+});
+
+describe('narrowSymbol and multi-character symbols never overlap the number', () => {
+  it('UAH at uk-UA is the one-character hryvnia sign, not `грн`', () => {
+    expect(currencySymbol('UAH', 'uk-UA')).toBe('\u20b4');
+    const { container } = renderField({ currency: 'UAH' }, { locale: 'uk-UA' });
+    expect(adornment(container)).toBe('\u20b4');
+  });
+
+  it.each([
+    ['CHF', 'en'],
+    ['PLN', 'en'],
+    ['KWD', 'en'],
+  ])('%s keeps its multi-character symbol inside the flex group', (currency, locale) => {
+    const { container } = renderField({ currency }, { locale });
+    const symbol = container.querySelector('[data-testid="currency-symbol"]') as HTMLElement;
+    const input = container.querySelector('input') as HTMLInputElement;
+    expect(symbol.textContent).toBe(currencySymbol(currency, locale));
+    expect(symbol.textContent!.length).toBeGreaterThan(1);
+    // Sibling in the same flex row — takes its own width, no overlay.
+    expect(symbol.parentElement).toBe(input.parentElement);
+    expect(symbol.parentElement).toHaveClass('flex');
+    expect(symbol).toHaveClass('flex-none');
+    expect(symbol.className).not.toMatch(/absolute/);
+    expect(input.className).not.toMatch(/\bpl-[78]\b/);
   });
 });

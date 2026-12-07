@@ -157,6 +157,10 @@ const symbolByLocaleAndCurrency = new Map<string, string>();
  * for USD at `en`, `€` for EUR, U+00A5 for JPY — taken from the `currency` part
  * of the very format the display path already uses.
  *
+ * `currencyDisplay: 'narrowSymbol'` keeps the adornment short: UAH at `uk-UA` is
+ * `₴`, not the three-letter `грн` the default `symbol` display returns, and USD
+ * is `$` at every locale rather than `US$` / `$US`.
+ *
  * This is the ONE channel for the symbol (objectui#4414). It is not an
  * independent opinion about how a currency should look: it is the same
  * `Intl.NumberFormat(locale, { style: 'currency', currency })` that
@@ -189,7 +193,7 @@ export function currencySymbol(currency: string, locale: string): string {
   try {
     // The formatted value is irrelevant — only the `currency` part is read — so
     // the cheapest deterministic input is used.
-    const parts = new Intl.NumberFormat(locale, { style: 'currency', currency }).formatToParts(0);
+    const parts = new Intl.NumberFormat(locale, { style: 'currency', currency, currencyDisplay: 'narrowSymbol' }).formatToParts(0);
     symbol = parts.find((part) => part.type === 'currency')?.value ?? currency;
   } catch {
     // Bad code or bad locale — keep the code, and let the caller's own
