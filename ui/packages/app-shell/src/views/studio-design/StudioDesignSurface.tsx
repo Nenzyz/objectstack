@@ -449,6 +449,7 @@ import {
   fetchListedPackageManifests,
   fetchPackages,
   listedCustomizationPairOf,
+  customizationPairIdOf,
   listedPackageEntry,
   listedPackageVersion,
   prefixObjectName,
@@ -703,6 +704,8 @@ function StudioDesignSurfaceBody({ aiSlot, area }: StudioDesignSurfaceProps): Re
     for: string;
     basedOn: string | null;
     listedPair: string | null;
+    /** The App's pair id, installed or not: what the ensure door will answer. */
+    intendedPair: string | null;
   } | null>(null);
   // objectstack#29851 — the listed manifests this same read answered, held
   // with the id it answered for: the Interfaces pillar's no-app empty state
@@ -742,6 +745,7 @@ function StudioDesignSurfaceBody({ aiSlot, area }: StudioDesignSurfaceProps): Re
             for: packageId,
             basedOn: listedPackageVersion(manifests, packageId),
             listedPair: listedCustomizationPairOf(manifests, packageId),
+            intendedPair: customizationPairIdOf(manifests, packageId),
           });
         },
         () => {},
@@ -927,6 +931,7 @@ function StudioDesignSurfaceBody({ aiSlot, area }: StudioDesignSurfaceProps): Re
             basedOn: baseRead.basedOn,
             walled: customizeWalled,
             pairId,
+            intendedPairId: baseRead.intendedPair,
             ensure: ensurePair,
             ensurePackage: ensurePairPackage,
             marks: baseCustomizations,
@@ -2994,7 +2999,7 @@ export function InterfacesPillar({
   const customizeBaseLabel = customization?.baseLabel ?? packageId;
   // objectstack#30436 — the pair the "saved to" note names: the served one, or
   // the `<base>.custom` id the first save creates.
-  const customizeNotePair = customization ? (customization.pairId ?? pairIdOf(customization.base)) : null;
+  const customizeNotePair = customization ? (customization.pairId ?? customization.intendedPairId ?? pairIdOf(customization.base)) : null;
   const customizeWalled = customizing && customization?.walled === true;
   const customizeBlock: CustomizeBlock = customizeWalled
     ? 'walled'
@@ -4519,7 +4524,8 @@ export function InterfacesPillar({
               type={current.type}
               name={current.name}
               packageId={leafPackageId}
-              readOnly={readOnly && currentAddedIn === null}
+              // C9 — the leaf's own flag (Customize unlocks it), not the package's.
+              readOnly={leafReadOnly}
               source={
                 isObjectLeaf
                   ? undefined
@@ -7356,7 +7362,7 @@ export function DataPillar({
                 (extOpen !== null && (extOpen.published.size > 0 || extHasDraft || extDirty))) ? (
                 <SavedToCustomizationNote
                   baseLabel={customization.baseLabel}
-                  pairId={customization.pairId ?? pairIdOf(customization.base)}
+                  pairId={customization.pairId ?? customization.intendedPairId ?? pairIdOf(customization.base)}
                   testId="data-object-saved-to"
                 />
               ) : undefined
@@ -8284,7 +8290,7 @@ export function AutomationsPillar({
   const customizePair = flowCustomizing && customization ? customization.pairId : null;
   const customizeBaseLabel = customization?.baseLabel ?? railPackageId ?? '';
   // objectstack#30436 — the pair the "saved to" note names.
-  const customizeNotePair = customization ? (customization.pairId ?? pairIdOf(customization.base)) : null;
+  const customizeNotePair = customization ? (customization.pairId ?? customization.intendedPairId ?? pairIdOf(customization.base)) : null;
   const customizeWalled = flowCustomizing && customization?.walled === true;
   const customizeBlock: CustomizeBlock = customizeWalled
     ? 'walled'
@@ -9696,7 +9702,8 @@ export function AutomationsPillar({
                     type="flow"
                     name={current.name}
                     packageId={packageId}
-                    readOnly={readOnly}
+                    // C9 — the flow's own lock (Customize unlocks it), not the package's.
+                    readOnly={editLocked}
                     source={{
                       value: draft,
                       onChange: isEditable

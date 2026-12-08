@@ -188,6 +188,13 @@ vi.mock('@object-ui/react', async (importOriginal) => {
 
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn() } }));
 
+// Monaco's loader fails (offline), so the JSON source editor is its textarea.
+vi.mock('@monaco-editor/react', () => {
+  const Editor = () => null;
+  return { Editor, default: Editor, loader: { init: () => Promise.reject(new Error('offline')) } };
+});
+vi.mock('@object-ui/plugin-editor', () => ({ configureBundledMonaco: () => Promise.resolve() }));
+
 import { InterfacesPillar, type StudioBaseCustomization } from './StudioDesignSurface';
 import { ensureCustomizationPackage } from './packages-io';
 import { registerMetadataPreview } from '../metadata-admin/preview-registry';
@@ -380,6 +387,26 @@ async function restore(): Promise<void> {
 }
 
 describe('Customize a read-only base’s dashboard into its pair (objectstack#28562)', () => {
+  // C9 / CD-AC9 — the Source tool follows the leaf's own lock, which Customize unlocks, not the package's.
+  it('the Source tool is read-only until Customize is pressed, then editable', async () => {
+    mount();
+    await openPipeline();
+    const openSource = async () => {
+      fireEvent.click(await screen.findByTestId('studio-item-tool-source', undefined, { timeout: 8000 }));
+      return within(await screen.findByTestId('studio-item-tool-sheet-source')).findByRole(
+        'textbox',
+        { name: 'JSON source' },
+        { timeout: 8000 },
+      );
+    };
+    expect(await openSource()).toHaveAttribute('readonly');
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByTestId('studio-item-tool-sheet-source')).toBeNull());
+
+    await customize();
+    expect(await openSource()).not.toHaveAttribute('readonly');
+  });
+
   it('Customize is offered and writes nothing; until it is pressed the canvas edits nothing', async () => {
     mount();
     await openPipeline();

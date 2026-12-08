@@ -1097,7 +1097,7 @@ export async function readMetaItem(host: Pick<ProtocolHost, 'artifactLockLayerAt
         // ({@link servedOverlayRowCandidates}' `servedOverride`). The
         // strict draft read answers the address a draft save writes, never
         // the pair's: it asks without it.
-        const served = await host.findServedOverlayRow({
+        let served = await host.findServedOverlayRow({
             type: request.type,
             name: request.name,
             state: readState,
@@ -1126,6 +1126,27 @@ export async function readMetaItem(host: Pick<ProtocolHost, 'artifactLockLayerAt
                 state: readState,
                 ...memberOption(member),
             }))?.row;
+        }
+        // [S-FD1 / F4, ADR-0146 D3 amendment 2026-11-06] A strict draft read
+        // naming a package finds no draft at the package's own address, but the
+        // Studio's customization draft of a read-only base is filed in the base's
+        // App pair ({@link pairsOf}: `app.objectstack.hotcrm.custom` for a member
+        // `app.tcrm.orders`), as a declared override of the base. Read back from
+        // every package route that reaches the item: after the write address, the
+        // pair's declared-override draft is the package's pending edit.
+        if (!record && readState === 'draft' && request.packageId) {
+            const pairDraft = await host.findServedOverlayRow({
+                type: request.type,
+                name: request.name,
+                state: readState,
+                packageId: request.packageId,
+                ...memberOption(member),
+                servedOverride: true,
+            });
+            if (pairDraft?.overrideOf !== undefined) {
+                record = pairDraft.row;
+                served = pairDraft;
+            }
         }
         storedRowServed = record !== undefined && record !== null;
         // [#20946, #21922] The stored-row half — see `storedRowDeclined` above.

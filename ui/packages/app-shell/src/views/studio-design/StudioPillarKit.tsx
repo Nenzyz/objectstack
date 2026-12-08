@@ -354,6 +354,8 @@ export interface StudioBaseCustomization {
   walled: boolean;
   /** The base's pair, for READS (its drafts); `null` while it has none. */
   pairId: string | null;
+  /** The App's pair id whether or not it is installed yet (what the first save creates): names the target in banners. */
+  intendedPairId?: string | null;
   /** The ensure door: resolves the pair's id from its answer, which every write names; rejects with its refusal. */
   ensure: () => Promise<string>;
   /**
