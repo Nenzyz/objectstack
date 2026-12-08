@@ -958,7 +958,7 @@ function StudioDesignSurfaceBody({ aiSlot, area }: StudioDesignSurfaceProps): Re
     entries: pendingEntries,
     refresh: refreshPending,
     behindSave,
-  } = usePendingDrafts({ packageId: draftScope });
+  } = usePendingDrafts({ packageId: draftScope, holdsPackage: packageId });
   const pendingCount =
     packageId !== null ? feedCount : feedCount === null ? null : pendingEntries.filter(isOrgScopeDraft).length;
 

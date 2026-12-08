@@ -62,6 +62,8 @@ export interface PendingDraftEntry {
   type: string;
   name: string;
   packageId: string | null;
+  /** [AC16] The package the draft declares it overrides, as served; absent when it declares none. */
+  overridesPackage?: string;
   /**
    * The bundle member this draft is (objectstack#23073, `ListDraftsResponseSchema`
    * `drafts[].member`): present on every draft of a type whose identity is a
@@ -323,6 +325,7 @@ export async function fetchPendingDrafts(
         // Only when served: an entry without `member` stays without one, so no
         // caller ever sends an empty `?member=` (a blank selector is a 400).
         ...(typeof d.member === 'string' && d.member ? { member: d.member as string } : {}),
+        ...(typeof d.overridesPackage === 'string' && d.overridesPackage ? { overridesPackage: d.overridesPackage } : {}),
         ...(label !== undefined ? { label } : {}),
       };
     });
@@ -367,6 +370,15 @@ export interface UsePendingDraftsOptions {
    * drafts line read this, so their counts agree for a code-shipped app too.
    */
   appPackageId?: string | null;
+  /**
+   * [AC16] Narrow the scope's drafts to those the open package route holds:
+   * a draft that declares which package it overrides (`overridesPackage`)
+   * counts only on that package's route. A pair is shared by an App's member
+   * packages, so without this a member's edit shows as pending on the App's own
+   * route. Drafts that declare none always show. Ignored with `appPackageId`
+   * (the App-level view shows everything).
+   */
+  holdsPackage?: string | null;
   /** False = hold fetching (e.g. no bound package yet). Default true. */
   enabled?: boolean;
 }
@@ -397,7 +409,7 @@ export interface UsePendingDraftsResult {
 }
 
 export function usePendingDrafts(opts: UsePendingDraftsOptions = {}): UsePendingDraftsResult {
-  const { packageId: packageScope, appPackageId, enabled = true } = opts;
+  const { packageId: packageScope, appPackageId, holdsPackage, enabled = true } = opts;
   // The URL this scope reads: one app's drafts come off the env-wide feed.
   const packageId = appPackageId ? null : packageScope;
   const [entries, setEntries] = useState<PendingDraftEntry[]>([]);
@@ -422,7 +434,10 @@ export function usePendingDrafts(opts: UsePendingDraftsOptions = {}): UsePending
     const sentAfter = savesRef.current;
     const gen = ++genRef.current;
     try {
-      const list = appPackageId ? await fetchAppPendingDrafts(appPackageId) : await fetchPendingDrafts(packageId);
+      const read = appPackageId ? await fetchAppPendingDrafts(appPackageId) : await fetchPendingDrafts(packageId);
+      const list = holdsPackage && !appPackageId
+        ? read.filter((d) => d.overridesPackage === undefined || d.overridesPackage === holdsPackage)
+        : read;
       if (genRef.current !== gen) return;
       setEntries(list);
       setCount(list.length);
@@ -436,7 +451,7 @@ export function usePendingDrafts(opts: UsePendingDraftsOptions = {}): UsePending
       setEntries([]);
       setCount(null);
     }
-  }, [packageId, appPackageId, enabled]);
+  }, [packageId, appPackageId, holdsPackage, enabled]);
 
   useEffect(() => {
     if (!enabled) {

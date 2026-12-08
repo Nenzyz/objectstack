@@ -2821,6 +2821,10 @@ export const ListDraftsResponseSchema = lazySchema(() => z.object({
     packageId: z.string().nullable().describe(
       'Package the draft is bound to, `null` for a package-less draft.',
     ),
+    overridesPackage: z.string().optional().describe(
+      'The package the draft declares it overrides (`overrides.package` of its body): for a draft held in an '
+      + 'App\'s customization pair, the member package whose item it edits. Absent when the body declares none.',
+    ),
     updatedAt: z.string().nullable().describe(
       'Last-touch timestamp of the draft row (ISO-8601 string), `null` when '
       + 'the row recorded none.',

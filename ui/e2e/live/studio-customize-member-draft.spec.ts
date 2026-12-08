@@ -12,8 +12,8 @@ import { test, expect } from '@playwright/test';
  *   LIVE_MEMBER_PACKAGE=app.tcrm.orders LIVE_MEMBER_PAGE=tcrm_contract_record
  *   LIVE_APP_PAIR=app.objectstack.hotcrm.custom
  *
- * (AC16, the App's own route showing no pending change for the member's page,
- * is a UI leg and is not asserted here: the pair is shared by the App's members.)
+ * AC16's UI leg (the App's route lists no pending change for the member's page)
+ * is the `holdsPackage` filter, unit-tested; here only its input is asserted.
  */
 const API = process.env.LIVE_API_URL || 'http://localhost:3000';
 const MEMBER = process.env.LIVE_MEMBER_PACKAGE;
@@ -40,6 +40,14 @@ test('a member package\'s draft is filed in the App pair and read back from the 
       data: { ...item, label: 'CD1 draft', overrides: { package: MEMBER } },
     });
     expect(saved.ok(), await saved.text()).toBeTruthy();
+
+    // AC16: the pair's ledger names the member as the draft's holder, so the
+    // App's own route (which holds a different package) filters it out.
+    const ledger = await request.get(`${API}/api/v1/meta/_drafts?package=${pair}`, { headers });
+    expect(ledger.ok(), await ledger.text()).toBeTruthy();
+    const answer = (await ledger.json()) as { drafts?: Array<{ name: string; overridesPackage?: string }>; data?: { drafts?: Array<{ name: string; overridesPackage?: string }> } };
+    const drafts = answer.drafts ?? answer.data?.drafts ?? [];
+    expect(drafts.find((d) => d.name === PAGE)?.overridesPackage).toBe(MEMBER);
 
     // D8 / AC15: read back by item from the member's route.
     const read = await request.get(`${API}/api/v1/meta/page/${PAGE}?state=draft&package=${MEMBER}`, { headers });
