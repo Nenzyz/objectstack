@@ -102,5 +102,6 @@ describe('[S-FD1] the draft read back by item from the member package route', ()
         vi.spyOn(protocol, 'shippedArtifactsOf').mockImplementation(((_t: string, _n: string, _p?: string, _m?: string) => [{ _packageId: MEMBER }]) as never);
         const res = await protocol.getMetaItem({ type: 'page', name: PAGE, packageId: MEMBER, state: 'draft' }).catch((e: any) => e);
         expect(res).toBeInstanceOf(Error);
+        expect(res.code ?? res.error?.code).toMatch(/NO_DRAFT/);
     });
 });
