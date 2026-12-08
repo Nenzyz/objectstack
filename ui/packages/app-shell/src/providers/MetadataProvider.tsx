@@ -538,6 +538,9 @@ interface ViewBucket {
   form?: any;
   listViews: Record<string, any>;
   formViews: Record<string, any>;
+  /** CD6: composition rank of the package that supplied `form` / each `formViews` key (see {@link applyViewItem}). */
+  formRank?: number;
+  formViewRanks?: Record<string, number>;
 }
 
 /**
@@ -631,8 +634,20 @@ function applyViewItem(bucket: ViewBucket, view: any): void {
     isDefault: !!view.isDefault,
   };
   if (view.viewKind === 'form') {
-    bucket.formViews[key] = entry;
-    if (view.isDefault) bucket.form = entry;
+    // CD6: two packages can each serve a default form under the same key
+    // (`crm_contract.form`). The package later in the composition wins, whatever
+    // order they arrive in: the server stamps `_packageRank` (its index in the
+    // composition). An unranked item behaves as before: the last arrival wins.
+    const rank = typeof view._packageRank === 'number' ? view._packageRank : undefined;
+    const heldViewRank = (bucket.formViewRanks ||= {})[key];
+    if (rank === undefined || heldViewRank === undefined || rank >= heldViewRank) {
+      bucket.formViews[key] = entry;
+      if (rank !== undefined) bucket.formViewRanks![key] = rank;
+    }
+    if (view.isDefault && (rank === undefined || bucket.formRank === undefined || rank >= bucket.formRank)) {
+      bucket.form = entry;
+      bucket.formRank = rank;
+    }
   } else {
     bucket.listViews[key] = entry;
     if (view.isDefault) bucket.primary = entry;

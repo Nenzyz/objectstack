@@ -370,3 +370,44 @@ describe('attachInlineSubforms — relationship-level inlineEdit', () => {
     });
   });
 });
+
+/**
+ * CD6 — form precedence. Two packages each declare a default form under the same
+ * key (`crm_contract.form`). The package later in the composition wins, whatever
+ * order the served array lists them in. The server stamps each default form
+ * with `_packageRank` (its package's index in the composition).
+ */
+describe('mergeViewsIntoObjects — same-key default forms across packages (CD6)', () => {
+  const objects = [{ name: 'crm_contract', fields: {} }];
+  const form = (pkg: string, rank: number, marker: string) => ({
+    name: 'crm_contract.form',
+    object: 'crm_contract',
+    viewKind: 'form',
+    isDefault: true,
+    _packageId: pkg,
+    _packageRank: rank,
+    config: { type: 'simple', sections: [{ name: marker, fields: [{ field: 'name' }] }] },
+  });
+  const hotcrm = form('app.objectstack.hotcrm', 3, 'hotcrm_section');
+  const tcrm = form('app.tcrm', 9, 'tcrm_section');
+  const sectionOf = (out: any[]) => out[0].form?.sections?.[0]?.name;
+
+  it('the later package wins when it arrives first', () => {
+    expect(sectionOf(mergeViewsIntoObjects(objects, [tcrm, hotcrm]))).toBe('tcrm_section');
+  });
+
+  it('the later package wins when it arrives last', () => {
+    expect(sectionOf(mergeViewsIntoObjects(objects, [hotcrm, tcrm]))).toBe('tcrm_section');
+  });
+
+  it('formViews holds the same winner under the shared key', () => {
+    const out = mergeViewsIntoObjects(objects, [tcrm, hotcrm]);
+    expect(out[0].formViews['crm_contract.form'].sections[0].name).toBe('tcrm_section');
+  });
+
+  it('without a rank on either item the last arrival still wins (unchanged)', () => {
+    const a = { ...hotcrm, _packageRank: undefined };
+    const b = { ...tcrm, _packageRank: undefined };
+    expect(sectionOf(mergeViewsIntoObjects(objects, [b, a]))).toBe('hotcrm_section');
+  });
+});
