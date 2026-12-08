@@ -110,6 +110,8 @@ export async function findServedOverlayRow(
     member?: string;
     /** [#28409] The package's declared override first — see {@link servedOverlayRowCandidates}. */
     servedOverride?: boolean;
+    /** [CD1 review, finding 3] With `servedOverride`: the moved-override candidates are left out ({@link draftHeldBy}). */
+    excludeMoved?: boolean;
 },
     activeRows?: readonly StoredOverlayRow[],
 ): Promise<{ row: any; overrideOf?: string } | undefined> {
@@ -131,7 +133,7 @@ export async function findServedOverlayRow(
         item: (packageId) => (shippers ??= shippingPackageIds(this.shippedArtifactsOf(args.type, args.name, undefined, args.member))).has(packageId),
         name: (packageId) => (nameShippers ??= shippingPackageIds(this.shippedArtifactsOf(args.type, args.name))).has(packageId),
     };
-    for (const candidate of servedOverlayRowCandidates({ packageId: args.packageId, servedOverride: args.servedOverride, installed, ships })) {
+    for (const candidate of servedOverlayRowCandidates({ packageId: args.packageId, servedOverride: args.servedOverride, installed, ...(args.excludeMoved ? {} : { ships }) })) {
         const type = candidate.spelling === 'canonical' ? args.type : other;
         if (type === undefined) continue;
         const where: Record<string, unknown> = {

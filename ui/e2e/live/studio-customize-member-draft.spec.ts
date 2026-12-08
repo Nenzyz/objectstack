@@ -9,8 +9,8 @@ import { test, expect } from '@playwright/test';
  * ships a page. The default fork stack has none (the showcase is its own App),
  * so the spec runs only when the stack names one:
  *
- *   LIVE_MEMBER_PACKAGE=app.tcrm.orders LIVE_MEMBER_PAGE=tcrm_contract_record
- *   LIVE_APP_PAIR=app.objectstack.hotcrm.custom
+ *   LIVE_MEMBER_PACKAGE=app.team.orders LIVE_MEMBER_PAGE=team_contract_record
+ *   LIVE_APP_PAIR=app.vendor.crm.custom
  *
  * AC16's UI leg (the App's route lists no pending change for the member's page)
  * is the `holdsPackage` filter, unit-tested; here only its input is asserted.

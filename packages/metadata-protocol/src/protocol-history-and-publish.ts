@@ -23,6 +23,7 @@
  * not move.
  */
 
+import { draftHeldBy } from './draft-holder.js';
 import { stampHtmlPageRequires } from './runtime-authoring-gate.js';
 import type { RuntimeAuthoringIssue, RuntimePendingDeclarations } from './runtime-authoring-gate.js';
 import { DraftConflictError, packagelessAddressAmbiguityRefusal } from './sys-metadata-repository.js';
@@ -1536,6 +1537,13 @@ export class ProtocolHistoryAndPublishFacet {
          */
         backfill?: ReadonlyArray<{ object: string; field: string }>;
         /**
+         * [CD1 review, finding 1] The package route this publish is made from,
+         * when the package is an App's shared customization pair: only the
+         * drafts that route holds are published ({@link draftHeldBy}); the
+         * rest stay pending. Absent: every draft of the package.
+         */
+        holdsPackage?: string;
+        /**
          * [#24253] The caller's execution context: the principal the
          * `backfill` writes run as, so object permissions, RLS/FLS and record
          * hooks apply exactly as they do to that caller's own edit. Required
@@ -1647,7 +1655,8 @@ export class ProtocolHistoryAndPublishFacet {
         // is never promoted here (it waits for the promotion ceremony,
         // ADR-0131 C7).
         const repo = this.getOverlayRepo();
-        const drafts = await repo.listDrafts({ packageId: request.packageId });
+        const drafts = (await repo.listDrafts({ packageId: request.packageId }))
+            .filter((draft) => draftHeldBy(draft, request.holdsPackage));
         // [#24253] Before anything is promoted: a backfill entry that cannot be
         // honoured refuses the request whole, so a publish never lands with
         // half of what its caller asked for.

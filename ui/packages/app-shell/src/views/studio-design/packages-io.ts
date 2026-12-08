@@ -241,7 +241,11 @@ export function listedCustomizationPairOf(
   baseId: string,
 ): string | null {
   const pair = customizationPairIdOf(manifests, baseId);
-  return pair !== null && manifests.has(pair) ? pair : null;
+  if (pair !== null && manifests.has(pair)) return pair;
+  // The server still serves the per-package pair an earlier version created
+  // for a member (`pairsOf`, ADR-0146 D3 merge question 12): read it while it is listed.
+  const legacy = customizationPackageId(baseId);
+  return legacy.ok && manifests.has(legacy.value) ? legacy.value : null;
 }
 
 const KERNEL_SCOPES = ['system', 'cloud'];

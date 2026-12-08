@@ -265,6 +265,29 @@ describe('Studio item toolbar — rollback (objectstack#28239)', () => {
     expect(editor).toHaveAttribute('readonly');
   });
 
+  // CD1 review, finding 4 — Customize unlocks Source (C9), but the history is the
+  // read-only base's own, so its rollback stays withheld.
+  it('rollbackReadOnly keeps Rollback withheld while Source is editable', async () => {
+    render(
+      <MemoryRouter>
+        <StudioItemTools
+          type="page"
+          name="home"
+          packageId={PKG}
+          readOnly={false}
+          rollbackReadOnly
+          source={{ value: HOME, onChange: () => {} }}
+          locale="en"
+        />
+      </MemoryRouter>,
+    );
+    const history = await openTool('history');
+    expect(await within(history).findByText('seq 2')).toBeInTheDocument();
+    expect(within(history).queryAllByTitle(ROLLBACK)).toHaveLength(0);
+    const source = await openTool('source');
+    expect(await within(source).findByRole('textbox', { name: 'JSON source' }, { timeout: 8000 })).not.toHaveAttribute('readonly');
+  });
+
   it('CONTROL: a writable package offers the rollback the read-only one withholds', async () => {
     mountPillar('automations');
     await PILLARS[2]!.ready();

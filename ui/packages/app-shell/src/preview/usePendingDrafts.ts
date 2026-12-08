@@ -360,6 +360,27 @@ export async function fetchAppPendingDrafts(appPackageId: string): Promise<Pendi
   return (await fetchPendingDrafts(null)).filter((d) => d.packageId !== null && scope.includes(d.packageId));
 }
 
+/**
+ * [AC16] Whether a package route holds a draft of a shared customization pair:
+ * it declares that package as the one it overrides, or declares none. The
+ * server's batch publish applies the same rule (`draftHeldBy`), so the list,
+ * the Changes dialog and Publish agree. A draft that moved packages declares its
+ * former owner, so it belongs to that route only.
+ */
+export function draftHeldByRoute(draft: { overridesPackage?: string }, holdsPackage: string | null | undefined): boolean {
+  return !holdsPackage || draft.overridesPackage === undefined || draft.overridesPackage === holdsPackage;
+}
+
+/**
+ * [AC16] The `holdsPackage` a route passes for the drafts of `scopePackageId`:
+ * the route's own package when its drafts live in ANOTHER package (an App's
+ * shared pair); `null` (no filter) when the route is itself the scope, or has
+ * none, since a pair addressed directly holds every draft it carries.
+ */
+export function routeHoldsPackage(packageId: string | null, scopePackageId: string | null): string | null {
+  return packageId !== null && scopePackageId !== null && scopePackageId !== packageId ? packageId : null;
+}
+
 export interface UsePendingDraftsOptions {
   /** Scope: a packageId for per-app surfaces, undefined/null for env-wide. */
   packageId?: string | null;
@@ -436,7 +457,7 @@ export function usePendingDrafts(opts: UsePendingDraftsOptions = {}): UsePending
     try {
       const read = appPackageId ? await fetchAppPendingDrafts(appPackageId) : await fetchPendingDrafts(packageId);
       const list = holdsPackage && !appPackageId
-        ? read.filter((d) => d.overridesPackage === undefined || d.overridesPackage === holdsPackage)
+        ? read.filter((d) => draftHeldByRoute(d, holdsPackage))
         : read;
       if (genRef.current !== gen) return;
       setEntries(list);

@@ -73,6 +73,8 @@ export async function listDrafts(
         member?: string;
         /** The draft body's own top-level `label`, as authored; `null` when it declares none. */
         label: I18nLabel | null;
+        /** [AC16] The package the draft's body declares it overrides (`overrides.package`); absent when it declares none. */
+        overridesPackage?: string;
         packageId: string | null;
         updatedAt: string | null;
         updatedBy: string | null;

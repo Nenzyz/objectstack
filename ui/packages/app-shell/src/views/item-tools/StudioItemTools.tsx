@@ -66,6 +66,12 @@ export interface StudioItemToolsProps {
   /** The pillar's read-only gate: no rollback, and Source is read-only. */
   readOnly?: boolean;
   /**
+   * Withhold Rollback although Source is editable (default: follows `readOnly`).
+   * A customized item of a read-only base unlocks Source, but its history is the
+   * base's own, which a rollback may not write.
+   */
+  rollbackReadOnly?: boolean;
+  /**
    * The pillar's edit buffer for this item. Source shows `value`; with
    * `onChange` and an item that is not read-only, an edit replaces it.
    * Omitted, Source shows the item's effective body, read-only.
@@ -101,6 +107,7 @@ function StudioItemToolsFor({
   name,
   packageId,
   readOnly = false,
+  rollbackReadOnly = readOnly,
   source,
   onRolledBack,
   locale,
@@ -156,7 +163,7 @@ function StudioItemToolsFor({
   }, [setFoldedTools, canReadTrail, refsCount, locale]);
   const folded = fold?.folded ?? false;
 
-  const canRollback = !readOnly && canAuthor;
+  const canRollback = !rollbackReadOnly && canAuthor;
   const sourceEditable = !readOnly && !!source?.onChange;
   const close = (o: boolean) => {
     if (!o) setOpen(null);

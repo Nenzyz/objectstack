@@ -1779,6 +1779,11 @@ export const PublishMetaItemResponseSchema = lazySchema(() => z.object({
  * with no note and no backfill.
  */
 export const PublishPackageDraftsRequestSchema = lazySchema(() => z.object({
+  holdsPackage: z.string().min(1).optional().describe(
+    'The package route the publish is made from, when the package is an App\'s shared customization pair: only '
+    + 'the drafts that route holds are published, those that declare this package as the one they override '
+    + '(`overrides.package`) or declare none. The others stay pending. Absent: every draft of the package.',
+  ),
   message: z.string().optional().describe(
     'The author\'s change note (ADR-0146 D1). The package commit records it, '
     + 'and so does every item history row this publish writes, as '

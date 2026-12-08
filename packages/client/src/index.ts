@@ -3341,6 +3341,8 @@ export class ObjectStackClient {
             actor?: string;
             backfill?: Array<{ object: string; field: string }>;
             message?: string;
+            /** Publish only the drafts this package route holds (an App pair's drafts declare the member they override). */
+            holdsPackage?: string;
         },
     ): Promise<PublishPackageDraftsResponse> => {
         const route = this.getRoute('packages');

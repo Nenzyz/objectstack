@@ -471,16 +471,16 @@ describe('#22200 — each listDrafts row carries the draft body\'s own label, or
     it('[AC16] a draft whose body declares `overrides.package` serves it as `overridesPackage`; a draft that declares none carries no such key', async () => {
       const engine = makeFakeEngine([
         draftRow({
-          type: 'page', name: 'tcrm_contract_record', package_id: 'app.hotcrm.custom',
-          metadata: JSON.stringify({ name: 'tcrm_contract_record', overrides: { package: 'app.tcrm.orders', basedOn: '1.0.0' }, regions: [] }),
+          type: 'page', name: 'team_contract_record', package_id: 'app.vendor.crm.custom',
+          metadata: JSON.stringify({ name: 'team_contract_record', overrides: { package: 'app.team.orders', basedOn: '1.0.0' }, regions: [] }),
         }),
-        draftRow({ type: 'page', name: 'added_page', package_id: 'app.hotcrm.custom', metadata: JSON.stringify({ name: 'added_page' }) }),
+        draftRow({ type: 'page', name: 'added_page', package_id: 'app.vendor.crm.custom', metadata: JSON.stringify({ name: 'added_page' }) }),
       ]);
       const protocol = new ObjectStackProtocolImplementation(engine as never);
 
       const response = await protocol.listDrafts();
       const byName = Object.fromEntries(response.drafts.map((d) => [d.name, d]));
-      expect(byName.tcrm_contract_record!.overridesPackage).toBe('app.tcrm.orders');
+      expect(byName.team_contract_record!.overridesPackage).toBe('app.team.orders');
       expect('overridesPackage' in byName.added_page!).toBe(false);
       // Only the declared package id leaves the body, never the body itself.
       expect(JSON.stringify(response)).not.toContain('basedOn');

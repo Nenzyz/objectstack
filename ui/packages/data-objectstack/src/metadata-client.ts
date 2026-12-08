@@ -384,7 +384,7 @@ export type MetadataPublishPackageDraftsResult = Partial<PublishPackageDraftsRes
  */
 export type MetadataPublishPackageDraftsOptions = Pick<
   NonNullable<Parameters<ObjectStackClient['packages']['publishDrafts']>[1]>,
-  'backfill' | 'message'
+  'backfill' | 'message' | 'holdsPackage'
 >;
 
 /**
@@ -1704,6 +1704,7 @@ export class MetadataClient {
       body: JSON.stringify({
         ...(options.backfill !== undefined ? { backfill: options.backfill } : {}),
         ...(options.message !== undefined ? { message: options.message } : {}),
+        ...(options.holdsPackage !== undefined ? { holdsPackage: options.holdsPackage } : {}),
       }),
     });
     if (!res.ok) throw await parseError(res);

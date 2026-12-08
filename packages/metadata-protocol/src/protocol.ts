@@ -3913,6 +3913,8 @@ export class ObjectStackProtocolImplementation implements
         member?: string;
         /** [#28409] The package's declared override first — see {@link servedOverlayRowCandidates}. */
         servedOverride?: boolean;
+        /** [CD1 review, finding 3] Leave the moved-override candidates out. */
+        excludeMoved?: boolean;
     }, activeRows?: readonly StoredOverlayRow[]): Promise<{ row: any; overrideOf?: string } | undefined> {
         // [#25467 cut 35] The body moved to `protocol-environment-rows.ts` (see `EnvironmentRowsHost`).
         const readEngine = () => this.engine;
@@ -9916,6 +9918,8 @@ export class ObjectStackProtocolImplementation implements
             member?: string;
             /** The draft body's own top-level `label`, as authored; `null` when it declares none. */
             label: I18nLabel | null;
+            /** [AC16] The package the draft's body declares it overrides (`overrides.package`); absent when it declares none. */
+            overridesPackage?: string;
             packageId: string | null;
             updatedAt: string | null;
             updatedBy: string | null;

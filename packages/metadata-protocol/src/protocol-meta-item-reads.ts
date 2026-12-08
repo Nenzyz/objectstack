@@ -1130,8 +1130,8 @@ export async function readMetaItem(host: Pick<ProtocolHost, 'artifactLockLayerAt
         // [S-FD1 / F4, ADR-0146 D3 amendment 2026-11-06] A strict draft read
         // naming a package finds no draft at the package's own address, but the
         // Studio's customization draft of a read-only base is filed in the base's
-        // App pair ({@link pairsOf}: `app.objectstack.hotcrm.custom` for a member
-        // `app.tcrm.orders`), as a declared override of the base. Read back from
+        // App pair ({@link pairsOf}: `app.vendor.crm.custom` for a member
+        // `app.team.orders`), as a declared override of the base. Read back from
         // every package route that reaches the item: after the write address, the
         // pair's declared-override draft is the package's pending edit.
         if (!record && readState === 'draft' && request.packageId) {
@@ -1142,6 +1142,8 @@ export async function readMetaItem(host: Pick<ProtocolHost, 'artifactLockLayerAt
                 packageId: request.packageId,
                 ...memberOption(member),
                 servedOverride: true,
+                // A moved draft declares its former owner: held by that route only (draft-holder.ts).
+                excludeMoved: true,
             });
             if (pairDraft?.overrideOf !== undefined) {
                 record = pairDraft.row;

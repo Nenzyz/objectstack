@@ -3092,6 +3092,8 @@ export async function handlePackagesRequest(deps: DomainHandlerDeps, path: strin
                         // its shape and what it names, and refuses the whole
                         // request before anything is published.
                         ...(body?.backfill !== undefined ? { backfill: body.backfill } : {}),
+                        // [CD1 review, finding 1] The route the publish is made from; a non-string is ignored.
+                        ...(typeof body?.holdsPackage === 'string' && body.holdsPackage !== '' ? { holdsPackage: body.holdsPackage } : {}),
                         // [#32656] The languages the findings' `userMessage` is
                         // composed in: the request's locale, then the workspace
                         // default, off THIS caller's execution context.

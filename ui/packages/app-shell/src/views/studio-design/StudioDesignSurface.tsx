@@ -307,7 +307,7 @@ import {
 import { useNavSelDeepLink } from '../metadata-admin/useNavSelDeepLink.js';
 import { SourcePageEditor } from '../metadata-admin/previews/SourcePageEditor.js';
 import { SourcePageProperties, type SourcePageNavEntry } from '../metadata-admin/previews/SourcePageProperties.js';
-import { fetchPendingDrafts, usePendingDrafts } from '../../preview/usePendingDrafts.js';
+import { fetchPendingDrafts, routeHoldsPackage, usePendingDrafts } from '../../preview/usePendingDrafts.js';
 import { emitMetadataRefresh, subscribeMetadataRefresh } from '../../assistant/assistantBus.js';
 import { STUDIO_CHANGES_PARAM, STUDIO_CHANGES_REVIEW } from './studioChangesLink.js';
 import {
@@ -810,6 +810,8 @@ function StudioDesignSurfaceBody({ aiSlot, area }: StudioDesignSurfaceProps): Re
         ? ensuredPair.packageId
         : (baseRead?.listedPair ?? null);
   const draftScope = pairId ?? packageId;
+  // [AC16] The pair is shared by the App's packages: this route lists, and publishes, only the drafts it holds.
+  const holdsPackage = routeHoldsPackage(packageId, draftScope);
   // A read-only base with no pair has nothing of its own to publish.
   const publishReadOnly = readOnly && pairId === null;
   const customizeWalled = useCustomizeDoorWalled();
@@ -958,7 +960,7 @@ function StudioDesignSurfaceBody({ aiSlot, area }: StudioDesignSurfaceProps): Re
     entries: pendingEntries,
     refresh: refreshPending,
     behindSave,
-  } = usePendingDrafts({ packageId: draftScope, holdsPackage: packageId });
+  } = usePendingDrafts({ packageId: draftScope, holdsPackage });
   const pendingCount =
     packageId !== null ? feedCount : feedCount === null ? null : pendingEntries.filter(isOrgScopeDraft).length;
 
@@ -1086,8 +1088,10 @@ function StudioDesignSurfaceBody({ aiSlot, area }: StudioDesignSurfaceProps): Re
       // unchecked publish is the very call it was before.
       // objectstack#28562 — on a read-only base, its pair's drafts.
       const publishTarget = pairId ?? packageId;
-      const payload = (await (options
-        ? shellClient.publishPackageDrafts(publishTarget, options)
+      // [AC16] A member route publishes only the drafts it holds (the pair is shared).
+      const publishOptions = holdsPackage ? { ...options, holdsPackage } : options;
+      const payload = (await (publishOptions
+        ? shellClient.publishPackageDrafts(publishTarget, publishOptions)
         : shellClient.publishPackageDrafts(publishTarget))) as {
         success?: boolean;
         outcome?: string;
@@ -1203,7 +1207,7 @@ function StudioDesignSurfaceBody({ aiSlot, area }: StudioDesignSurfaceProps): Re
       setPublishing(false);
     }
     await refreshPending();
-  }, [shellClient, packageId, pairId, draftScope, refreshPending, locale, heldEdit]);
+  }, [shellClient, packageId, pairId, draftScope, holdsPackage, refreshPending, locale, heldEdit]);
 
   // objectui#11787 — a Studio draft save reports here when it lands, and the
   // count follows it: the read it asks for is sent after the save, never
@@ -2030,6 +2034,7 @@ function StudioDesignSurfaceBody({ aiSlot, area }: StudioDesignSurfaceProps): Re
           // objectstack#28562 — a read-only base reviews its pair's drafts.
           packageId={draftScope}
           include={packageId === null ? isOrgScopeDraft : undefined}
+          holdsPackage={holdsPackage}
           onPublish={publishReadOnly ? undefined : doPublish}
           publishing={publishing}
           posture={changesPosture}
@@ -4526,6 +4531,8 @@ export function InterfacesPillar({
               packageId={leafPackageId}
               // C9 — the leaf's own flag (Customize unlocks it), not the package's.
               readOnly={leafReadOnly}
+              // The history is the base's own: Customize does not unlock its rollback.
+              rollbackReadOnly={readOnly && currentAddedIn === null}
               source={
                 isObjectLeaf
                   ? undefined
@@ -9704,6 +9711,7 @@ export function AutomationsPillar({
                     packageId={packageId}
                     // C9 — the flow's own lock (Customize unlocks it), not the package's.
                     readOnly={editLocked}
+                    rollbackReadOnly={readOnly}
                     source={{
                       value: draft,
                       onChange: isEditable

@@ -8,7 +8,7 @@
  * the pair), and a read naming an unrelated package must not.
  */
 import './lint-root-preload.testkit.js';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { ObjectStackProtocolImplementation } from './protocol.js';
 import { NO_PACKAGE_SCOPED_READS } from './no-package-scoped-reads.testkit.js';
 
@@ -83,5 +83,24 @@ describe('[S-FD1] the draft read back by item from the member package route', ()
         const protocol = makeProtocol([pairDraft(), own]);
         const res = await protocol.getMetaItem({ type: 'page', name: PAGE, packageId: MEMBER, state: 'draft' });
         expect(res.item.label).toBe('Own');
+    });
+
+    it('the 404 is NO_DRAFT with status 404', async () => {
+        const protocol = makeProtocol([pairDraft()]);
+        const err: any = await protocol.getMetaItem({ type: 'page', name: PAGE, packageId: OTHER, state: 'draft' }).catch((e: unknown) => e);
+        expect(err.code ?? err.error?.code).toMatch(/NO_DRAFT/);
+        expect(err.status ?? err.statusCode).toBe(404);
+    });
+
+    // CD1 review, finding 3: a draft that declares a FORMER owner of the item is
+    // held by that owner's route (the `_drafts` list filter), so the by-name draft
+    // read from the new owner's route must not serve it either: the list and the
+    // read agree.
+    it('a draft declaring the former owner of an item that moved here is not served from the new owner\'s route', async () => {
+        const moved: Row = { ...pairDraft(), metadata: JSON.stringify({ name: PAGE, label: 'Moved', type: 'record', object: 'x', overrides: { package: 'app.team.legacy' } }) };
+        const protocol = makeProtocol([moved]);
+        vi.spyOn(protocol, 'shippedArtifactsOf').mockImplementation(((_t: string, _n: string, _p?: string, _m?: string) => [{ _packageId: MEMBER }]) as never);
+        const res = await protocol.getMetaItem({ type: 'page', name: PAGE, packageId: MEMBER, state: 'draft' }).catch((e: any) => e);
+        expect(res).toBeInstanceOf(Error);
     });
 });
