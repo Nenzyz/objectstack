@@ -29,7 +29,7 @@
  * registers a package's views whenever it reaches them) and never a name.
  */
 
-import { isDefaultFormView } from '@objectstack/spec/ui';
+import { isDefaultFormView, type DefaultFormRankStamp } from '@objectstack/spec/ui';
 
 /** A package id → its index in the composition (install order). */
 export function packageCompositionRanks(registry: unknown): ReadonlyMap<string, number> {
@@ -58,6 +58,6 @@ export function stampDefaultFormRanks<T>(items: readonly T[], ranks: ReadonlyMap
         if (!isDefaultFormView(it)) return it;
         const pkg = it._packageId;
         const rank = typeof pkg === 'string' && pkg !== '' ? ranks.get(pkg) : undefined;
-        return rank === undefined ? it : { ...it, _packageRank: rank };
+        return rank === undefined ? it : { ...it, _packageRank: rank } satisfies DefaultFormRankStamp;
     }) as T[];
 }

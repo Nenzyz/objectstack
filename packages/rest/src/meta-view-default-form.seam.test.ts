@@ -4,14 +4,19 @@
  * CD6 — one answer through every seam. A real `SchemaRegistry` and a real
  * protocol hold two packages' default `crm_contract.form`; the effective list,
  * `GET /meta/view?object=` (`viewsOfObject`), the by-item read, the app
- * bundle's per-view read (the same `getMetaItem`) and the rule the console and
- * the data adapter apply (`pickDefaultForm` over the served list) all name the
- * same package. Items are registered in both orders.
+ * bundle (the mounted `GET /meta/app/:appId/bundle` route of a real
+ * `RestServer`, its views read through the real protocol) and the rule the
+ * console and the data adapter apply (`pickDefaultForm` over the served list)
+ * all name the same package. Items are registered in both orders.
+ *
+ * The console's own merge lives in the ui package and cannot be imported here;
+ * `MetadataProvider.merge.test.ts` pins it with the same rule.
  */
 import { describe, expect, it } from 'vitest';
 import { SchemaRegistry } from '@objectstack/objectql';
 import { ObjectStackProtocolImplementation } from '@objectstack/metadata-protocol';
 import { expandViewContainer, pickDefaultForm } from '@objectstack/spec/ui';
+import { RestServer } from './rest-server.js';
 import { viewsOfObject } from './meta-view-object-list.js';
 
 const container = (marker: string) => ({
@@ -52,11 +57,42 @@ describe.each([
         const byItem: any = await protocol.getMetaItem({ type: 'view', name: 'crm_contract.form' });
         expect(byItem.item._packageId).toBe(expected);
 
-        // the bundle answers each view member through the same getMetaItem
-        const bundleMember: any = await protocol.getMetaItem({ type: 'view', name: 'crm_contract.form' });
-        expect(bundleMember.item._packageId).toBe(expected);
+        // the real bundle route, its view members read through the real protocol
+        const bundled = await bundleViews(protocol);
+        const bundledForms = bundled.filter((v: any) => v.name === 'crm_contract.form');
+        expect(bundledForms.map((v: any) => (v.item ?? v)._packageId)).toEqual([expected]);
 
         // what the console's merge and the data adapter apply to the served list
         expect((pickDefaultForm(list.items) as any)._packageId).toBe(expected);
     });
 });
+
+/** Mount a real RestServer over `protocol` (apps and objects stubbed) and read the app bundle's views. */
+async function bundleViews(protocol: any): Promise<any[]> {
+    const app = { name: 'crm', label: 'CRM', navigation: [{ id: 'nav', type: 'object', objectName: 'crm_contract' }] };
+    const objects = [{ name: 'crm_contract', label: 'Contract', fields: { name: { type: 'text', label: 'Name' } } }];
+    const wrapped: any = {
+        getDiscovery: async () => ({ version: 'v0', routes: { data: '', metadata: '', ui: '', auth: '/auth' } }),
+        getMetaTypes: async () => ({ types: ['app', 'object', 'view'] }),
+        getMetaItems: async (req: any) => req.type === 'object' ? { type: 'object', items: objects }
+            : req.type === 'view' ? protocol.getMetaItems(req) : { type: req.type, items: [] },
+        getMetaItem: async (req: any) => req.type === 'app' ? { type: 'app', name: 'crm', item: app, lock: 'none', editable: true, deletable: true, resettable: false }
+            : req.type === 'object' ? { type: 'object', name: 'crm_contract', item: objects[0], lock: 'none', editable: true, deletable: true, resettable: false }
+            : protocol.getMetaItem(req),
+    };
+    const server: any = { get: () => {}, post: () => {}, put: () => {}, delete: () => {}, patch: () => {}, use: () => {}, listen: async () => {}, close: async () => {} };
+    const rest: any = new RestServer(server, wrapped, {} as any);
+    rest.resolveExecCtx = async () => ({ userId: 'u', systemPermissions: [] });
+    rest.securityServiceProvider = async () => ({ resolvePermissionSetNames: async () => [] });
+    rest.serviceExistsProvider = () => true;
+    rest.registerRoutes();
+    const route = rest.getRoutes().find((r: any) => r.method === 'GET' && r.path === '/api/v1/meta/app/:appId/bundle');
+    const res: any = { statusCode: 200, body: undefined, headers: {} };
+    res.status = (c: number) => { res.statusCode = c; return res; };
+    res.json = (b: any) => { res.body = b; return res; };
+    res.send = () => res; res.header = (k: string, v: string) => { res.headers[k] = v; return res; };
+    res.setHeader = () => {}; res.write = () => {}; res.end = () => {};
+    await route.handler({ method: 'GET', path: '/api/v1/meta/app/crm/bundle', params: { appId: 'crm' }, query: {}, body: {}, headers: {} }, res);
+    expect(res.statusCode).toBe(200);
+    return res.body.views;
+}

@@ -175,6 +175,7 @@
     "DatasetSchema (const)",
     "DateRangeDefaultRange (type)",
     "DateRangePreset (type)",
+    "DefaultFormRankStamp (interface)",
     "DerivedMeasureOp (const)",
     "DerivedMeasureOpValue (type)",
     "DocNavItem (type)",

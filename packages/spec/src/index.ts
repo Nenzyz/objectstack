@@ -116,8 +116,6 @@ export { defineView, defineForm, defineViewItem, isAggregatedViewContainer, expa
 // slot key, and the identity the stack's same-stack duplicate-entry refusal reads.
 // `@objectstack/metadata` re-exports this declaration under the same name.
 export { deriveViewContainerObject } from './ui/view-container-object';
-// [CD6] The one rule for which default form a key resolves to across packages.
-export { isDefaultFormView, outranksDefaultForm, pickDefaultForm, dropOutrankedDefaultForms } from './ui/default-form-precedence';
 // [#5320] The assembled-manifest view channel: the `viewItems:` vocabulary, its
 // producer-side partition, and the shared container classifier the registration
 // loop's `views:` tighten judges by.

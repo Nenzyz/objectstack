@@ -65,7 +65,6 @@
  * several permission sets.
  */
 
-import { viewsOfObject } from './meta-view-object-list.js';
 import type { AudienceCaller, Book, ResolvedBook, ResolverDoc } from '@objectstack/spec/system';
 import { preferredLocaleFromHeader, renderOperationMessage } from '@objectstack/spec/system';
 import { apiExposureDenialReason } from '@objectstack/spec/data';
@@ -97,6 +96,7 @@ import { metaRepresentationCaching } from './meta-representation-validator.js';
 // the by-name doors' query decision ({@link metaItemQueryRefusal}).
 import { unknownQueryParamRefusalMessage } from './query-allowlist.js';
 import { readSingleQueryValue, repeatedQueryParamMessage } from './query-multiplicity.js';
+import { viewsOfObject } from './meta-view-object-list.js';
 
 // ── The ports each transport supplies ─────────────────────────────────────────
 

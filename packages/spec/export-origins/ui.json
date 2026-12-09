@@ -169,6 +169,7 @@
     "DatasetSchema": "src/ui/dataset.zod.ts#DatasetSchema (const)",
     "DateRangeDefaultRange": "src/ui/dashboard.zod.ts#DateRangeDefaultRange (type)",
     "DateRangePreset": "src/data/date-range-presets.ts#DateRangePreset (type)",
+    "DefaultFormRankStamp": "src/ui/default-form-precedence.ts#DefaultFormRankStamp (interface)",
     "DerivedMeasureOp": "src/ui/dataset.zod.ts#DerivedMeasureOp (const)",
     "DerivedMeasureOpValue": "src/ui/dataset.zod.ts#DerivedMeasureOpValue (type)",
     "DocNavItem": "src/ui/app.zod.ts#DocNavItem (type)",

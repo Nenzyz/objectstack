@@ -26,6 +26,20 @@
  * between items the rule cannot tell apart.
  */
 
+/**
+ * The serving decorations this rule reads. They are not schema fields: the
+ * server stamps `_packageId` on every served item and, on a default form,
+ * `_packageRank` (`stampDefaultFormRanks` in `@objectstack/metadata-protocol`
+ * produces exactly this shape). Naming them once here is the contract between
+ * the stamp and every door that reads it.
+ */
+export interface DefaultFormRankStamp {
+  /** The package the item belongs to; absent, empty or the `'sys_metadata'` sentinel for a package-less row. */
+  readonly _packageId?: string;
+  /** The package's index in the install order; absent when the package has no rank. */
+  readonly _packageRank?: number;
+}
+
 interface DefaultFormLike {
   readonly viewKind?: unknown;
   readonly isDefault?: unknown;
@@ -34,6 +48,9 @@ interface DefaultFormLike {
   readonly _packageId?: unknown;
   readonly _packageRank?: unknown;
 }
+
+/** The id a package-less stored row carries (`boundPackageOf` in `@objectstack/metadata-protocol` reads it the same way). */
+const PACKAGELESS_SENTINEL = 'sys_metadata';
 
 /** A form view item that is its object's default form. */
 export function isDefaultFormView(view: unknown): boolean {
@@ -45,7 +62,7 @@ export function isDefaultFormView(view: unknown): boolean {
 function standing(view: DefaultFormLike): readonly [number, number] {
   if (typeof view._packageRank === 'number') return [1, view._packageRank];
   const pkg = view._packageId;
-  return typeof pkg === 'string' && pkg !== '' ? [0, 0] : [2, 0];
+  return typeof pkg === 'string' && pkg !== '' && pkg !== PACKAGELESS_SENTINEL ? [0, 0] : [2, 0];
 }
 
 /** Does `candidate` take the key from `held`? True on equal standing (the later arrival wins). */

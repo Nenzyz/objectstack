@@ -9,6 +9,7 @@ import {
   outranksDefaultForm,
   pickDefaultForm,
   dropOutrankedDefaultForms,
+  type DefaultFormRankStamp,
 } from './default-form-precedence';
 
 const f = (id: string, pkg?: string, rank?: number, extra: Record<string, unknown> = {}) => ({
@@ -58,6 +59,21 @@ describe('precedence: package-less > ranked (by rank) > unranked package; ties g
     expect(outranksDefaultForm(hot, tcrm)).toBe(false);
     expect(outranksDefaultForm(env, tcrm)).toBe(true);
     expect(outranksDefaultForm(ghost, hot)).toBe(false);
+  });
+
+  it('the sys_metadata sentinel is package-less, as the protocol reads it (boundPackageOf)', () => {
+    const stored = f('stored', 'sys_metadata');
+    for (const order of permutations([stored, tcrm, hot, ghost])) {
+      expect(pickDefaultForm(order as any[])!.id).toBe('stored');
+    }
+    expect(outranksDefaultForm(stored, tcrm)).toBe(true);
+    expect(outranksDefaultForm(tcrm, stored)).toBe(false);
+  });
+
+  it('reads the key the server stamps: DefaultFormRankStamp is the contract', () => {
+    const stamp: DefaultFormRankStamp = { _packageId: 'p', _packageRank: 4 };
+    expect(outranksDefaultForm({ ...f('x'), ...stamp }, { ...f('y'), ...stamp, _packageRank: 3 })).toBe(true);
+    expect(outranksDefaultForm({ ...f('y'), ...stamp, _packageRank: 3 }, { ...f('x'), ...stamp })).toBe(false);
   });
 
   it('picks nothing from a list with no default form', () => {
