@@ -49,6 +49,7 @@ import { storedEntryRow } from './protocol-stored-overlay-types.js';
 import { viewIdentityPatch } from './protocol-view-normalization.js';
 import { isServedOverrideRowOf, type ServedOverrideRow } from './served-override.js';
 import { installedManifestsOfEngine } from './installed-manifests.js';
+import { packageCompositionRanks, stampDefaultFormRanks } from './view-default-form-precedence.js';
 import { packagelessRowWithheld, withWithheldFieldsDecoration } from './protocol-meta-item-face.js';
 import {
     declinesPackageLessRowAt,
@@ -989,6 +990,12 @@ export async function readFlattenedMetaItems(host: Pick<ProtocolHost, 'artifactL
     // canonical entry per named view and never the legacy wrapper shape.
     if (request.type === 'view' || request.type === 'views') {
         items = (items as any[]).filter((it) => !isAggregatedViewContainer(it));
+        // [CD6] Same-key default forms across packages: the list keeps each
+        // package's item (ADR-0048) and stamps its composition rank, which the
+        // doors that serve ONE form per key read (`viewsOfObject`, the console).
+        if (servedOverride && !packageId) {
+            items = stampDefaultFormRanks(items, packageCompositionRanks(host.engine.registry));
+        }
     }
 
     // Merge registered navigation contributions into each served app

@@ -18,16 +18,19 @@
  * from the same rows the store holds, the way the server does.
  */
 
+import { dropOutrankedDefaultForms } from '@objectstack/spec/ui';
+
 /**
  * The rows the server's `?object=` serves from a whole view list: `viewKind`
  * set, `object` naming the object, sorted by `order` and then `name`. It
  * restates `createMetaListAnswer` step 4 (`packages/rest/src/meta-item-read-gate.ts`),
  * the server's rule; the adapter's own copy of it is not imported, so a
- * drift between the two shows up as a red suite.
+ * drift between the two shows up as a red suite. [CD6] The one default-form
+ * rule is the spec's (`dropOutrankedDefaultForms`), which both sides read.
  */
 export function serveObjectViews(items: readonly any[], object: string): any[] {
-  return items
-    .filter((v: any) => v && typeof v === 'object' && v.viewKind && v.object === object)
+  return dropOutrankedDefaultForms(items
+    .filter((v: any) => v && typeof v === 'object' && v.viewKind && v.object === object))
     .sort((a: any, b: any) =>
       ((a.order ?? 0) as number) - ((b.order ?? 0) as number)
       || String(a.name).localeCompare(String(b.name)));

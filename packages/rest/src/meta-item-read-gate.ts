@@ -96,6 +96,7 @@ import { metaRepresentationCaching } from './meta-representation-validator.js';
 // the by-name doors' query decision ({@link metaItemQueryRefusal}).
 import { unknownQueryParamRefusalMessage } from './query-allowlist.js';
 import { readSingleQueryValue, repeatedQueryParamMessage } from './query-multiplicity.js';
+import { viewsOfObject } from './meta-view-object-list.js';
 
 // ── The ports each transport supplies ─────────────────────────────────────────
 
@@ -4589,11 +4590,8 @@ export function createMetaListAnswer(
             const obj = String(query.object);
             const list = listItemsOf(visible);
             if (list) {
-                visible = withItems(visible, list
-                    .filter((v: any) => v && typeof v === 'object' && v.viewKind && v.object === obj)
-                    .sort((a: any, b: any) =>
-                        ((a.order ?? 0) as number) - ((b.order ?? 0) as number) ||
-                        String(a.name).localeCompare(String(b.name))));
+                // [CD6] one default form per key: the later package in the composition.
+                visible = withItems(visible, viewsOfObject(list, obj));
             }
         }
 

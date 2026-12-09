@@ -370,3 +370,77 @@ describe('attachInlineSubforms — relationship-level inlineEdit', () => {
     });
   });
 });
+
+/**
+ * CD6 — form precedence. Two packages each declare a default form under the same
+ * key (`crm_contract.form`). The package later in the composition wins, whatever
+ * order the served array lists them in. The server stamps each default form
+ * with `_packageRank` (its package's index in the composition).
+ */
+describe('mergeViewsIntoObjects — same-key default forms across packages (CD6)', () => {
+  const objects = [{ name: 'crm_contract', fields: {} }];
+  const form = (pkg: string, rank: number, marker: string) => ({
+    name: 'crm_contract.form',
+    object: 'crm_contract',
+    viewKind: 'form',
+    isDefault: true,
+    _packageId: pkg,
+    _packageRank: rank,
+    config: { type: 'simple', sections: [{ name: marker, fields: [{ field: 'name' }] }] },
+  });
+  const hotcrm = form('app.objectstack.hotcrm', 3, 'hotcrm_section');
+  const tcrm = form('app.tcrm', 9, 'tcrm_section');
+  const sectionOf = (out: any[]) => out[0].form?.sections?.[0]?.name;
+
+  it('the later package wins when it arrives first', () => {
+    expect(sectionOf(mergeViewsIntoObjects(objects, [tcrm, hotcrm]))).toBe('tcrm_section');
+  });
+
+  it('the later package wins when it arrives last', () => {
+    expect(sectionOf(mergeViewsIntoObjects(objects, [hotcrm, tcrm]))).toBe('tcrm_section');
+  });
+
+  it('formViews holds the same winner under the shared key', () => {
+    const out = mergeViewsIntoObjects(objects, [tcrm, hotcrm]);
+    expect(out[0].formViews['crm_contract.form'].sections[0].name).toBe('tcrm_section');
+  });
+
+  it('without a rank on either item the last arrival still wins (unchanged)', () => {
+    const a = { ...hotcrm, _packageRank: undefined };
+    const b = { ...tcrm, _packageRank: undefined };
+    expect(sectionOf(mergeViewsIntoObjects(objects, [b, a]))).toBe('hotcrm_section');
+  });
+});
+
+/**
+ * CD6 — a total order over same-key default forms, in every arrival order, with
+ * `form` and `formViews[key]` always on the same winner. Package-less (an
+ * environment customization) outranks every package; ranked packages by
+ * `_packageRank`; an unranked package's item sits below ranked ones; equal
+ * standing keeps the later arrival. The same rule as `GET /meta/view?object=`
+ * (`dropOutrankedDefaultForms` in `@objectstack/spec/ui`).
+ */
+describe('mergeViewsIntoObjects — default-form total order incl. unranked items (CD6)', () => {
+  const objects = [{ name: 'crm_contract', fields: {} }];
+  const mk = (marker: string, extra: Record<string, unknown>) => ({
+    name: 'crm_contract.form', object: 'crm_contract', viewKind: 'form', isDefault: true, ...extra,
+    config: { type: 'simple', sections: [{ name: marker, fields: [{ field: 'name' }] }] },
+  });
+  const env = mk('env', {});
+  const tcrm = mk('tcrm', { _packageId: 'app.tcrm', _packageRank: 9 });
+  const hot = mk('hot', { _packageId: 'app.hot', _packageRank: 3 });
+  const ghost = mk('ghost', { _packageId: 'app.ghost' });
+  const perms = <T,>(xs: T[]): T[][] =>
+    xs.length <= 1 ? [xs] : xs.flatMap((x, i) => perms([...xs.slice(0, i), ...xs.slice(i + 1)]).map((p) => [x, ...p]));
+  const both = (out: any[]) => [out[0].form?.sections?.[0]?.name, out[0].formViews['crm_contract.form']?.sections?.[0]?.name];
+
+  it.each(perms([env, tcrm, hot, ghost]))('package-less wins, form and formViews agree (%#)', (...order) => {
+    expect(both(mergeViewsIntoObjects(objects, order))).toEqual(['env', 'env']);
+  });
+  it.each(perms([tcrm, hot, ghost]))('highest rank wins over lower and unranked (%#)', (...order) => {
+    expect(both(mergeViewsIntoObjects(objects, order))).toEqual(['tcrm', 'tcrm']);
+  });
+  it.each(perms([hot, ghost]))('an unranked package item never displaces a ranked one (%#)', (...order) => {
+    expect(both(mergeViewsIntoObjects(objects, order))).toEqual(['hot', 'hot']);
+  });
+});

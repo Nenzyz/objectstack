@@ -6,7 +6,7 @@ import {
   useMemo,
   type ReactNode,
 } from 'react';
-import { expandViewContainer } from '@objectstack/spec/ui';
+import { expandViewContainer, isDefaultFormView, outranksDefaultForm } from '@objectstack/spec/ui';
 import { ActiveOrganizationStorage, TokenStorage, useAuth } from '@object-ui/auth';
 import {
   isMetaItemAbsentError,
@@ -538,6 +538,9 @@ interface ViewBucket {
   form?: any;
   listViews: Record<string, any>;
   formViews: Record<string, any>;
+  /** CD6: the served items `form` / each `formViews` key were taken from (see {@link applyViewItem}). */
+  formSource?: any;
+  formViewSources?: Record<string, any>;
 }
 
 /**
@@ -631,8 +634,22 @@ function applyViewItem(bucket: ViewBucket, view: any): void {
     isDefault: !!view.isDefault,
   };
   if (view.viewKind === 'form') {
-    bucket.formViews[key] = entry;
-    if (view.isDefault) bucket.form = entry;
+    // CD6: two packages can each serve a default form under the same key
+    // (`crm_contract.form`). One rule picks the winner whatever order they
+    // arrive in (`outranksDefaultForm`, `@objectstack/spec/ui`, the rule
+    // `GET /meta/view?object=` applies): package-less, then `_packageRank`, then
+    // an unranked package; equal standing keeps the later arrival. `form` and
+    // `formViews[key]` hold the same winner, so each remembers the item it holds.
+    const src = (bucket.formViewSources ||= {});
+    const heldInViews = src[key];
+    if (heldInViews === undefined || !isDefaultFormView(view) || outranksDefaultForm(view, heldInViews)) {
+      bucket.formViews[key] = entry;
+      src[key] = view;
+    }
+    if (view.isDefault && (bucket.formSource === undefined || outranksDefaultForm(view, bucket.formSource))) {
+      bucket.form = entry;
+      bucket.formSource = view;
+    }
   } else {
     bucket.listViews[key] = entry;
     if (view.isDefault) bucket.primary = entry;
