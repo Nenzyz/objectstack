@@ -240,8 +240,74 @@ export function listedCustomizationPairOf(
   manifests: ReadonlyMap<string, ListedPackageManifest>,
   baseId: string,
 ): string | null {
-  const pair = customizationPackageId(baseId);
-  return pair.ok && manifests.has(pair.value) ? pair.value : null;
+  const pair = customizationPairIdOf(manifests, baseId);
+  if (pair !== null && manifests.has(pair)) return pair;
+  // The server still serves the per-package pair an earlier version created
+  // for a member (`pairsOf`, ADR-0146 D3 merge question 12): read it while it is listed.
+  const legacy = customizationPackageId(baseId);
+  return legacy.ok && manifests.has(legacy.value) ? legacy.value : null;
+}
+
+const KERNEL_SCOPES = ['system', 'cloud'];
+
+/**
+ * [S-FD1 / F4, ADR-0146 D3] The App that carries `baseId` for customization,
+ * read off the listed manifests the way the server reads the registry
+ * (`appOf` in `@objectstack/metadata-core`): an App, a kernel package or an
+ * unlisted package is its own unit; any other package's App is the listed
+ * `type: 'app'` package it declares in `dependencies`, directly or through its
+ * declared parents. `null` when it reaches several Apps and its namespace
+ * names no single one.
+ */
+function listedAppOf(manifests: ReadonlyMap<string, ListedPackageManifest>, baseId: string): string | null {
+  const own = manifests.get(baseId)?.manifest;
+  if (!own) return baseId;
+  const isKernel = (m: Record<string, unknown>): boolean => typeof m.scope === 'string' && KERNEL_SCOPES.includes(m.scope);
+  if (own.type === 'app' || isKernel(own)) return baseId;
+  const depsOf = (m: Record<string, unknown>): string[] => {
+    const d = m.dependencies;
+    return typeof d === 'object' && d !== null && !Array.isArray(d) ? Object.keys(d) : [];
+  };
+  const isApp = (id: string): boolean => {
+    const m = manifests.get(id)?.manifest;
+    return m !== undefined && m.type === 'app' && !isKernel(m);
+  };
+  let apps = depsOf(own).filter(isApp);
+  if (apps.length === 0) {
+    const visited = new Set<string>([baseId]);
+    const queue = depsOf(own);
+    while (queue.length > 0) {
+      const id = queue.shift()!;
+      if (visited.has(id)) continue;
+      visited.add(id);
+      const m = manifests.get(id)?.manifest;
+      if (!m || isKernel(m)) continue;
+      if (m.type === 'app') apps.push(id);
+      else queue.push(...depsOf(m));
+    }
+  }
+  if (apps.length === 0) return baseId;
+  if (apps.length === 1) return apps[0]!;
+  const holding = apps.filter((id) => typeof own.namespace === 'string' && manifests.get(id)?.manifest.namespace === own.namespace);
+  return holding.length === 1 ? holding[0]! : null;
+}
+
+/**
+ * [S-FD1 / F4, ADR-0146 D3 amendment 2026-11-06] The id of the pair a
+ * customization of `baseId` lands in — its APP's pair, whether or not it is
+ * installed yet: the id the ensure door will answer. The spec's id rule on the
+ * base alone (`<base>.custom`) is wrong for a member package of an App, whose
+ * edits the server files under the App's pair. `null` when no single App
+ * carries the base.
+ */
+export function customizationPairIdOf(
+  manifests: ReadonlyMap<string, ListedPackageManifest>,
+  baseId: string,
+): string | null {
+  const app = listedAppOf(manifests, baseId);
+  if (app === null) return null;
+  const pair = customizationPackageId(app);
+  return pair.ok ? pair.value : null;
 }
 
 /**

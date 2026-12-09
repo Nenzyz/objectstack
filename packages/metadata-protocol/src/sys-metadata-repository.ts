@@ -245,6 +245,21 @@ function draftBodyLabel(row: any): I18nLabel | null {
 }
 
 /**
+ * [AC16] A draft row's declared override target, for the `_drafts` header: the
+ * body's `overrides.package` when it is a non-empty string, else nothing. A
+ * pair is shared by the App's member packages, and this is how a package route
+ * tells which of the pair's drafts are its own.
+ */
+function draftOverridesPackage(row: any): { overridesPackage?: string } {
+  try {
+    const declared = (storedRowBody(row)?.overrides as { package?: unknown } | undefined)?.package;
+    return typeof declared === 'string' && declared !== '' ? { overridesPackage: declared } : {};
+  } catch {
+    return {};
+  }
+}
+
+/**
  * [#22877] The `sys_metadata_history` rows of ONE bundle member of `type`, in
  * their order — every row for an undiscriminated type, which has no members.
  *
@@ -2084,6 +2099,13 @@ export class SysMetadataRepository implements MetadataRepository {
        * member spelled out.
        */
       member?: string;
+      /**
+       * [AC16] The package the draft's body declares it overrides
+       * (`overrides.package`): the package route that holds the item. Absent
+       * when the body declares none. The only other body member that leaves,
+       * beside `label`; a package id, never the body.
+       */
+      overridesPackage?: string;
     }>
   > {
     this.assertOpen();
@@ -2098,6 +2120,7 @@ export class SysMetadataRepository implements MetadataRepository {
       ...storedRowMemberHeader(row),
       // [#22200] Off the row this read already holds — no second query.
       label: draftBodyLabel(row),
+      ...draftOverridesPackage(row),
       packageId: row.package_id ?? null,
       // [commit c383352cb] `updated_at` / `created_at` are the BUILTIN audit columns,
       // and on Postgres and MySQL they used to arrive here as a JS `Date`:

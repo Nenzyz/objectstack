@@ -86,7 +86,7 @@ import {
 // ⛔ Do not "optimize" this into a local copy of the spelling table: a
 // spec-named local declaration is what `scripts/check-spec-symbol-derivation.mjs`
 // refuses, and a faithful copy is exactly the fork that guard exists to prevent.
-import { fetchPendingDrafts } from './usePendingDrafts.js';
+import { draftHeldByRoute, fetchPendingDrafts } from './usePendingDrafts.js';
 import { customizationEnvironmentText, savedToCustomizationText } from './savedToCustomization.js';
 import { canonicalMetaUrlType } from '@objectstack/spec/shared';
 import { resolveI18nLabel, type I18nLabel } from '@objectstack/spec/ui';
@@ -145,6 +145,8 @@ export interface DraftChangeEntry {
    * name beneath it; with none, the name alone is the row's text.
    */
   label?: I18nLabel;
+  /** [AC16] The package the draft declares it overrides, as served. */
+  overridesPackage?: string;
   /** `new` = no published version; `update` = overwrites one; undefined = probing. */
   kind?: 'new' | 'update';
 }
@@ -179,6 +181,7 @@ async function listPendingDrafts(packageId?: string | null): Promise<DraftChange
       packageId: d.packageId,
       ...(d.member ? { member: d.member } : {}),
       ...(d.label !== undefined ? { label: d.label } : {}),
+      ...(d.overridesPackage !== undefined ? { overridesPackage: d.overridesPackage } : {}),
     }));
 }
 
@@ -1446,6 +1449,13 @@ export interface DraftChangesPanelProps {
    */
   include?: (entry: DraftChangeEntry) => boolean;
   /**
+   * [AC16] The package route the sheet is opened from, when `packageId` is an
+   * App's shared customization pair: only the drafts that route holds are
+   * listed (it declares this package as the one it overrides, or none).
+   * Studio passes it with the Publish call, so the batch ships the same drafts.
+   */
+  holdsPackage?: string | null;
+  /**
    * When provided, the panel renders a confirm footer whose button invokes
    * this — turning the panel into the review-then-publish step. The caller
    * still owns the actual publish request and closing the panel on success.
@@ -1503,6 +1513,7 @@ export function DraftChangesPanel({
   onOpenChange,
   packageId,
   include,
+  holdsPackage,
   onPublish,
   publishing = false,
   posture = 'review',
@@ -1635,7 +1646,8 @@ export function DraftChangesPanel({
     setNote('');
     try {
       const listed = await listPendingDrafts(packageId);
-      const drafts = include ? listed.filter(include) : listed;
+      const held = holdsPackage ? listed.filter((d) => draftHeldByRoute(d, holdsPackage)) : listed;
+      const drafts = include ? held.filter(include) : held;
       setEntries(drafts);
       // Mirror the publish door's own security-posture rule over these drafts.
       // Deliberately not awaited with the classification below: a finding is
@@ -1748,7 +1760,7 @@ export function DraftChangesPanel({
     } finally {
       if (loadGenRef.current === gen) setClassifying(false);
     }
-  }, [packageId, include, language]);
+  }, [packageId, include, holdsPackage, language]);
 
   useEffect(() => {
     if (open) void load();

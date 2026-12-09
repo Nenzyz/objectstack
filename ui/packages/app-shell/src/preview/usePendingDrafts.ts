@@ -62,6 +62,8 @@ export interface PendingDraftEntry {
   type: string;
   name: string;
   packageId: string | null;
+  /** [AC16] The package the draft declares it overrides, as served; absent when it declares none. */
+  overridesPackage?: string;
   /**
    * The bundle member this draft is (objectstack#23073, `ListDraftsResponseSchema`
    * `drafts[].member`): present on every draft of a type whose identity is a
@@ -323,6 +325,7 @@ export async function fetchPendingDrafts(
         // Only when served: an entry without `member` stays without one, so no
         // caller ever sends an empty `?member=` (a blank selector is a 400).
         ...(typeof d.member === 'string' && d.member ? { member: d.member as string } : {}),
+        ...(typeof d.overridesPackage === 'string' && d.overridesPackage ? { overridesPackage: d.overridesPackage } : {}),
         ...(label !== undefined ? { label } : {}),
       };
     });
@@ -357,6 +360,27 @@ export async function fetchAppPendingDrafts(appPackageId: string): Promise<Pendi
   return (await fetchPendingDrafts(null)).filter((d) => d.packageId !== null && scope.includes(d.packageId));
 }
 
+/**
+ * [AC16] Whether a package route holds a draft of a shared customization pair:
+ * it declares that package as the one it overrides, or declares none. The
+ * server's batch publish applies the same rule (`draftHeldBy`), so the list,
+ * the Changes dialog and Publish agree. A draft that moved packages declares its
+ * former owner, so it belongs to that route only.
+ */
+export function draftHeldByRoute(draft: { overridesPackage?: string }, holdsPackage: string | null | undefined): boolean {
+  return !holdsPackage || draft.overridesPackage === undefined || draft.overridesPackage === holdsPackage;
+}
+
+/**
+ * [AC16] The `holdsPackage` a route passes for the drafts of `scopePackageId`:
+ * the route's own package when its drafts live in ANOTHER package (an App's
+ * shared pair); `null` (no filter) when the route is itself the scope, or has
+ * none, since a pair addressed directly holds every draft it carries.
+ */
+export function routeHoldsPackage(packageId: string | null, scopePackageId: string | null): string | null {
+  return packageId !== null && scopePackageId !== null && scopePackageId !== packageId ? packageId : null;
+}
+
 export interface UsePendingDraftsOptions {
   /** Scope: a packageId for per-app surfaces, undefined/null for env-wide. */
   packageId?: string | null;
@@ -367,6 +391,15 @@ export interface UsePendingDraftsOptions {
    * drafts line read this, so their counts agree for a code-shipped app too.
    */
   appPackageId?: string | null;
+  /**
+   * [AC16] Narrow the scope's drafts to those the open package route holds:
+   * a draft that declares which package it overrides (`overridesPackage`)
+   * counts only on that package's route. A pair is shared by an App's member
+   * packages, so without this a member's edit shows as pending on the App's own
+   * route. Drafts that declare none always show. Ignored with `appPackageId`
+   * (the App-level view shows everything).
+   */
+  holdsPackage?: string | null;
   /** False = hold fetching (e.g. no bound package yet). Default true. */
   enabled?: boolean;
 }
@@ -397,7 +430,7 @@ export interface UsePendingDraftsResult {
 }
 
 export function usePendingDrafts(opts: UsePendingDraftsOptions = {}): UsePendingDraftsResult {
-  const { packageId: packageScope, appPackageId, enabled = true } = opts;
+  const { packageId: packageScope, appPackageId, holdsPackage, enabled = true } = opts;
   // The URL this scope reads: one app's drafts come off the env-wide feed.
   const packageId = appPackageId ? null : packageScope;
   const [entries, setEntries] = useState<PendingDraftEntry[]>([]);
@@ -422,7 +455,10 @@ export function usePendingDrafts(opts: UsePendingDraftsOptions = {}): UsePending
     const sentAfter = savesRef.current;
     const gen = ++genRef.current;
     try {
-      const list = appPackageId ? await fetchAppPendingDrafts(appPackageId) : await fetchPendingDrafts(packageId);
+      const read = appPackageId ? await fetchAppPendingDrafts(appPackageId) : await fetchPendingDrafts(packageId);
+      const list = holdsPackage && !appPackageId
+        ? read.filter((d) => draftHeldByRoute(d, holdsPackage))
+        : read;
       if (genRef.current !== gen) return;
       setEntries(list);
       setCount(list.length);
@@ -436,7 +472,7 @@ export function usePendingDrafts(opts: UsePendingDraftsOptions = {}): UsePending
       setEntries([]);
       setCount(null);
     }
-  }, [packageId, appPackageId, enabled]);
+  }, [packageId, appPackageId, holdsPackage, enabled]);
 
   useEffect(() => {
     if (!enabled) {

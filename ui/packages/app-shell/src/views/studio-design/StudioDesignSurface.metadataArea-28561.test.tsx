@@ -245,6 +245,8 @@ describe('the area\'s form editor in the builder (objectstack#28569)', () => {
       basedOn: '4.0.0',
       walled: false,
       pairId: null,
+      // S-FD1 — the App's pair id, named before the pair exists.
+      intendedPairId: `${BASE_ID}.custom`,
       // objectstack#28572 — the base's served customization read, which the rails mark rows from.
       marks: expect.any(Object),
     });

@@ -3076,6 +3076,25 @@ export async function handlePackagesRequest(deps: DomainHandlerDeps, path: strin
                         ),
                     };
                 }
+                // [CD1 re-review R1] `holdsPackage` narrows the batch; a malformed value is
+                // refused like `message`, never read as "publish everything".
+                const declaredHolds = body?.holdsPackage === undefined
+                    ? { success: true as const, data: undefined }
+                    : PublishPackageDraftsRequestSchema.shape.holdsPackage.safeParse(body.holdsPackage);
+                if (!declaredHolds.success) {
+                    const located = declaredHolds.error.issues
+                        .map((issue) => `holdsPackage: ${issue.message}`)
+                        .join('; ');
+                    return {
+                        handled: true,
+                        response: deps.error(
+                            `Invalid publish-drafts body — ${located}. Nothing was published: \`holdsPackage\` is the `
+                            + 'package route whose drafts to publish; send a non-empty package id, or leave it out to '
+                            + 'publish every draft of the package.',
+                            400,
+                        ),
+                    };
+                }
                 try {
                     // [ADR-0146 D1] Who published: the identity this request
                     // was authorized as, never a name the body supplies — see
@@ -3092,6 +3111,8 @@ export async function handlePackagesRequest(deps: DomainHandlerDeps, path: strin
                         // its shape and what it names, and refuses the whole
                         // request before anything is published.
                         ...(body?.backfill !== undefined ? { backfill: body.backfill } : {}),
+                        // [CD1 review, finding 1] The route the publish is made from (judged above).
+                        ...(declaredHolds.data !== undefined ? { holdsPackage: declaredHolds.data } : {}),
                         // [#32656] The languages the findings' `userMessage` is
                         // composed in: the request's locale, then the workspace
                         // default, off THIS caller's execution context.

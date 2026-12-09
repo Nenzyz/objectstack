@@ -1359,8 +1359,8 @@ describe('PublishPackageDraftsRequestSchema (declares the batch publish request 
       .toEqual([{ code: 'unrecognized_keys', path: 'backfill.0' }]);
   });
 
-  it('declares exactly the two members the door reads', () => {
-    expect(Object.keys(PublishPackageDraftsRequestSchema.shape).sort()).toEqual(['backfill', 'message']);
+  it('declares exactly the three members the door reads', () => {
+    expect(Object.keys(PublishPackageDraftsRequestSchema.shape).sort()).toEqual(['backfill', 'holdsPackage', 'message']);
   });
 });
 
