@@ -65,6 +65,7 @@
  * several permission sets.
  */
 
+import { viewsOfObject } from './meta-view-object-list.js';
 import type { AudienceCaller, Book, ResolvedBook, ResolverDoc } from '@objectstack/spec/system';
 import { preferredLocaleFromHeader, renderOperationMessage } from '@objectstack/spec/system';
 import { apiExposureDenialReason } from '@objectstack/spec/data';
@@ -4589,11 +4590,8 @@ export function createMetaListAnswer(
             const obj = String(query.object);
             const list = listItemsOf(visible);
             if (list) {
-                visible = withItems(visible, list
-                    .filter((v: any) => v && typeof v === 'object' && v.viewKind && v.object === obj)
-                    .sort((a: any, b: any) =>
-                        ((a.order ?? 0) as number) - ((b.order ?? 0) as number) ||
-                        String(a.name).localeCompare(String(b.name))));
+                // [CD6] one default form per key: the later package in the composition.
+                visible = withItems(visible, viewsOfObject(list, obj));
             }
         }
 

@@ -70,27 +70,20 @@ describe('CD6: same-key default forms resolve by package composition order', () 
     it.each([
         ['TCRM item registered first', [tcrm, hot]],
         ['TCRM item registered last', [hot, tcrm]],
-    ])('serves one crm_contract.form, the later package\'s (%s)', async (_label, items) => {
+    ])('stamps each package\'s default form with its composition rank, in any arrival order (%s)', async (_label, items) => {
         const p = new ObjectStackProtocolImplementation(makeEngine(items, [HOTCRM, TCRM]));
         const res: any = await p.getMetaItems({ type: 'view' });
-        const forms = res.items.filter((i: any) => i.name === 'crm_contract.form');
-        expect(forms).toHaveLength(1);
-        expect(forms[0]._packageId).toBe(TCRM);
-        expect(markerOf(forms[0])).toBe('tcrm_marker');
+        const ranks = Object.fromEntries(res.items.filter((i: any) => i.name === 'crm_contract.form')
+            .map((f: any) => [f._packageId, f._packageRank]));
+        // the effective list still holds every package's item of a name (ADR-0048)
+        expect(ranks).toEqual({ [HOTCRM]: 0, [TCRM]: 1 });
     });
 
-    it('follows the composition order, not the package name', async () => {
+    it('ranks follow the composition order, not the package name', async () => {
         const p = new ObjectStackProtocolImplementation(makeEngine([tcrm, hot], [TCRM, HOTCRM]));
         const res: any = await p.getMetaItems({ type: 'view' });
-        const forms = res.items.filter((i: any) => i.name === 'crm_contract.form');
-        expect(forms.map((f: any) => f._packageId)).toEqual([HOTCRM]);
-    });
-
-    it('stamps the served default form with its package composition rank', async () => {
-        const p = new ObjectStackProtocolImplementation(makeEngine([hot, tcrm], [HOTCRM, TCRM]));
-        const res: any = await p.getMetaItems({ type: 'view' });
-        const form = res.items.find((i: any) => i.name === 'crm_contract.form');
-        expect(form._packageRank).toBe(1);
+        const ranks = Object.fromEntries(res.items.map((f: any) => [f._packageId, f._packageRank]));
+        expect(ranks).toEqual({ [TCRM]: 0, [HOTCRM]: 1 });
     });
 
     it('keeps every named (non-default) form of both packages', async () => {
@@ -102,7 +95,10 @@ describe('CD6: same-key default forms resolve by package composition order', () 
             'crm_contract.app.objectstack.hotcrm_wizard',
             'crm_contract.app.tcrm_wizard',
             'crm_contract.form',
+            'crm_contract.form',
         ].sort());
+        // a named form carries no rank
+        expect(res.items.filter((i: any) => !i.isDefault).every((i: any) => i._packageRank === undefined)).toBe(true);
     });
 
     it('a package-scoped read still serves that package\'s own form', async () => {
