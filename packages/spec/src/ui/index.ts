@@ -21,6 +21,7 @@ export * from './responsive.zod';
 export * from './app.zod';
 export * from './bulk-action.zod';
 export * from './view.zod';
+export * from './default-form-precedence';
 // [#22934] Which object an aggregated `views` container binds to (moved from
 // `@objectstack/metadata`, which re-exports it under the same name).
 export * from './view-container-object';

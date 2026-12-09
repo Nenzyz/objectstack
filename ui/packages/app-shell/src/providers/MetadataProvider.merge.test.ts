@@ -411,3 +411,36 @@ describe('mergeViewsIntoObjects — same-key default forms across packages (CD6)
     expect(sectionOf(mergeViewsIntoObjects(objects, [b, a]))).toBe('hotcrm_section');
   });
 });
+
+/**
+ * CD6 — a total order over same-key default forms, in every arrival order, with
+ * `form` and `formViews[key]` always on the same winner. Package-less (an
+ * environment customization) outranks every package; ranked packages by
+ * `_packageRank`; an unranked package's item sits below ranked ones; equal
+ * standing keeps the later arrival. The same rule as `GET /meta/view?object=`
+ * (`dropOutrankedDefaultForms` in `@objectstack/spec/ui`).
+ */
+describe('mergeViewsIntoObjects — default-form total order incl. unranked items (CD6)', () => {
+  const objects = [{ name: 'crm_contract', fields: {} }];
+  const mk = (marker: string, extra: Record<string, unknown>) => ({
+    name: 'crm_contract.form', object: 'crm_contract', viewKind: 'form', isDefault: true, ...extra,
+    config: { type: 'simple', sections: [{ name: marker, fields: [{ field: 'name' }] }] },
+  });
+  const env = mk('env', {});
+  const tcrm = mk('tcrm', { _packageId: 'app.tcrm', _packageRank: 9 });
+  const hot = mk('hot', { _packageId: 'app.hot', _packageRank: 3 });
+  const ghost = mk('ghost', { _packageId: 'app.ghost' });
+  const perms = <T,>(xs: T[]): T[][] =>
+    xs.length <= 1 ? [xs] : xs.flatMap((x, i) => perms([...xs.slice(0, i), ...xs.slice(i + 1)]).map((p) => [x, ...p]));
+  const both = (out: any[]) => [out[0].form?.sections?.[0]?.name, out[0].formViews['crm_contract.form']?.sections?.[0]?.name];
+
+  it.each(perms([env, tcrm, hot, ghost]))('package-less wins, form and formViews agree (%#)', (...order) => {
+    expect(both(mergeViewsIntoObjects(objects, order))).toEqual(['env', 'env']);
+  });
+  it.each(perms([tcrm, hot, ghost]))('highest rank wins over lower and unranked (%#)', (...order) => {
+    expect(both(mergeViewsIntoObjects(objects, order))).toEqual(['tcrm', 'tcrm']);
+  });
+  it.each(perms([hot, ghost]))('an unranked package item never displaces a ranked one (%#)', (...order) => {
+    expect(both(mergeViewsIntoObjects(objects, order))).toEqual(['hot', 'hot']);
+  });
+});

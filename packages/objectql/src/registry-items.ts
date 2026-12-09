@@ -36,7 +36,7 @@ import { ObjectSchema } from '@objectstack/spec/data';
 import { ITEM_KEY_DISCRIMINATORS } from '@objectstack/metadata-core';
 import { InstalledPackageSchema, ManifestSchema } from '@objectstack/spec/kernel';
 import type { ObjectStackManifest } from '@objectstack/spec/kernel';
-import { AppSchema } from '@objectstack/spec/ui';
+import { AppSchema, isDefaultFormView, pickDefaultForm } from '@objectstack/spec/ui';
 import { declaredSecurityCatalogNames } from './security-catalog-namespace.js';
 import { declaredBareNames, isBareNameRegistryType } from './bare-name-one-holder.js';
 import {
@@ -341,11 +341,31 @@ export class ItemsFacet {
     }
 
     // Fallback: first composite key matching the bare name (legacy behaviour).
+    // [CD6] …except that several packages' DEFAULT FORMS of one key resolve by
+    // the one default-form rule (`@objectstack/spec/ui`): the package installed
+    // later wins, not the one whose item happened to be registered first. The
+    // rank is the package's index in the registry's package list (install
+    // order), the same index the served list stamps as `_packageRank`.
+    let first: unknown;
+    let defaults: Array<{ item: any; rank: number }> | undefined;
     for (const [key, item] of collection) {
-      if (key.endsWith(`:${name}`)) {
-        return item as T;
-      }
+      if (!key.endsWith(`:${name}`)) continue;
+      if (first === undefined) first = item;
+      if (type === 'view' && isDefaultFormView(item)) (defaults ??= []).push({ item, rank: -1 });
     }
-    return undefined;
+    if (defaults !== undefined && defaults.length > 1) {
+      const ranks = new Map<string, number>();
+      for (const pkg of this.metadata.get('package')?.values() ?? []) {
+        const id = (pkg as { manifest?: { id?: unknown } } | undefined)?.manifest?.id ?? (pkg as { id?: unknown } | undefined)?.id;
+        if (typeof id === 'string' && !ranks.has(id)) ranks.set(id, ranks.size);
+      }
+      const stamped = defaults.map(({ item }) => {
+        const rank = typeof item._packageId === 'string' ? ranks.get(item._packageId) : undefined;
+        return { item, ranked: rank === undefined ? item : { ...item, _packageRank: rank } };
+      });
+      const winner = pickDefaultForm(stamped.map((s) => s.ranked));
+      return stamped.find((s) => s.ranked === winner)?.item as T;
+    }
+    return first as T | undefined;
   }
 }

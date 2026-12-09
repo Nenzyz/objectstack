@@ -12,7 +12,7 @@ import type { ListViewGroupHeaderRow } from '@objectstack/spec/ui';
 // objectui#11013 — a VALUE import: the keys `listViews` carries off a stored
 // ViewItem record are the spec's own record of the console's round-trip keys,
 // read off the pin rather than hand-listed (see `VIEW_ITEM_ROUND_TRIP_KEYS`).
-import { VIEW_CONSOLE_ROUND_TRIP_KEYS } from '@objectstack/spec/ui';
+import { VIEW_CONSOLE_ROUND_TRIP_KEYS, dropOutrankedDefaultForms } from '@objectstack/spec/ui';
 // The spec's one test for a view filter list's any-of group element
 // (`{ or: [rule, ...] }`), read here rather than restated.
 import { isViewFilterOrGroup } from '@objectstack/spec/ui';
@@ -6652,8 +6652,9 @@ export class ObjectStackAdapter<T = unknown> implements DataSource<T> {
     const items: any[] = Array.isArray(answer?.items)
       ? answer.items
       : Array.isArray(answer) ? answer : [];
-    return items
-      .filter((v: any) => v && typeof v === 'object' && v.viewKind && v.object === objectName)
+    // [CD6] one default form per key: the winner of the default-form rule.
+    return dropOutrankedDefaultForms(items
+      .filter((v: any) => v && typeof v === 'object' && v.viewKind && v.object === objectName))
       .sort((a: any, b: any) =>
         ((a.order ?? 0) as number) - ((b.order ?? 0) as number)
         || String(a.name).localeCompare(String(b.name)));

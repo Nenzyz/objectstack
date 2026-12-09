@@ -1,24 +1,35 @@
 // Copyright (c) 2026 ObjectStack. Licensed under the Apache-2.0 license.
 
 /**
- * CD6 — which package's default form a key resolves to.
+ * CD6 — the rank half of the default-form rule.
  *
  * Every package that declares a container `form` expands it to the same key,
- * `<object>.form`, carrying `isDefault`. When two packages declare one for the
- * same object (HotCRM's `crm_contract.form` and a later package's), the
- * package later in the composition (install order) wins. That is the one rule
- * every door answers: `GET /meta/view?object=` (`viewsOfObject`), the by-name
- * read (which already resolves that way) and the console's merge
- * (`mergeViewsIntoObjects`); the last two read the `_packageRank` stamped here.
+ * `<object>.form`, carrying `isDefault`. The list keeps every package's item
+ * (ADR-0048) and stamps each default form with `_packageRank`; the rule that
+ * reads it, shared by every door that serves ONE form, is
+ * `@objectstack/spec/ui` `default-form-precedence`.
  *
- * It rests on the package's install order, never on the registry's item
- * insertion order (an artifact loader registers a package's views whenever
- * it reaches them, so `Map` order is arrival order, not composition order) and
- * never on the package name.
+ * ## What the rank is
  *
- * The list is not narrowed here: each package's own form stays on its own
- * address (`?package=`, the per-package layer, Studio's Data → Form).
+ * The index of the item's package in the registry's package list
+ * (`getAllPackages()`), which is the order `installPackage` ran. For an
+ * artifact that is the dependency-topological order of its packages
+ * (`resolvePluginOrder`: a package after the packages it depends on),
+ * and, among packages with no dependency edge between them, the artifact's
+ * `packages` order, which is the composition order. So:
+ *
+ *  - a package that depends on another always outranks it, and independent
+ *    packages rank by composition position;
+ *  - a package installed after boot (an environment's `<base>.custom` pair,
+ *    a runtime install) ranks after every package of the artifact, so its
+ *    default form wins;
+ *  - removing and installing a package again moves it to the end.
+ *
+ * It never reads the registry's item insertion order (an artifact loader
+ * registers a package's views whenever it reaches them) and never a name.
  */
+
+import { isDefaultFormView } from '@objectstack/spec/ui';
 
 /** A package id → its index in the composition (install order). */
 export function packageCompositionRanks(registry: unknown): ReadonlyMap<string, number> {
@@ -33,9 +44,6 @@ export function packageCompositionRanks(registry: unknown): ReadonlyMap<string, 
     return ranks;
 }
 
-const isDefaultForm = (it: any): boolean =>
-    !!it && typeof it === 'object' && it.viewKind === 'form' && it.isDefault === true && typeof it.name === 'string';
-
 /**
  * Stamp each default form with `_packageRank` (its package's index in the
  * composition). The list still holds every package's item of the name
@@ -47,7 +55,7 @@ const isDefaultForm = (it: any): boolean =>
  */
 export function stampDefaultFormRanks<T>(items: readonly T[], ranks: ReadonlyMap<string, number>): T[] {
     return (items as any[]).map((it) => {
-        if (!isDefaultForm(it)) return it;
+        if (!isDefaultFormView(it)) return it;
         const pkg = it._packageId;
         const rank = typeof pkg === 'string' && pkg !== '' ? ranks.get(pkg) : undefined;
         return rank === undefined ? it : { ...it, _packageRank: rank };
