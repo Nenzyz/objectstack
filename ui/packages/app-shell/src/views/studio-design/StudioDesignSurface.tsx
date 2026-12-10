@@ -2077,6 +2077,16 @@ function StudioDesignSurfaceBody({ aiSlot, area }: StudioDesignSurfaceProps): Re
           // ADR-0146 D3 — reviewing the pair's drafts, the sheet names the
           // base they are saved for.
           customizationOf={pairId !== null ? baseLabel : undefined}
+          // ADR-0157 D1 — a codec-held item's draft is never published, so the drawer lets it be discarded.
+          canDiscardEntry={(e) => heldItems.get(heldItemKey(e.type, e.name)) === true}
+          onDiscardEntry={async (e) => {
+            await shellClient.reset(e.type, e.name, {
+              state: 'draft',
+              packageId: e.packageId ?? draftScope ?? undefined,
+              ...(e.member ? { member: e.member } : {}),
+            });
+            setDraftNonce((n) => n + 1);
+          }}
         />
 
         <CreateItemDialog
@@ -3467,13 +3477,16 @@ export function InterfacesPillar({
     if (leafType === 'report') return reportHeldEdit(draft, locale);
     return null;
   }, [ifDirty, leafType, draft, locale]);
+  // ADR-0157 D1 — a codec-held item's canvas edit goes to source only: no draft autosave. The pane (declared below,
+  // it needs `draftLoaded`) reports `held` here; until it does, the 1.5 s debounce has not fired.
+  const [leafCodeHeld, setLeafCodeHeld] = React.useState(false);
   const { loaded: draftLoaded } = useDraftAutoSave({
     // objectui#11232 — the leaf `doSave` addresses, `type:name`.
     target: leafKey,
     loadedFor: draftFor,
     dirty: ifDirty,
     blocked:
-      !current || !isEditable || !!saving || leafReadOnly || restoring || inspectorBlocking > 0 || leafIncomplete !== null,
+      !current || !isEditable || !!saving || leafReadOnly || restoring || inspectorBlocking > 0 || leafIncomplete !== null || leafCodeHeld,
     snapshot: draft,
     save: doSave,
   });
@@ -3518,6 +3531,7 @@ export function InterfacesPillar({
       setLeafReloadNonce((n) => n + 1);
     },
   });
+  React.useEffect(() => setLeafCodeHeld(codePane.held), [codePane.held]);
   // D1 — the leaf tells the surface its item is codec-held; the surface blocks Publish while that item has a pending draft.
   useReportCodeHeld(current ? leafKeyOf(current) : '', codePane.held);
 
@@ -6547,11 +6561,13 @@ export function DataPillar({
   });
   // A read-only package edits a form view only where its pair takes the override.
   const formViewReadOnly = !formViewId || (readOnly && (formViewCustomization === null || formViewCustomization.walled));
+  // ADR-0157 D1 — see `leafCodeHeld`: a codec-held form view is written to source, not saved as a draft.
+  const [formCodeHeld, setFormCodeHeld] = React.useState(false);
   const { flush: flushFormView } = useDraftAutoSave({
     target: formView.targetKey,
     loadedFor: formView.loadedFor,
     dirty: formView.dirty,
-    blocked: !formView.row || formView.saving || formViewReadOnly,
+    blocked: !formView.row || formView.saving || formViewReadOnly || formCodeHeld,
     snapshot: formView.row,
     save: formView.save,
   });
@@ -6582,6 +6598,7 @@ export function DataPillar({
       await client.reset('view', formViewId, { state: 'draft', packageId });
     },
   });
+  React.useEffect(() => setFormCodeHeld(formCodePane.held), [formCodePane.held]);
   useReportCodeHeld(formViewId ? heldItemKey('view', formViewId) : '', formCodePane.held);
   // Until the buffer loads, the served view's sections, read-only.
   const formViewLayout = formChoice.view

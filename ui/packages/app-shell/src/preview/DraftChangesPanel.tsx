@@ -1497,6 +1497,13 @@ export interface DraftChangesPanelProps {
    * ({@link customizationEnvironmentText}, objectstack#30119).
    */
   customizationOf?: string;
+  /**
+   * ADR-0157 D1 — the host's discard of one pending draft. When given, an entry `canDiscardEntry` allows (all, when
+   * that is absent) draws a Discard control; on a settled call the row leaves the list, on a throw it stays. The host
+   * owns the request and any confirmation, as it owns Publish.
+   */
+  onDiscardEntry?: (entry: DraftChangeEntry) => void | Promise<void>;
+  canDiscardEntry?: (entry: DraftChangeEntry) => boolean;
 }
 
 export type DraftChangesPosture = 'review' | 'confirm';
@@ -1519,6 +1526,8 @@ export function DraftChangesPanel({
   posture = 'review',
   renderEntryNote,
   customizationOf,
+  onDiscardEntry,
+  canDiscardEntry,
 }: DraftChangesPanelProps) {
   const { t, language } = useObjectTranslation();
   const [entries, setEntries] = useState<DraftChangeEntry[] | null>(null);
@@ -1582,6 +1591,23 @@ export function DraftChangesPanel({
     });
   }, []);
 
+  const [discarding, setDiscarding] = useState<string | null>(null);
+  const discardEntry = useCallback(
+    async (entry: DraftChangeEntry) => {
+      if (!onDiscardEntry) return;
+      const key = entryKey(entry);
+      setDiscarding(key);
+      try {
+        await onDiscardEntry(entry);
+        setEntries((prev) => (prev ? prev.filter((e) => entryKey(e) !== key) : prev));
+      } catch {
+        /* the host reports its refusal; the draft is still pending, so the row stays */
+      } finally {
+        setDiscarding(null);
+      }
+    },
+    [onDiscardEntry],
+  );
   const toggleExpanded = useCallback((key: string) => {
     setExpanded((prev) => {
       const next = new Set(prev);
@@ -1969,6 +1995,19 @@ export function DraftChangesPanel({
                             </Badge>
                           ) : null}
                         </button>
+                        {onDiscardEntry && (canDiscardEntry?.(entry) ?? true) ? (
+                          <div className="flex justify-end border-t px-2.5 py-1">
+                            <button
+                              type="button"
+                              data-testid="draft-entry-discard"
+                              disabled={discarding !== null}
+                              onClick={() => void discardEntry(entry)}
+                              className="text-xs text-destructive underline disabled:opacity-50"
+                            >
+                              {t('preview.changes.discard', { defaultValue: 'Discard this draft' })}
+                            </button>
+                          </div>
+                        ) : null}
                         {note ? (
                           <div className="border-t px-2.5 py-2" data-testid="draft-entry-note">
                             {note}

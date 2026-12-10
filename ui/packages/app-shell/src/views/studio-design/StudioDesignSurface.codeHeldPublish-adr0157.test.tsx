@@ -37,7 +37,8 @@ import { StudioDesignSurface } from './StudioDesignSurface';
 import { registerMetadataPreview } from '../metadata-admin/preview-registry';
 import { t } from '../metadata-admin/i18n';
 
-registerMetadataPreview('page', () => <div data-testid="stub-page-preview" />);
+registerMetadataPreview('page', ({ onPatch }) => <button type="button" data-testid="stub-page-edit" onClick={() => onPatch?.({ label: 'Edited' })}>edit</button>);
+const draftWrites = vi.hoisted(() => [] as string[]);
 
 window.matchMedia = ((query: string) => ({ matches: false, media: query, onchange: null, addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {}, dispatchEvent: () => false })) as unknown as typeof window.matchMedia;
 (globalThis as unknown as { ResizeObserver: unknown }).ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
@@ -47,8 +48,10 @@ const NAV = [{ id: 'nav_p', type: 'page', pageName: 'p1' }, { id: 'nav_q', type:
 const PAGE = { name: 'p1', label: 'P1', template: 'default', regions: [] };
 
 beforeEach(() => {
-  vi.stubGlobal('fetch', vi.fn(async (input: unknown) => {
+  draftWrites.length = 0;
+  vi.stubGlobal('fetch', vi.fn(async (input: unknown, init?: RequestInit) => {
     const url = new URL(String(input), 'http://localhost');
+    if (init?.method && init.method !== 'GET' && url.pathname.startsWith('/api/v1/meta/')) { draftWrites.push(`${init.method} ${url.pathname}${url.search}`); return json({ success: true, data: {} }); }
     const path = url.pathname;
     if (path === '/api/v1/dev/design-source/source') {
       const name = url.searchParams.get('name') ?? '';
@@ -125,5 +128,42 @@ describe('Publish is off for a codec-held item with an unpublished edit (D1, CD-
     await waitFor(() => expect(publish()).toBeEnabled(), { timeout: 8000 });
     expect(screen.queryByTestId('studio-code-pane')).toBeNull();
     expect(screen.queryByTestId('publish-code-held-reason')).toBeNull();
+  });
+});
+
+describe('a canvas edit of a codec-held item saves no draft (D1, live-preview finding)', () => {
+  const editCanvas = async () => { fireEvent.click(await screen.findByTestId('stub-page-edit', undefined, { timeout: 8000 })); };
+  it('held: the edit goes to source only; after the autosave delay no metadata write was sent', async () => {
+    codec.held = true; codec.ledger = []; codec.heldNames = ['p1'];
+    renderWorkbench('p1');
+    await screen.findByTestId('studio-code-pane', undefined, { timeout: 8000 });
+    await editCanvas();
+    await new Promise((r) => setTimeout(r, 2600));
+    expect(draftWrites).toEqual([]);
+  });
+  it('CONTROL — no codec: the same edit autosaves a draft', async () => {
+    codec.held = false; codec.ledger = [];
+    renderWorkbench('p1');
+    await editCanvas();
+    await waitFor(() => expect(draftWrites.length).toBeGreaterThan(0), { timeout: 6000 });
+  });
+});
+
+describe('a stale draft of a codec-held item can be discarded from the Changes drawer', () => {
+  it('Discard sends the draft reset for the held item only', async () => {
+    codec.held = true; codec.ledger = ['p1', 'p2']; codec.heldNames = ['p1'];
+    renderWorkbench('p2');
+    await waitFor(() => expect(screen.getByTestId('publish-code-held-reason')).toBeInTheDocument(), { timeout: 8000 });
+    fireEvent.click(screen.getByRole('button', { name: /^Changes/ }));
+    const toggles = await screen.findAllByTestId('draft-entry-toggle', undefined, { timeout: 8000 });
+    expect(toggles).toHaveLength(2);
+    const discards = await screen.findAllByTestId('draft-entry-discard');
+    expect(discards).toHaveLength(1); // p1 only
+    fireEvent.click(discards[0]);
+    await waitFor(() => expect(draftWrites.some((w) => w.startsWith('DELETE /api/v1/meta/page/p1') && w.includes('state=draft'))).toBe(true), { timeout: 6000 });
+    expect(draftWrites.some((w) => w.includes('/page/p2'))).toBe(false);
+    // The discard refreshes the pending list and the rail; let those reads land inside the test, on the stub.
+    await waitFor(() => expect(screen.queryByTestId('draft-entry-discard')).toBeNull(), { timeout: 6000 });
+    await new Promise((r) => setTimeout(r, 800));
   });
 });
