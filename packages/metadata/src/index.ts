@@ -84,6 +84,8 @@ export { deriveViewContainerObject } from './view-container-expansion.js';
 // converges by package, from this one declaration: a copy of the list there
 // would drift the moment a type joins the set here.
 export { PACKAGE_SLOTTED_STORE_TYPES } from './package-slotted-store.js';
+// [ADR-0157 D1] The development-posture gate the dev-only doors and the publish gate share.
+export { isDevMetadataEndpointEnabled } from './dev-gate.js';
 
 // Re-export types from spec
 export type {

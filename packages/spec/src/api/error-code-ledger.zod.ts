@@ -722,6 +722,9 @@ export const ERROR_CODE_LEDGER = {
     'AUDIT_TYPE_NOT_CANONICAL',   // [#8908] an ADR-0010 audit row was offered a non-canonical metadata `type` — the writer asserts, the caller folds
     'BATCH_ABORTED',              // sibling item in an all-or-nothing publish; it never ran
     'CLONE_DISABLED',
+    // [ADR-0157 D1] Development only: the publish doors (`publishMetaItem`, `publishPackageDrafts`) refuse a draft whose
+    // item a registered design codec holds, 409; a package publish is refused whole, naming the held item.
+    'CODEC_HELD',
     'COMMIT_NOT_FOUND',
     'CONCURRENT_UPDATE',
     'DESTRUCTIVE_CHANGE',         // change would drop data; needs an explicit opt-in

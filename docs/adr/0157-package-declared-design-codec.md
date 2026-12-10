@@ -61,6 +61,14 @@ When `source` answers for an item, Studio shows a docked TypeScript pane beside 
 
 A source change reaches the running app by either of two routes, measured in the combined-designer spike: a *page* is re-ingested by the artifact watcher with no restart (about 15 s, no outage); a *view* or a *hook* body is stale until the server restarts (about 30 s, with an outage). The designer must not wait on the slower of the two. It subscribes to the existing dev stream `GET /api/v1/dev/metadata-events` and re-reads the open item on every `reload` and `metadata-change` frame, so it follows whichever route the change took, and again after the restart. The client method is `MetadataClient.subscribeDevEvents`.
 
+### D7. The publish doors refuse a codec-held draft
+
+In development (the same `isDevMetadataEndpointEnabled` condition), a draft whose item a registered design codec holds is never promoted to `active`. The metadata protocol's `promoteDraftForPublish`, the one place both publish doors promote through, refuses it with the named error `CODEC_HELD` (409). That covers Setup's item page, Studio and any API client, whatever route they take.
+
+A draft's holder is any of: the package its draft row is keyed under, the package its body is stamped with, and, for a draft filed in an App's customization pair, the package named by its `overrides.package`.
+
+For a package or App-level publish (`publishPackageDrafts`, which `holdsPackage` scopes) the rule is **refuse the whole request**, not skip the held items. That door is already all-or-nothing, so the refusal publishes nothing and leaves every draft pending, and `failed[]` names the held item with `CODEC_HELD`. Skipping would publish a package without the items its author just edited, silently; refusing tells the author what to do (edit the source, or discard the draft). In production, behaviour is unchanged: the gate is closed and no codec lookup happens.
+
 ## Consequences
 
 - A package with a TypeScript vocabulary can offer a code view and canvas-to-source editing without a fork change per helper.

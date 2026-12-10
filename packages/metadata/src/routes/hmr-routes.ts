@@ -68,6 +68,7 @@
  */
 
 import type { MetadataManager } from '../metadata-manager.js';
+import { isDevMetadataEndpointEnabled } from '../dev-gate.js';
 import { registerDesignSourceRoutes, type DesignSourceDeps } from './design-source-routes.js';
 
 interface ChangeEvent {
@@ -141,11 +142,7 @@ export interface MetadataHmrHub {
  *
  * @param env Injectable for tests; defaults to the live process environment.
  */
-export function isDevMetadataEndpointEnabled(
-  env: Record<string, string | undefined> = process.env,
-): boolean {
-  return (env.NODE_ENV ?? '').trim().toLowerCase() === 'development';
-}
+export { isDevMetadataEndpointEnabled };
 
 /**
  * Mount the HMR routes on the host's framework-native app handle — or mount
