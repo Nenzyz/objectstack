@@ -41,14 +41,16 @@ export interface CodePaneClient {
   designSource(type: string, name: string): Promise<MetadataDesignSource | null>;
   designTypings(packageId: string): Promise<Record<string, string>>;
   designEvaluate(type: string, name: string, text: string): Promise<MetadataDesignEvaluation>;
-  designApply(type: string, name: string, before: unknown, after: unknown): Promise<MetadataDesignPatch>;
-  designWrite(type: string, name: string, text: string): Promise<{ path: string }>;
+  designApply(type: string, name: string, before: unknown, after: unknown, baseText: string): Promise<MetadataDesignPatch>;
+  designWrite(type: string, name: string, text: string, baseText: string): Promise<{ path: string }>;
   subscribeDevEvents(listener: (event: MetadataDevEvent) => void): () => void;
 }
 
 export type CodePaneNotice =
   /** The codec declined an edit: nothing was written. */
   | { kind: 'refused'; refusals: MetadataDesignRefusal[] }
+  /** The file changed since the pane read it (an edit outside Studio): nothing was written. */
+  | { kind: 'stale' }
   /** The pane's text does not evaluate, so a canvas edit cannot be spliced next to it. */
   | { kind: 'pane-errors' }
   /** The file the pane shows could not be read as an item, so no edit can be spliced into it. */
@@ -82,12 +84,16 @@ export interface CodePaneState {
   text: string;
   /** The pane holds text not yet written to the file. */
   paneDirty: boolean;
+  /** The pane's text has been typed and its evaluation has not settled: Save waits for it. */
+  evaluating: boolean;
   saving: boolean;
   diagnostics: MetadataDesignDiagnostic[];
   notice: CodePaneNotice | null;
   typings: Record<string, string>;
   onTextChange: (text: string) => void;
   save: () => Promise<void>;
+  /** Take the file's text, dropping unsaved pane text (the answer to a `stale` notice). */
+  reload: () => Promise<void>;
   dismissNotice: () => void;
 }
 
@@ -98,21 +104,26 @@ const stable = (v: unknown): string =>
       : x,
   );
 
+/** A body without the platform's stamps (`_…`) and without `undefined` keys, so two bodies compare on what they say. */
+function unstamped(v: unknown): unknown {
+  if (Array.isArray(v)) return v.map(unstamped);
+  if (v && typeof v === 'object') {
+    return Object.fromEntries(
+      Object.entries(v as Record<string, unknown>)
+        .filter(([k, x]) => !k.startsWith('_') && x !== undefined)
+        .map(([k, x]) => [k, unstamped(x)]),
+    );
+  }
+  return v;
+}
+
 /**
- * Does `served` carry everything `draft` says? Keys the platform stamps on an item (`_…`) and keys the draft
- * does not carry are not compared: a served item has stamps, translations and defaults a buffer never had.
+ * Is the served body EXACTLY the draft? Two-way: a key only the served item has (a property the draft removed
+ * and the server still serves) is a difference, so the draft is kept until the reload really landed. Platform
+ * stamps (`_…`) and `undefined` keys are not compared.
  */
 export function bodiesAgree(draft: unknown, served: unknown): boolean {
-  if (Array.isArray(draft)) {
-    return Array.isArray(served) && draft.length === served.length && draft.every((d, i) => bodiesAgree(d, served[i]));
-  }
-  if (draft && typeof draft === 'object') {
-    if (!served || typeof served !== 'object' || Array.isArray(served)) return false;
-    return Object.keys(draft as object)
-      .filter((k) => !k.startsWith('_'))
-      .every((k) => bodiesAgree((draft as Record<string, unknown>)[k], (served as Record<string, unknown>)[k]));
-  }
-  return draft === served;
+  return stable(unstamped(draft)) === stable(unstamped(served));
 }
 
 export function useStudioCodePane(args: UseStudioCodePaneArgs): CodePaneState {
@@ -125,6 +136,8 @@ export function useStudioCodePane(args: UseStudioCodePaneArgs): CodePaneState {
   const [packageId, setPackageId] = React.useState('');
   const [text, setText] = React.useState('');
   const [paneDirty, setPaneDirty] = React.useState(false);
+  const [evaluating, setEvaluating] = React.useState(false);
+  const [retry, setRetry] = React.useState(0);
   const [saving, setSaving] = React.useState(false);
   const [diagnostics, setDiagnostics] = React.useState<MetadataDesignDiagnostic[]>([]);
   const [notice, setNotice] = React.useState<CodePaneNotice | null>(null);
@@ -140,6 +153,16 @@ export function useStudioCodePane(args: UseStudioCodePaneArgs): CodePaneState {
   /** A write happened since the last discard check: the draft may be discarded once the served item agrees. */
   const pendingDiscard = React.useRef(false);
   const paneSeq = React.useRef(0);
+  /** The source text the pane last read or wrote: the base every write is checked against (a stale base is refused). */
+  const baseText = React.useRef('');
+  /** Bumped by every read start and every successful write: an answer from before the latest is dropped. */
+  const readSeq = React.useRef(0);
+  const writeSeq = React.useRef(0);
+  const evalTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const evalPending = React.useRef(false);
+  /** A canvas apply is in flight; a newer edit waits for it, then runs from the file it wrote. */
+  const applying = React.useRef(false);
+  const rerun = React.useRef(false);
 
   const key = enabled && client && type && name ? `${type}/${name}` : '';
 
@@ -157,11 +180,17 @@ export function useStudioCodePane(args: UseStudioCodePaneArgs): CodePaneState {
     [],
   );
 
-  /** Read the source into the pane. `keepPane`: unsaved pane text stays as it is. */
+  /**
+   * Read the source into the pane. `keepPane`: unsaved pane text stays as it is (and so does the base, so a Save
+   * over a file that changed meanwhile is a conflict, not an overwrite). An answer older than the latest read or
+   * the latest write is dropped.
+   */
   const read = React.useCallback(
     async (keepPane: boolean): Promise<boolean> => {
       const { client: c, type: ty, name: nm } = live.current;
       if (!c || !ty || !nm) return false;
+      const tok = ++readSeq.current;
+      const wrote = writeSeq.current;
       let src: MetadataDesignSource | null;
       try {
         // A client with no design-source methods (a host double, an older client) is a client with no source.
@@ -170,15 +199,25 @@ export function useStudioCodePane(args: UseStudioCodePaneArgs): CodePaneState {
         return false;
       }
       if (!src) return false;
+      const fresh = () => tok === readSeq.current && wrote === writeSeq.current;
+      if (!fresh()) return true;
+      const adopt = !(keepPane && live.current.paneDirty);
+      let body: unknown = null;
+      if (adopt) {
+        const ev = await evaluate(src.text);
+        if (!fresh()) return true;
+        body = ev && ev.ok ? ev.body : null;
+      }
       setHeld(true);
       setPath(src.path);
       setPackageId(src.packageId);
-      if (!(keepPane && live.current.paneDirty)) {
+      if (adopt) {
+        baseText.current = src.text;
         setText(src.text);
+        live.current.text = src.text;
         setPaneDirty(false);
         setDiagnostics([]);
-        const ev = await evaluate(src.text);
-        paneBody.current = ev && ev.ok ? ev.body : null;
+        paneBody.current = body;
       }
       return true;
     },
@@ -220,23 +259,64 @@ export function useStudioCodePane(args: UseStudioCodePaneArgs): CodePaneState {
     };
   }, [held, packageId, client]);
 
+  const fail = React.useCallback((e: unknown) => {
+    if ((e as { code?: string } | null)?.code === 'STALE_SOURCE') setNotice({ kind: 'stale' });
+    else setNotice({ kind: 'error', message: e instanceof Error ? e.message : String(e) });
+  }, []);
+
   const writeText = React.useCallback(async (t: string): Promise<boolean> => {
     const { client: c, type: ty, name: nm } = live.current;
     if (!c || !ty || !nm) return false;
     setSaving(true);
     try {
-      await c.designWrite(ty, nm, t);
+      await c.designWrite(ty, nm, t, baseText.current);
+      baseText.current = t;
+      writeSeq.current += 1;
       pendingDiscard.current = true;
       return true;
     } catch (e) {
-      setNotice({ kind: 'error', message: e instanceof Error ? e.message : String(e) });
+      fail(e);
       return false;
     } finally {
       setSaving(false);
     }
-  }, []);
+  }, [fail]);
 
-  // Canvas edit → apply → write.
+  /** Evaluate `next` and publish the result, unless a newer text has been typed since. */
+  const settle = React.useCallback(
+    async (next: string, seq: number): Promise<MetadataDesignEvaluation | null> => {
+      const ev = await evaluate(next);
+      if (!ev || seq !== paneSeq.current) return ev;
+      if (ev.ok) {
+        setDiagnostics([]);
+        live.current.diagnostics = [];
+        paneBody.current = ev.body;
+        knownSig.current = stable(ev.body);
+        setNotice(null);
+        live.current.applyBody(ev.body);
+      } else {
+        setDiagnostics(ev.diagnostics);
+        live.current.diagnostics = ev.diagnostics;
+      }
+      evalPending.current = false;
+      setEvaluating(false);
+      return ev;
+    },
+    [evaluate],
+  );
+
+  /** The pane text is evaluated and error-free (evaluating it now if it has not settled). */
+  const paneSettled = React.useCallback(async (): Promise<boolean> => {
+    if (evalPending.current) {
+      if (evalTimer.current) clearTimeout(evalTimer.current);
+      const ev = await settle(live.current.text, paneSeq.current);
+      return !!ev && ev.ok;
+    }
+    return live.current.diagnostics.length === 0;
+  }, [settle]);
+
+  // Canvas edit → apply → write. One run at a time: an edit that arrives mid-run waits and then runs from the file
+  // the first run wrote (its `before` is the body that file now evaluates to).
   React.useEffect(() => {
     if (!held) return;
     const sig = stable(draft);
@@ -246,24 +326,30 @@ export function useStudioCodePane(args: UseStudioCodePaneArgs): CodePaneState {
     }
     if (sig === knownSig.current) return;
     const timer = setTimeout(() => {
+      if (applying.current) {
+        rerun.current = true;
+        return;
+      }
+      applying.current = true;
       void (async () => {
         const { client: c, type: ty, name: nm } = live.current;
-        if (!c || !ty || !nm) return;
         try {
+          if (!c || !ty || !nm) return;
           if (live.current.paneDirty) {
             // A pane edit the canvas already shows, not yet in the file: the codec splices the file, so write it first.
-            if (live.current.diagnostics.length) {
+            if (!(await paneSettled())) {
               setNotice({ kind: 'pane-errors' });
               return;
             }
             if (!(await writeText(live.current.text))) return;
             setPaneDirty(false);
+            live.current.paneDirty = false;
           }
           if (paneBody.current === null) {
             setNotice({ kind: 'unreadable' });
             return;
           }
-          const res = await c.designApply(ty, nm, paneBody.current, live.current.draft);
+          const res = await c.designApply(ty, nm, paneBody.current, live.current.draft, baseText.current);
           if (res.refused.length > 0) {
             setNotice({ kind: 'refused', refusals: res.refused });
             return;
@@ -278,12 +364,18 @@ export function useStudioCodePane(args: UseStudioCodePaneArgs): CodePaneState {
           knownSig.current = sig;
           setNotice(null);
         } catch (e) {
-          setNotice({ kind: 'error', message: e instanceof Error ? e.message : String(e) });
+          fail(e);
+        } finally {
+          applying.current = false;
+          if (rerun.current) {
+            rerun.current = false;
+            setRetry((n) => n + 1);
+          }
         }
       })();
     }, canvasMs);
     return () => clearTimeout(timer);
-  }, [held, draft, dirty, canvasMs, evaluate, writeText]);
+  }, [held, draft, dirty, canvasMs, evaluate, writeText, paneSettled, fail, retry]);
 
   const onTextChange = React.useCallback(
     (next: string) => {
@@ -292,35 +384,28 @@ export function useStudioCodePane(args: UseStudioCodePaneArgs): CodePaneState {
       setPaneDirty(true);
       live.current.paneDirty = true;
       const seq = ++paneSeq.current;
-      setTimeout(() => {
-        void (async () => {
-          const ev = await evaluate(next);
-          if (!ev || seq !== paneSeq.current) return;
-          if (ev.ok) {
-            setDiagnostics([]);
-            live.current.diagnostics = [];
-            paneBody.current = ev.body;
-            knownSig.current = stable(ev.body);
-            setNotice(null);
-            live.current.applyBody(ev.body);
-          } else {
-            setDiagnostics(ev.diagnostics);
-            live.current.diagnostics = ev.diagnostics;
-          }
-        })();
-      }, paneMs);
+      evalPending.current = true;
+      setEvaluating(true);
+      if (evalTimer.current) clearTimeout(evalTimer.current);
+      evalTimer.current = setTimeout(() => void settle(next, seq), paneMs);
     },
-    [evaluate, paneMs],
+    [settle, paneMs],
   );
 
   const save = React.useCallback(async () => {
-    if (live.current.diagnostics.length > 0 || !live.current.paneDirty) return;
+    if (!live.current.paneDirty) return;
+    if (!(await paneSettled())) return;
     if (await writeText(live.current.text)) {
       setPaneDirty(false);
       live.current.paneDirty = false;
       setNotice(null);
     }
-  }, [writeText]);
+  }, [writeText, paneSettled]);
+
+  const reload = React.useCallback(async () => {
+    setNotice(null);
+    await read(false);
+  }, [read]);
 
   // The dev event stream: re-read the item after a reload or a restart, and discard the draft once the served item agrees.
   React.useEffect(() => {
@@ -350,12 +435,14 @@ export function useStudioCodePane(args: UseStudioCodePaneArgs): CodePaneState {
     packageId,
     text,
     paneDirty,
+    evaluating,
     saving,
     diagnostics,
     notice,
     typings,
     onTextChange,
     save,
+    reload,
     dismissNotice: () => setNotice(null),
   };
 }

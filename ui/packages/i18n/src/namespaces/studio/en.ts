@@ -3412,6 +3412,8 @@ const STUDIO_EN: Record<string, string> = {
   'engine.studio.codePane.unsaved': 'Unsaved changes',
   'engine.studio.codePane.writing': 'Writing…',
   'engine.studio.codePane.dismiss': 'Dismiss',
+  'engine.studio.codePane.noticeStale': 'The source file changed since this pane read it, so nothing was written. Reload from the file, or copy your text first.',
+  'engine.studio.codePane.reload': 'Reload from file',
   'engine.studio.codePane.hint': 'Edited in source: canvas edits are written to this file, not published.',
   'engine.studio.codePane.noticeRefused': 'Not written to the file: {kind} at {location}. The edit stays an unpublished draft.',
   'engine.studio.codePane.noticePaneErrors': 'Fix the errors in the code before editing on the canvas.',

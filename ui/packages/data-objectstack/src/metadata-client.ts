@@ -1289,17 +1289,20 @@ export class MetadataClient {
     return body.ok ? { ok: true, body: body.body } : { ok: false, diagnostics: body.diagnostics ?? [] };
   }
 
-  /** Apply the edit `before → after` to the item's source: the text after it, what applied, what was refused. Never writes. */
-  async designApply(type: string, name: string, before: unknown, after: unknown): Promise<MetadataDesignPatch> {
-    const res = await this.designCall('POST', 'apply', { type, name, before, after });
+  /**
+   * Apply the edit `before → after` to the item's source: the text after it, what applied, what was refused. Never writes.
+   * `baseText` is the source text the caller last read; a changed file answers 409 `STALE_SOURCE` (thrown, `err.code`).
+   */
+  async designApply(type: string, name: string, before: unknown, after: unknown, baseText: string): Promise<MetadataDesignPatch> {
+    const res = await this.designCall('POST', 'apply', { type, name, before, after, baseText });
     if (!res.ok) throw await parseError(res);
     const body = (await res.json()) as MetadataDesignPatch;
     return { path: body.path, text: body.text, applied: body.applied ?? [], refused: body.refused ?? [] };
   }
 
-  /** Write `text` as the item's source file. */
-  async designWrite(type: string, name: string, text: string): Promise<{ path: string }> {
-    const res = await this.designCall('PUT', 'write', { type, name, text });
+  /** Write `text` as the item's source file, iff the file is still `baseText` (else 409 `STALE_SOURCE`). */
+  async designWrite(type: string, name: string, text: string, baseText: string): Promise<{ path: string }> {
+    const res = await this.designCall('PUT', 'write', { type, name, text, baseText });
     if (!res.ok) throw await parseError(res);
     return { path: ((await res.json()) as { path: string }).path };
   }

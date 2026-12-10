@@ -72,15 +72,17 @@ describe('design-source client', () => {
   it('apply: the text after the edit, with applied and refused', async () => {
     const answer = { ok: true, path: 'src/p.ts', text: 't2', applied: ['x'], refused: [{ kind: 'computed', reason: 'r', path: 'src/p.ts', line: 3 }] };
     const { c, seen } = client(() => ok(answer));
-    expect(await c.designApply('page', 'p', { a: 1 }, { a: 2 })).toEqual({ path: 'src/p.ts', text: 't2', applied: ['x'], refused: answer.refused });
-    expect(seen[0]).toMatchObject({ method: 'POST', body: { type: 'page', name: 'p', before: { a: 1 }, after: { a: 2 } } });
+    expect(await c.designApply('page', 'p', { a: 1 }, { a: 2 }, 'BASE')).toEqual({ path: 'src/p.ts', text: 't2', applied: ['x'], refused: answer.refused });
+    expect(seen[0]).toMatchObject({ method: 'POST', body: { type: 'page', name: 'p', before: { a: 1 }, after: { a: 2 }, baseText: 'BASE' } });
   });
 
   it('write: PUT, answers the path; a refusal throws', async () => {
     const { c, seen } = client(() => ok({ ok: true, path: 'src/p.ts' }));
-    expect(await c.designWrite('page', 'p', 'T')).toEqual({ path: 'src/p.ts' });
-    expect(seen[0]).toMatchObject({ method: 'PUT', url: 'http://localhost:3000/api/v1/dev/design-source/write', body: { type: 'page', name: 'p', text: 'T' } });
-    await expect(client(() => refuse(500, 'CODEC_ERROR')).c.designWrite('page', 'p', 'T')).rejects.toThrow(/CODEC_ERROR/);
+    expect(await c.designWrite('page', 'p', 'T', 'BASE')).toEqual({ path: 'src/p.ts' });
+    expect(seen[0]).toMatchObject({ method: 'PUT', url: 'http://localhost:3000/api/v1/dev/design-source/write', body: { type: 'page', name: 'p', text: 'T', baseText: 'BASE' } });
+    await expect(client(() => refuse(500, 'CODEC_ERROR')).c.designWrite('page', 'p', 'T', 'BASE')).rejects.toThrow(/CODEC_ERROR/);
+    // F2: a stale base is a 409 the caller can tell apart.
+    await expect(client(() => refuse(409, 'STALE_SOURCE')).c.designWrite('page', 'p', 'T', 'OLD')).rejects.toMatchObject({ status: 409, code: 'STALE_SOURCE' });
   });
 });
 

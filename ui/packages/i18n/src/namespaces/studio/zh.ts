@@ -3018,6 +3018,8 @@ const STUDIO_ZH: Record<string, string> = {
   'engine.studio.codePane.unsaved': '有未保存的更改',
   'engine.studio.codePane.writing': '正在写入…',
   'engine.studio.codePane.dismiss': '关闭',
+  'engine.studio.codePane.noticeStale': '自此面板读取以来源文件已更改,因此未写入任何内容。请从文件重新加载,或先复制您的文本。',
+  'engine.studio.codePane.reload': '从文件重新加载',
   'engine.studio.codePane.hint': '在源码中编辑:画布上的更改会写入此文件,而不是发布。',
   'engine.studio.codePane.noticeRefused': '未写入文件:{kind},位于 {location}。该更改保留为未发布的草稿。',
   'engine.studio.codePane.noticePaneErrors': '请先修复代码中的错误,再在画布上编辑。',

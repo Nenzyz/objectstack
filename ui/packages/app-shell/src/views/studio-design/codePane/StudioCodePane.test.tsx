@@ -19,7 +19,7 @@ afterEach(cleanup);
 
 const state = (over: Partial<CodePaneState> = {}): CodePaneState => ({
   held: true, path: 'src/p.page.ts', packageId: 'fixture.pkg', text: "row('a', ['x'])", paneDirty: false, saving: false,
-  diagnostics: [], notice: null, typings: {}, onTextChange: vi.fn(), save: vi.fn(async () => undefined), dismissNotice: vi.fn(), ...over,
+  diagnostics: [], evaluating: false, notice: null, typings: {}, onTextChange: vi.fn(), save: vi.fn(async () => undefined), reload: vi.fn(async () => undefined), dismissNotice: vi.fn(), ...over,
 });
 
 describe('StudioCodePane', () => {
@@ -62,7 +62,19 @@ describe('StudioCodePane', () => {
     render(<StudioCodePane pane={state({ diagnostics: [{ message: "Cannot find name 'sectoin'.", start: 4, end: 11, line: 3, column: 5 }] })} locale="en" />);
     expect(screen.getByTestId('studio-code-pane-diagnostics')).toHaveTextContent("3:5 Cannot find name 'sectoin'.");
   });
+  it('Save waits while the text is still being evaluated (F5)', () => {
+    render(<StudioCodePane pane={state({ paneDirty: true, evaluating: true })} locale="en" />);
+    expect(screen.getByTestId('studio-code-pane-save')).toBeDisabled();
+  });
+  it('a stale-source notice says nothing was written and offers Reload from file (F2)', () => {
+    const s = state({ paneDirty: true, notice: { kind: 'stale' } });
+    render(<StudioCodePane pane={s} locale="en" />);
+    expect(screen.getByTestId('studio-code-pane-notice')).toHaveTextContent(/changed .*nothing was written/i);
+    fireEvent.click(screen.getByTestId('studio-code-pane-reload'));
+    expect(s.reload).toHaveBeenCalled();
+  });
   it('noticeText covers every kind', () => {
+    expect(noticeText({ kind: 'stale' }, 'en')).toMatch(/nothing was written/i);
     expect(noticeText({ kind: 'pane-errors' }, 'en')).toMatch(/Fix the errors/);
     expect(noticeText({ kind: 'unreadable' }, 'en')).toMatch(/does not evaluate/);
     expect(noticeText({ kind: 'error', message: 'boom' }, 'en')).toMatch(/boom/);

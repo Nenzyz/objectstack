@@ -15,28 +15,37 @@
 
 import { describe, it, expect, vi } from 'vitest';
 import { act, renderHook, waitFor } from '@testing-library/react';
-import { useStudioCodePane, type CodePaneClient } from './useStudioCodePane';
+import { useStudioCodePane, bodiesAgree, type CodePaneClient } from './useStudioCodePane';
 
 const FILE = "row('a', ['x', 'y'])";
 const bodyOf = (text: string) => ({ fields: [...text.matchAll(/'(\w)'/g)].map((m) => m[1]).filter((f) => f !== 'a') });
 
-function fixture(opts: { held?: boolean; refuse?: boolean } = {}) {
+const stale = () => Object.assign(new Error('changed since read'), { status: 409, code: 'STALE_SOURCE' });
+
+function fixture(opts: { held?: boolean; refuse?: boolean; applyDelayMs?: number } = {}) {
   let file = FILE;
   const writes: string[] = [];
+  const bases: string[] = [];
+  const concurrent = { now: 0, max: 0 };
   const listeners: Array<(e: any) => void> = [];
   const client: CodePaneClient = {
     designSource: vi.fn(async () => (opts.held === false ? null : { language: 'typescript' as const, path: 'src/p.page.ts', text: file, packageId: 'fixture.pkg', anchors: [] })),
     designTypings: vi.fn(async () => ({ 'file:///toy.d.ts': 'declare function row(n: string, f: string[]): unknown;' })),
     designEvaluate: vi.fn(async (_t, _n, text) =>
       text.includes('!!') ? { ok: false as const, diagnostics: [{ message: 'syntax', start: 0, end: 2, line: 1, column: 1 }] } : { ok: true as const, body: bodyOf(text) }),
-    designApply: vi.fn(async (_t, _n, _before, after: any) =>
-      opts.refuse
+    designApply: vi.fn(async (_t, _n, _before, after: any, base: string) => {
+      concurrent.now += 1; concurrent.max = Math.max(concurrent.max, concurrent.now);
+      if (opts.applyDelayMs) await new Promise((r) => setTimeout(r, opts.applyDelayMs));
+      concurrent.now -= 1;
+      if (base !== file) throw stale();
+      return opts.refuse
         ? { path: 'src/p.page.ts', text: file, applied: [], refused: [{ kind: 'computed', reason: 'fields come from .map', path: 'src/p.page.ts', line: 7 }] }
-        : { path: 'src/p.page.ts', text: `row('a', [${after.fields.map((f: string) => `'${f}'`).join(', ')}])`, applied: ['edit'], refused: [] }),
-    designWrite: vi.fn(async (_t, _n, text) => { writes.push(text); file = text; return { path: 'src/p.page.ts' }; }),
+        : { path: 'src/p.page.ts', text: `row('a', [${after.fields.map((f: string) => `'${f}'`).join(', ')}])`, applied: ['edit'], refused: [] };
+    }),
+    designWrite: vi.fn(async (_t, _n, text, base: string) => { if (base !== file) throw stale(); bases.push(base); writes.push(text); file = text; return { path: 'src/p.page.ts' }; }),
     subscribeDevEvents: vi.fn((l) => { listeners.push(l); return () => { listeners.splice(listeners.indexOf(l), 1); }; }),
   };
-  return { client, writes, listeners, setFile: (t: string) => { file = t; } };
+  return { client, writes, bases, concurrent, listeners, setFile: (t: string) => { file = t; } };
 }
 
 function setup(f: ReturnType<typeof fixture>, over: Record<string, unknown> = {}) {
@@ -95,7 +104,7 @@ describe('canvas edit (CD-AC4, D1)', () => {
     await waitFor(() => expect(f.writes).toEqual(["row('a', ['y'])"]));
     expect(result.current.text).toBe("row('a', ['y'])");
     expect(result.current.notice).toBeNull();
-    expect(f.client.designApply).toHaveBeenCalledWith('page', 'p', { fields: ['x', 'y'] }, { fields: ['y'] });
+    expect(f.client.designApply).toHaveBeenCalledWith('page', 'p', { fields: ['x', 'y'] }, { fields: ['y'] }, FILE);
   });
   it('a pristine canvas (dirty false) never applies anything', async () => {
     const f = fixture();
@@ -104,6 +113,125 @@ describe('canvas edit (CD-AC4, D1)', () => {
     rerender({ draft: { fields: ['y'] }, dirty: false });
     await new Promise((r) => setTimeout(r, 30));
     expect(f.client.designApply).not.toHaveBeenCalled();
+  });
+});
+
+describe('concurrent source edits (F2, review CD2)', () => {
+  it('writes carry the text the pane last read as the base, and the base moves with each write', async () => {
+    const f = fixture();
+    const { result, rerender } = setup(f);
+    await waitFor(() => expect(result.current.held).toBe(true));
+    rerender({ draft: { fields: ['y'] }, dirty: true });
+    await waitFor(() => expect(f.writes).toHaveLength(1));
+    expect(f.bases).toEqual([FILE]);
+    expect((f.client.designApply as any).mock.calls[0][4]).toBe(FILE);
+    act(() => result.current.onTextChange("row('a', ['q'])"));
+    await waitFor(() => expect(result.current.paneDirty).toBe(true));
+    await waitFor(() => expect(result.current.evaluating).toBe(false));
+    await act(async () => { await result.current.save(); });
+    expect(f.bases).toEqual([FILE, "row('a', ['y'])"]);
+  });
+  it('Save after an outside edit is refused as a conflict: nothing is written and the pane text is kept', async () => {
+    const f = fixture();
+    const { result } = setup(f);
+    await waitFor(() => expect(result.current.held).toBe(true));
+    act(() => result.current.onTextChange("row('a', ['mine'])"));
+    await waitFor(() => expect(result.current.evaluating).toBe(false));
+    f.setFile("row('a', ['IDE'])");
+    await act(async () => { await result.current.save(); });
+    expect(f.writes).toEqual([]);
+    expect(result.current.notice).toEqual({ kind: 'stale' });
+    expect(result.current.text).toBe("row('a', ['mine'])");
+    // The author takes the file's version: reload.
+    await act(async () => { await result.current.reload(); });
+    expect(result.current.text).toBe("row('a', ['IDE'])");
+    expect(result.current.paneDirty).toBe(false);
+  });
+  it('a canvas edit after an outside edit shows the conflict and writes nothing', async () => {
+    const f = fixture();
+    const { result, rerender } = setup(f);
+    await waitFor(() => expect(result.current.held).toBe(true));
+    f.setFile("row('a', ['IDE'])");
+    rerender({ draft: { fields: ['y'] }, dirty: true });
+    await waitFor(() => expect(result.current.notice).toEqual({ kind: 'stale' }));
+    expect(f.writes).toEqual([]);
+  });
+});
+
+describe('races (F4, review CD2)', () => {
+  it('two canvas edits never apply concurrently; the second runs after the first, from the file the first wrote', async () => {
+    const f = fixture({ applyDelayMs: 60 });
+    const { result, rerender } = setup(f);
+    await waitFor(() => expect(result.current.held).toBe(true));
+    rerender({ draft: { fields: ['y'] }, dirty: true });
+    await waitFor(() => expect(f.client.designApply).toHaveBeenCalledTimes(1)); // edit 1 in flight
+    rerender({ draft: { fields: ['y', 'z'] }, dirty: true }); // edit 2 arrives meanwhile
+    await waitFor(() => expect(f.writes).toHaveLength(2), { timeout: 3000 });
+    expect(f.concurrent.max).toBe(1);
+    const second = (f.client.designApply as any).mock.calls[1];
+    expect(second[2]).toEqual({ fields: ['y'] }); // before = the body edit 1 produced, not the original
+    expect(second[3]).toEqual({ fields: ['y', 'z'] });
+    expect(result.current.text).toBe("row('a', ['y', 'z'])");
+    expect(result.current.notice).toBeNull();
+  });
+  it('a read that started before a write and answers after it is dropped', async () => {
+    const f = fixture();
+    const { result, rerender } = setup(f);
+    await waitFor(() => expect(result.current.held).toBe(true));
+    let release: (v: any) => void = () => {};
+    (f.client.designSource as any).mockImplementationOnce(() => new Promise((r) => { release = r; }));
+    act(() => f.listeners.forEach((l) => l({ kind: 'reload', reason: 'r', timestamp: 1 }))); // read in flight, will answer with the OLD file
+    rerender({ draft: { fields: ['y'] }, dirty: true });
+    await waitFor(() => expect(f.writes).toHaveLength(1));
+    release({ language: 'typescript', path: 'src/p.page.ts', text: FILE, packageId: 'fixture.pkg', anchors: [] });
+    await new Promise((r) => setTimeout(r, 30));
+    expect(result.current.text).toBe("row('a', ['y'])");
+  });
+});
+
+describe('Save waits for evaluation (F5, review CD2)', () => {
+  it('Save while the typed text is still being evaluated evaluates it first and writes only a text that evaluates', async () => {
+    const f = fixture();
+    const { result } = setup(f, { debounceMs: { canvas: 5, pane: 400 } });
+    await waitFor(() => expect(result.current.held).toBe(true));
+    act(() => result.current.onTextChange("row('a' !!"));
+    expect(result.current.evaluating).toBe(true);
+    await act(async () => { await result.current.save(); });
+    expect(f.writes).toEqual([]);
+    expect(result.current.diagnostics).toHaveLength(1);
+    expect(result.current.evaluating).toBe(false);
+  });
+  it('a good text saved at once is written after its own evaluation', async () => {
+    const f = fixture();
+    const { result } = setup(f, { debounceMs: { canvas: 5, pane: 400 } });
+    await waitFor(() => expect(result.current.held).toBe(true));
+    act(() => result.current.onTextChange("row('a', ['k'])"));
+    await act(async () => { await result.current.save(); });
+    expect(f.writes).toEqual(["row('a', ['k'])"]);
+  });
+});
+
+describe('the draft is discarded only on an exact match (F6, review CD2)', () => {
+  it('bodiesAgree is two-way: a key only the served item has is a difference', () => {
+    expect(bodiesAgree({ a: 1 }, { a: 1, description: 'old' })).toBe(false); // the draft removed `description`
+    expect(bodiesAgree({ a: 1, description: 'x' }, { a: 1 })).toBe(false);
+    expect(bodiesAgree({ a: [1, 2] }, { a: [1, 2] })).toBe(true);
+    expect(bodiesAgree({ a: [1, 2] }, { a: [1] })).toBe(false);
+  });
+  it('platform stamps (_…) and undefined keys do not count', () => {
+    expect(bodiesAgree({ a: 1 }, { a: 1, _packageId: 'p' })).toBe(true);
+    expect(bodiesAgree({ a: 1, b: undefined }, { a: 1 })).toBe(true);
+  });
+  it('a served item that still carries a key the draft removed keeps the draft', async () => {
+    const f = fixture();
+    const { result, rerender, discardDraft, readServed } = setup(f);
+    await waitFor(() => expect(result.current.held).toBe(true));
+    rerender({ draft: { fields: ['y'] }, dirty: true });
+    await waitFor(() => expect(f.writes).toHaveLength(1));
+    readServed.mockResolvedValue({ fields: ['y'], description: 'stale' });
+    act(() => f.listeners.forEach((l) => l({ kind: 'reload', reason: 'r', timestamp: 2 })));
+    await new Promise((r) => setTimeout(r, 40));
+    expect(discardDraft).not.toHaveBeenCalled();
   });
 });
 

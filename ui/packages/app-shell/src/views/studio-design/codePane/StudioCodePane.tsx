@@ -57,6 +57,8 @@ export function noticeText(notice: CodePaneNotice, locale: string): string {
           tFormat('engine.studio.codePane.noticeRefused', locale, { kind: r.kind, location: `${r.path}:${r.line}` }),
         )
         .join(' ');
+    case 'stale':
+      return t('engine.studio.codePane.noticeStale', locale);
     case 'pane-errors':
       return t('engine.studio.codePane.noticePaneErrors', locale);
     case 'unreadable':
@@ -162,7 +164,7 @@ export function StudioCodePane({ pane, locale, readOnly, fallbackDelayMs }: Stud
           type="button"
           data-testid="studio-code-pane-save"
           onClick={() => void pane.save()}
-          disabled={readOnly || !pane.paneDirty || pane.diagnostics.length > 0 || pane.saving}
+          disabled={readOnly || !pane.paneDirty || pane.evaluating || pane.diagnostics.length > 0 || pane.saving}
           className="inline-flex h-7 items-center rounded-md border px-2.5 text-xs hover:bg-muted disabled:opacity-50"
         >
           {t('engine.studio.codePane.save', locale)}
@@ -176,6 +178,11 @@ export function StudioCodePane({ pane, locale, readOnly, fallbackDelayMs }: Stud
           className="flex items-start gap-2 border-b bg-amber-50 px-3 py-2 text-xs text-amber-950 dark:bg-amber-950/30 dark:text-amber-100"
         >
           <span className="min-w-0 flex-1">{noticeText(pane.notice, locale)}</span>
+          {pane.notice.kind === 'stale' && (
+            <button type="button" data-testid="studio-code-pane-reload" onClick={() => void pane.reload()} className="shrink-0 underline">
+              {t('engine.studio.codePane.reload', locale)}
+            </button>
+          )}
           <button type="button" onClick={pane.dismissNotice} className="shrink-0 underline">
             {t('engine.studio.codePane.dismiss', locale)}
           </button>
