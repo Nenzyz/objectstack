@@ -1,5 +1,16 @@
 # @objectstack/example-embed-objectql
 
+## 0.0.47
+
+### Patch Changes
+
+- Updated dependencies [de3a110]
+- Updated dependencies [423c5ad]
+- Updated dependencies [148c064]
+  - @objectstack/spec@18.7.0
+  - @objectstack/objectql@18.7.0
+  - @objectstack/driver-memory@18.7.0
+
 ## 0.0.46
 
 ### Patch Changes

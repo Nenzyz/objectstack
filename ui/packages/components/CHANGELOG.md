@@ -1,5 +1,65 @@
 # @object-ui/components
 
+## 18.7.0
+
+### Minor Changes
+
+- 423c5ad: feat(ui): a `profile-rail` page template, and `presentation` / `labelLayout` / `emptyFields` on `record:details`, with Studio Page Designer controls
+  
+  Clause-②: no
+  Metadata-protocol: added
+  
+  `template: 'profile-rail'` places `header`, `sidebar` and `main`; the sidebar is a sticky profile rail beside a `main` workspace (usually a `page:tabs`) and stacks above it on a narrow container. `record:details` gains three optional keys: `presentation` (`card` | `flat`), `labelLayout` (`stacked` | `inline`) and `emptyFields` (`per-section` | `header-toggle` | `edit-only`). `columns` is unchanged. The Studio block inspector exposes all of them (each with a "Default" row that removes the key) plus the section `showBorder`, `collapsible` and `hideEmpty` toggles.
+  
+  Existing pages render unchanged: the keys have no schema default and the renderer defaults equal today's output.
+
+### Patch Changes
+
+- cb87eef: feat(app-shell): the full-page record form guards unsaved edits and pins its Save / Cancel bar
+  
+  Clause-②: no
+  Metadata-protocol: none
+  
+  - **Leave guard.** `RecordFormPage` now registers its unsaved input with the unsaved-edits seam while the form is edited: an in-app link, the header's menus, the Back button and a tab close ask "You have unsaved changes. Are you sure you want to leave?" first. A pristine form, a successful save and Cancel register nothing, so none of them prompts. `ObjectForm` chains a host's `schema.onDirtyChange` after its own record-invalidation report at both hand-off sites.
+  - **Sticky action bar.** A form given `stickyActions: true` pins its Save / Cancel row to the bottom of the viewport at every viewport (`data-testid="form-sticky-actions"`), so it stays reachable on a long page form. Without the key the DOM is unchanged. `RecordFormPage` sets it.
+  
+  Both keys are package-local hand-off slots on `FormSchema` / `ObjectFormSchema`; nothing is added to `@objectstack/spec`.
+- b8d3e99: fix(components): a `PopoverContent` opened inside a modal `Dialog` (e.g. a Lookup dropdown in a Create/Edit modal) scrolls with the mouse wheel and trackpad again. `react-remove-scroll` cancelled wheel/touchmove on the portaled popover because it sits outside the Dialog's lock shard; the popover now stops those events before they reach the lock's `document` listener.
+- 148c064: uk joins the platform locale table, and every surface that serves the table's languages now serves Ukrainian
+  
+  `@objectstack/spec`'s `PLATFORM_LOCALES` gains the `uk` row (native label Українська, after `ru`) and `PLATFORM_LOCALE_READ_ALIASES` gains `uk-UA → uk`, so a Ukrainian reader's `Accept-Language` resolves the new pack. The Console ships a `uk` catalogue (pack plus marketplace and developer namespaces), platform metadata and every bundle-carrying package ship Ukrainian translations, the Setup language menus list it, and the read-alias map keeps stored `uk-UA` values resolving.
+  
+  UI fixes found evaluating uk-UA, which hold in every locale:
+  
+  - The record grid's `#` row-hover "open" control is an icon-only link (`ExternalLink`, `aria-label`, screen-reader text) in place of the text label, so the 40px cell never clips `Відкрити`, `Открыть`, `Öffnen` or `Ouvrir`.
+  - The active Unread/All pill in the inbox popover pairs `bg-accent` with `text-accent-foreground`, so a brand `accentColor` keeps readable contrast.
+  - Select-option labels (the `record:path` stage strip among them) resolve from `objects.<object>.fields.<field>.options.<value>`, the row the server and the per-locale bundles emit, as well as from the adapter's `fieldOptions.<object>.<field>.<value>`; before, only the second was read, so stage labels stayed English while the Status field translated.
+  - Pins for two paths that already resolve correctly: a synthesized `{ group }` heading reads `objects.<object>._sections.<group key>.label` in the reader's locale (an object whose uk bundle carries no such row keeps its declared English `fieldGroups[].label`, which is a missing translation row, not a renderer fault), and the activity-feed "Created <Object> …" sentence reads the `uk` and `uk-UA` pack.
+  
+  Downstream notes from integrating the pack into an extension package, for the package maintainers:
+  
+  - On a case-insensitive filesystem (macOS) `apps/console` fails to build because `DeploymentNotice.tsx` and `deploymentNotice.ts` differ only by case; one of the two needs renaming.
+  - ADR-0146 D10's `BASE_FIELD_DISPLAY_WHITELIST` refuses `hidden: true` from an extension package on a shadowed upstream field, so an extension cannot hide a base field it overrides.
+  - Lint rules that exist only on unreleased `main` (`field-label-duplicate`) already fire on packages still versioned 18.4.0, so a package pinned to the release sees findings its pinned linter cannot explain.
+  
+  Clause-②: no (widening)
+  Metadata-protocol: added
+  
+  Migration: none. A stored `sys_user.locale` of `uk-UA` now selects Ukrainian instead of falling through to English; no other stored value changes meaning. To undo, drop the `uk` row and the `uk-UA` alias from the platform locale table.
+- Updated dependencies [de3a110]
+- Updated dependencies [cb87eef]
+- Updated dependencies [6720c3e]
+- Updated dependencies [8dcbe59]
+- Updated dependencies [423c5ad]
+- Updated dependencies [148c064]
+  - @objectstack/spec@18.7.0
+  - @object-ui/types@18.7.0
+  - @object-ui/core@18.7.0
+  - @object-ui/i18n@18.7.0
+  - @object-ui/react@18.7.0
+  - @objectstack/sdui-parser@18.7.0
+  - @object-ui/react-runtime@18.7.0
+
 ## 18.6.0
 
 ### Patch Changes

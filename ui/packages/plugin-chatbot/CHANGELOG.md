@@ -1,5 +1,23 @@
 # @object-ui/plugin-chatbot
 
+## 18.7.0
+
+### Patch Changes
+
+- Updated dependencies [de3a110]
+- Updated dependencies [cb87eef]
+- Updated dependencies [6720c3e]
+- Updated dependencies [8dcbe59]
+- Updated dependencies [b8d3e99]
+- Updated dependencies [423c5ad]
+- Updated dependencies [148c064]
+  - @objectstack/spec@18.7.0
+  - @object-ui/types@18.7.0
+  - @object-ui/components@18.7.0
+  - @object-ui/core@18.7.0
+  - @object-ui/i18n@18.7.0
+  - @object-ui/react@18.7.0
+
 ## 18.6.0
 
 ### Patch Changes

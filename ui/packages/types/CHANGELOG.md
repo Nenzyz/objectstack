@@ -1,5 +1,39 @@
 # @object-ui/types
 
+## 18.7.0
+
+### Minor Changes
+
+- 423c5ad: feat(ui): a `profile-rail` page template, and `presentation` / `labelLayout` / `emptyFields` on `record:details`, with Studio Page Designer controls
+  
+  Clause-②: no
+  Metadata-protocol: added
+  
+  `template: 'profile-rail'` places `header`, `sidebar` and `main`; the sidebar is a sticky profile rail beside a `main` workspace (usually a `page:tabs`) and stacks above it on a narrow container. `record:details` gains three optional keys: `presentation` (`card` | `flat`), `labelLayout` (`stacked` | `inline`) and `emptyFields` (`per-section` | `header-toggle` | `edit-only`). `columns` is unchanged. The Studio block inspector exposes all of them (each with a "Default" row that removes the key) plus the section `showBorder`, `collapsible` and `hideEmpty` toggles.
+  
+  Existing pages render unchanged: the keys have no schema default and the renderer defaults equal today's output.
+
+### Patch Changes
+
+- cb87eef: feat(app-shell): the full-page record form guards unsaved edits and pins its Save / Cancel bar
+  
+  Clause-②: no
+  Metadata-protocol: none
+  
+  - **Leave guard.** `RecordFormPage` now registers its unsaved input with the unsaved-edits seam while the form is edited: an in-app link, the header's menus, the Back button and a tab close ask "You have unsaved changes. Are you sure you want to leave?" first. A pristine form, a successful save and Cancel register nothing, so none of them prompts. `ObjectForm` chains a host's `schema.onDirtyChange` after its own record-invalidation report at both hand-off sites.
+  - **Sticky action bar.** A form given `stickyActions: true` pins its Save / Cancel row to the bottom of the viewport at every viewport (`data-testid="form-sticky-actions"`), so it stays reachable on a long page form. Without the key the DOM is unchanged. `RecordFormPage` sets it.
+  
+  Both keys are package-local hand-off slots on `FormSchema` / `ObjectFormSchema`; nothing is added to `@objectstack/spec`.
+- 6720c3e: feat(form): record forms default `validationMode` to `onTouched`
+  
+  Record forms (`ModalForm`, `DrawerForm`, `RecordFormPage`) now default to `validationMode: 'onTouched'`: a touched field validates on blur and re-validates as it changes, while untouched fields stay quiet until Save, which still reports every error and focuses the first. `ObjectForm` now forwards `schema.validationMode` to the renderer, and a caller-supplied value wins. The renderer's own default stays `'onSubmit'`, so embedded forms elsewhere are unchanged.
+  
+  Clause-②: no
+- Updated dependencies [de3a110]
+- Updated dependencies [423c5ad]
+- Updated dependencies [148c064]
+  - @objectstack/spec@18.7.0
+
 ## 18.6.0
 
 ### Minor Changes

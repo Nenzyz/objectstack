@@ -1,5 +1,50 @@
 # @objectstack/service-settings
 
+## 18.7.0
+
+### Patch Changes
+
+- deb046c: feat(console): an operator can render the Console's navigation sidebar dark while the page body stays light, and make its text and icons larger
+  
+  Clause-②: yes (widening) — two new optional Branding settings, `dark_sidebar_enabled` (toggle, off by default) and `sidebar_scale` (`default` | `large` | `x-large`, `default` by default); new `darkSidebar` and `sidebarScale` options on `RuntimeConfigPlugin`; an always-present `branding.darkSidebar` / `branding.sidebarScale` on `GET /api/v1/runtime/config`; and new `isDarkSidebarEnabled()` / `getSidebarScale()` readers in app-shell; nothing that worked before is refused
+  Metadata-protocol: none
+  
+  **Setup → Branding → Dark sidebar** (`branding.dark_sidebar_enabled`) renders the Console's navigation sidebar with the dark theme colours while the page body keeps the user's theme. It is off by default, and with it off every page renders exactly as before.
+  
+  Operators set it from outside with `OS_BRANDING_DARK_SIDEBAR_ENABLED=true` (`1` and `yes` also read as on). Under the `single` tenancy posture this is the settings layer's own override of the toggle, so it locks the field in Setup; under `group` / `isolated`, where the Branding namespace is not offered, the runtime config reads the same variable directly. A host can also pass `new RuntimeConfigPlugin({ darkSidebar: true })`. Precedence: a set setting, then the host option, then the variable, then off.
+  
+  The sidebar takes the existing `dark` class on its frame, and on a phone on the drawer content, so the existing dark token set applies to the sidebar subtree only; no new colours are introduced. Inside that scope the sidebar panel is opaque, even where the theme draws it as a translucent material, and the active row's label uses the sidebar foreground colour, so text and the active bar meet WCAG AA against the dark panel. `@object-ui/app-shell/styles.css` redeclares the theme's `--color-*` mappings on a nested `.dark` so they re-resolve inside it. When the user is already in dark mode the option changes nothing.
+  
+  **Setup → Branding → Sidebar size** (`branding.sidebar_scale`, env `OS_BRANDING_SIDEBAR_SCALE`, host option `sidebarScale`) enlarges the sidebar's text, icons, rows, group labels and collapsed rail by ×1.125 (`large`) or ×1.25 (`x-large`). The page body keeps its size. It works by scaling the Tailwind spacing and text tokens inside the sidebar panel. An unknown value is served as `default`, and an unrecognised host option or env value is named in a startup warning. It combines with the dark sidebar and with global dark mode.
+- 148c064: uk joins the platform locale table, and every surface that serves the table's languages now serves Ukrainian
+  
+  `@objectstack/spec`'s `PLATFORM_LOCALES` gains the `uk` row (native label Українська, after `ru`) and `PLATFORM_LOCALE_READ_ALIASES` gains `uk-UA → uk`, so a Ukrainian reader's `Accept-Language` resolves the new pack. The Console ships a `uk` catalogue (pack plus marketplace and developer namespaces), platform metadata and every bundle-carrying package ship Ukrainian translations, the Setup language menus list it, and the read-alias map keeps stored `uk-UA` values resolving.
+  
+  UI fixes found evaluating uk-UA, which hold in every locale:
+  
+  - The record grid's `#` row-hover "open" control is an icon-only link (`ExternalLink`, `aria-label`, screen-reader text) in place of the text label, so the 40px cell never clips `Відкрити`, `Открыть`, `Öffnen` or `Ouvrir`.
+  - The active Unread/All pill in the inbox popover pairs `bg-accent` with `text-accent-foreground`, so a brand `accentColor` keeps readable contrast.
+  - Select-option labels (the `record:path` stage strip among them) resolve from `objects.<object>.fields.<field>.options.<value>`, the row the server and the per-locale bundles emit, as well as from the adapter's `fieldOptions.<object>.<field>.<value>`; before, only the second was read, so stage labels stayed English while the Status field translated.
+  - Pins for two paths that already resolve correctly: a synthesized `{ group }` heading reads `objects.<object>._sections.<group key>.label` in the reader's locale (an object whose uk bundle carries no such row keeps its declared English `fieldGroups[].label`, which is a missing translation row, not a renderer fault), and the activity-feed "Created <Object> …" sentence reads the `uk` and `uk-UA` pack.
+  
+  Downstream notes from integrating the pack into an extension package, for the package maintainers:
+  
+  - On a case-insensitive filesystem (macOS) `apps/console` fails to build because `DeploymentNotice.tsx` and `deploymentNotice.ts` differ only by case; one of the two needs renaming.
+  - ADR-0146 D10's `BASE_FIELD_DISPLAY_WHITELIST` refuses `hidden: true` from an extension package on a shadowed upstream field, so an extension cannot hide a base field it overrides.
+  - Lint rules that exist only on unreleased `main` (`field-label-duplicate`) already fire on packages still versioned 18.4.0, so a package pinned to the release sees findings its pinned linter cannot explain.
+  
+  Clause-②: no (widening)
+  Metadata-protocol: added
+  
+  Migration: none. A stored `sys_user.locale` of `uk-UA` now selects Ukrainian instead of falling through to English; no other stored value changes meaning. To undo, drop the `uk` row and the `uk-UA` alias from the platform locale table.
+- Updated dependencies [de3a110]
+- Updated dependencies [423c5ad]
+- Updated dependencies [148c064]
+  - @objectstack/spec@18.7.0
+  - @objectstack/platform-objects@18.7.0
+  - @objectstack/core@18.7.0
+  - @objectstack/types@18.7.0
+
 ## 18.6.0
 
 ### Patch Changes

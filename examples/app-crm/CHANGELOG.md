@@ -1,5 +1,16 @@
 # @objectstack/example-crm
 
+## 4.0.107
+
+### Patch Changes
+
+- Updated dependencies [de3a110]
+- Updated dependencies [423c5ad]
+- Updated dependencies [148c064]
+  - @objectstack/spec@18.7.0
+  - @objectstack/runtime@18.7.0
+  - @objectstack/service-i18n@18.7.0
+
 ## 4.0.106
 
 ### Patch Changes

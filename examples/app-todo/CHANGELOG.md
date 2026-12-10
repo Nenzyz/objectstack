@@ -1,5 +1,23 @@
 # @objectstack/example-todo
 
+## 4.0.107
+
+### Patch Changes
+
+- Updated dependencies [de3a110]
+- Updated dependencies [423c5ad]
+- Updated dependencies [148c064]
+  - @objectstack/spec@18.7.0
+  - @objectstack/objectql@18.7.0
+  - @objectstack/runtime@18.7.0
+  - @objectstack/client@18.7.0
+  - @objectstack/driver-sqlite-wasm@18.7.0
+  - @objectstack/mcp@18.7.0
+  - @objectstack/metadata@18.7.0
+  - @objectstack/knowledge-memory@18.7.0
+  - @objectstack/service-i18n@18.7.0
+  - @objectstack/service-knowledge@18.7.0
+
 ## 4.0.106
 
 ### Patch Changes

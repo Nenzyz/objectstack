@@ -1,5 +1,14 @@
 # @objectstack/downstream-contract
 
+## 0.0.53
+
+### Patch Changes
+
+- Updated dependencies [de3a110]
+- Updated dependencies [423c5ad]
+- Updated dependencies [148c064]
+  - @objectstack/spec@18.7.0
+
 ## 0.0.52
 
 ### Patch Changes

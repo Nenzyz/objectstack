@@ -1,5 +1,15 @@
 # @objectstack/connector-app-github
 
+## 0.1.5
+
+### Patch Changes
+
+- Updated dependencies [de3a110]
+- Updated dependencies [423c5ad]
+- Updated dependencies [148c064]
+  - @objectstack/spec@18.7.0
+  - @objectstack/connector-mcp@18.7.0
+
 ## 0.1.4
 
 ### Patch Changes

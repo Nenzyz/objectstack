@@ -1,5 +1,14 @@
 # @objectstack/embedder-openai
 
+## 18.7.0
+
+### Patch Changes
+
+- Updated dependencies [de3a110]
+- Updated dependencies [423c5ad]
+- Updated dependencies [148c064]
+  - @objectstack/spec@18.7.0
+
 ## 18.6.0
 
 ### Patch Changes

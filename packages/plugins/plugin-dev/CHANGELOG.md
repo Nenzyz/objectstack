@@ -1,5 +1,28 @@
 # @objectstack/plugin-dev
 
+## 18.7.0
+
+### Patch Changes
+
+- Updated dependencies [de3a110]
+- Updated dependencies [423c5ad]
+- Updated dependencies [148c064]
+  - @objectstack/spec@18.7.0
+  - @objectstack/objectql@18.7.0
+  - @objectstack/plugin-security@18.7.0
+  - @objectstack/service-storage@18.7.0
+  - @objectstack/service-realtime@18.7.0
+  - @objectstack/plugin-auth@18.7.0
+  - @objectstack/runtime@18.7.0
+  - @objectstack/account@18.7.0
+  - @objectstack/setup@18.7.0
+  - @objectstack/core@18.7.0
+  - @objectstack/driver-memory@18.7.0
+  - @objectstack/plugin-hono-server@18.7.0
+  - @objectstack/rest@18.7.0
+  - @objectstack/service-i18n@18.7.0
+  - @objectstack/types@18.7.0
+
 ## 18.6.0
 
 ### Patch Changes

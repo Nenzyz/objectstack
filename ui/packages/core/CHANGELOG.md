@@ -1,5 +1,19 @@
 # @object-ui/core
 
+## 18.7.0
+
+### Patch Changes
+
+- 8dcbe59: fix(fields): a lookup option or chip whose title field is blank shows the record's identifier (`*_number`, `number`, `code`, then the subtitle column) instead of the raw record id
+- Updated dependencies [de3a110]
+- Updated dependencies [cb87eef]
+- Updated dependencies [6720c3e]
+- Updated dependencies [423c5ad]
+- Updated dependencies [148c064]
+  - @objectstack/spec@18.7.0
+  - @object-ui/types@18.7.0
+  - @objectstack/formula@18.7.0
+
 ## 18.6.0
 
 ### Minor Changes
