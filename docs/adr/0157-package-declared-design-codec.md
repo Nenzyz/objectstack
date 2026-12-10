@@ -67,7 +67,11 @@ In development (the same `isDevMetadataEndpointEnabled` condition), a draft whos
 
 A draft's holder is any of: the package its draft row is keyed under, the package its body is stamped with, and, for a draft filed in an App's customization pair, the package named by its `overrides.package`.
 
-For a package or App-level publish (`publishPackageDrafts`, which `holdsPackage` scopes) the rule is **refuse the whole request**, not skip the held items. That door is already all-or-nothing, so the refusal publishes nothing and leaves every draft pending, and `failed[]` names the held item with `CODEC_HELD`. Skipping would publish a package without the items its author just edited, silently; refusing tells the author what to do (edit the source, or discard the draft). In production, behaviour is unchanged: the gate is closed and no codec lookup happens.
+For a package or App-level publish (`publishPackageDrafts`, which `holdsPackage` scopes) the rule is **refuse the whole request**, not skip the held items. That door is already all-or-nothing, so the refusal publishes nothing and leaves every draft pending, and `failed[]` names the held item with `CODEC_HELD`. Skipping would publish a package without the items its author just edited, silently; refusing tells the author what to do (edit the source, or discard the draft). **Held is decided per item**, by the predicate the doors and the Studio probe use: the codec's `locate(type, name)` answers non-null. A codec registered for a package and type holds only the items its source files declare. A page or view made in Studio inside that package is not held and publishes normally, and a package publish is refused only when it contains a draft that is. A `locate` that throws counts as held: in development refusing is the safe side, because an overlay that shadows source is not undone by a retry.
+
+The candidate packages are a lookup aid, not a guarantee. A pair draft that declares no `overrides.package` and is keyed under no holder is not recognised; such a draft cannot exist for a name a code package ships, because the packaged-base write door refuses it at save (`undeclared_same_name`), and for any other name the codec does not locate the item. The rule covers draft **promotion** only. Direct active saves, rollback and import do not pass through `promoteDraftForPublish`, so D7 is not a guarantee that nothing can shadow source; it closes the door the designer and Setup's Publish use.
+
+In production, behaviour is unchanged: the gate is closed and no codec lookup happens.
 
 ## Consequences
 

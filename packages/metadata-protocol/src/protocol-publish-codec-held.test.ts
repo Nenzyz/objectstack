@@ -62,6 +62,8 @@ function matchesWhere(r: Record<string, unknown>, where: Record<string, unknown>
 }
 
 const PKG = 'app.nyd2';
+/** The customization pair of the holder package `app.holder` (ADR-0146). */
+const PAIR = 'app.holder.custom';
 
 type TransactionMode = 'degrading' | 'rollingBack';
 
@@ -182,7 +184,7 @@ function makeEngine(mode: TransactionMode) {
             applyNavContributions: (app: unknown) => app,
             // The package the drafts are bound to is INSTALLED, and its
             // manifest declares no namespace and no dependencies.
-            getPackage: (id: string) => (id === PKG ? { manifest: { id: PKG } } : undefined),
+            getPackage: (id: string) => (id === PAIR ? { manifest: { id, dependencies: { 'app.holder': '*' } } } : id === PKG || id === 'app.holder' ? { manifest: { id } } : undefined),
         },
     };
     const active = () => Array.from(rows.values()).filter((r) => r.state === 'active' && r.package_id === PKG);
@@ -191,20 +193,31 @@ function makeEngine(mode: TransactionMode) {
 }
 
 /** A fixture codec registry: the `design-codec` service's `resolve`, for one package and its types. */
-const registryFor = (packageId: string, types: string[]) => ({
-    resolve: (pkg: string, type: string) => (pkg === packageId && types.includes(type) ? { packageId, metadataTypes: types } : undefined),
-    forPackage: (pkg: string) => (pkg === packageId ? { packageId, metadataTypes: types } : undefined),
-    list: () => [],
-    register: () => () => undefined,
-});
+/** `heldNames`: the items the codec's source files declare (`locate` answers non-null for exactly these). */
+const registryFor = (packageId: string, types: string[], heldNames: string[]) => {
+    const codec = {
+        packageId,
+        metadataTypes: types,
+        locate: async (type: string, name: string) => (types.includes(type) && heldNames.includes(name) ? { path: `src/${name}.ts`, text: '', anchors: [] } : null),
+    };
+    return {
+        resolve: (pkg: string, type: string) => (pkg === packageId && types.includes(type) ? codec : undefined),
+        forPackage: (pkg: string) => (pkg === packageId ? codec : undefined),
+        list: () => [codec],
+        register: () => () => undefined,
+    };
+};
 
-async function stage(opts: { codec?: boolean } = { codec: true }) {
+async function stage(opts: { codec?: boolean; unheldApp?: boolean; heldNames?: string[] } = { codec: true }) {
     const h = makeEngine('rollingBack');
     const protocol = new ObjectStackProtocolImplementation(h.engine);
     if (opts.codec !== false) {
-        (protocol as any).getServicesRegistry = () => new Map<string, unknown>([['design-codec', registryFor(PKG, ['app'])]]);
+        const reg = registryFor(PKG, ['app'], opts.heldNames ?? ['held_app']);
+        (protocol as any).getServicesRegistry = () => new Map<string, unknown>([['design-codec', reg]]);
     }
     await (protocol as any).saveMetaItem({ type: 'app', name: 'held_app', item: { name: 'held_app', label: 'Held' }, packageId: PKG, mode: 'draft' });
+    // An app made in Studio in the same package: same type, but no source file declares it, so the codec does not hold it.
+    if (opts.unheldApp) await (protocol as any).saveMetaItem({ type: 'app', name: 'new_app', item: { name: 'new_app', label: 'New' }, packageId: PKG, mode: 'draft' });
     await (protocol as any).saveMetaItem({ type: 'dashboard', name: 'plain_dash', item: { name: 'plain_dash', label: 'Plain', widgets: [] }, packageId: PKG, mode: 'draft' });
     return { ...h, protocol };
 }
@@ -248,6 +261,101 @@ describe('CODEC_HELD: the publish doors in development (ADR-0157 D1)', () => {
         const res = await h.protocol.publishPackageDrafts({ packageId: PKG });
         expect(res).toMatchObject({ success: true, outcome: 'published', publishedCount: 2 });
         expect(names(h.active())).toEqual(['app/held_app', 'dashboard/plain_dash']);
+    });
+});
+
+describe('CODEC_HELD decides per ITEM, as the doors do: locate() non-null (re-review R1)', () => {
+    beforeEach(() => {
+        vi.stubEnv('NODE_ENV', 'development');
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        vi.spyOn(console, 'info').mockImplementation(() => {});
+        delete process.env.OS_ALLOW_UNLINTED_METADATA_WRITES;
+    });
+    afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); });
+
+    it('a Studio-made item of the same type in a codec package publishes normally (per item)', async () => {
+        const h = await stage({ unheldApp: true });
+        const res = await h.protocol.publishMetaItem({ type: 'app', name: 'new_app', packageId: PKG } as any);
+        expect(res.success).toBe(true);
+        expect(names(h.active())).toEqual(['app/new_app']);
+        // The held sibling, same package and type, is still refused.
+        await expect(h.protocol.publishMetaItem({ type: 'app', name: 'held_app', packageId: PKG } as any)).rejects.toMatchObject({ code: 'CODEC_HELD' });
+    });
+
+    it('a package publish whose drafts are all unheld publishes (a registered codec is not enough)', async () => {
+        const h = await stage({ unheldApp: true, heldNames: [] });
+        const res = await h.protocol.publishPackageDrafts({ packageId: PKG });
+        expect(res).toMatchObject({ success: true, publishedCount: 3 });
+        expect(names(h.active())).toEqual(['app/held_app', 'app/new_app', 'dashboard/plain_dash']);
+    });
+
+    it('a package publish is refused only because it contains a draft that IS held, and names that one', async () => {
+        const h = await stage({ unheldApp: true });
+        const res = await h.protocol.publishPackageDrafts({ packageId: PKG });
+        expect(res).toMatchObject({ success: false, outcome: 'refused', publishedCount: 0 });
+        expect(res.failed.find((f: any) => f.code === 'CODEC_HELD')).toMatchObject({ type: 'app', name: 'held_app' });
+        expect(res.failed.some((f: any) => f.code === 'CODEC_HELD' && f.name === 'new_app')).toBe(false);
+        expect(h.active()).toEqual([]);
+        expect(names(h.drafts())).toEqual(['app/held_app', 'app/new_app', 'dashboard/plain_dash']);
+    });
+
+    it('a codec whose locate() throws holds the item (fail closed in development: an overlay that shadows source is not undone by a retry)', async () => {
+        const h = await stage();
+        const reg = registryFor(PKG, ['app'], ['held_app']);
+        (reg.resolve(PKG, 'app') as any).locate = async () => { throw new Error('index unreadable'); };
+        (h.protocol as any).getServicesRegistry = () => new Map<string, unknown>([['design-codec', reg]]);
+        await expect(h.protocol.publishMetaItem({ type: 'app', name: 'held_app', packageId: PKG } as any)).rejects.toMatchObject({ code: 'CODEC_HELD' });
+    });
+});
+
+describe('the pair path through promoteDraftForPublish (re-review R3)', () => {
+    beforeEach(() => {
+        vi.stubEnv('NODE_ENV', 'development');
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        vi.spyOn(console, 'info').mockImplementation(() => {});
+        delete process.env.OS_ALLOW_UNLINTED_METADATA_WRITES;
+    });
+    afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); });
+
+    /** A draft keyed under `PKG` (standing in for an App's `.custom` pair) whose body declares `overrides.package` of the holder. */
+    async function pairStage(heldNames: string[]) {
+        const h = makeEngine('rollingBack');
+        const protocol = new ObjectStackProtocolImplementation(h.engine);
+        const reg = registryFor('app.holder', ['app'], heldNames);
+        (protocol as any).getServicesRegistry = () => new Map<string, unknown>([['design-codec', reg]]);
+        // The holder package ships the app it is overridden for (the save door checks `overrides` against it).
+        h.engine.manifests = new Set(['app.holder']); // a booted code package: a read-only base
+        const shipped = { name: 'held_app', label: 'Held', _packageId: 'app.holder' };
+        h.engine.registry.listItems = (type: string) => (type === 'app' ? [shipped] : []);
+        h.engine.registry.getItem = (type: string, name: string) => (type === 'app' && name === 'held_app' ? shipped : undefined);
+        await (protocol as any).saveMetaItem({
+            type: 'app', name: 'held_app', packageId: PAIR, mode: 'draft',
+            item: { name: 'held_app', label: 'Held', overrides: { package: 'app.holder', basedOn: '1.0.0' } },
+        });
+        return { ...h, protocol };
+    }
+
+    it('a pair draft declaring overrides.package of a codec holder is refused when that codec locates the item', async () => {
+        const h = await pairStage(['held_app']);
+        await expect(h.protocol.publishMetaItem({ type: 'app', name: 'held_app', packageId: PAIR } as any)).rejects.toMatchObject({ code: 'CODEC_HELD', status: 409 });
+        expect(h.active()).toEqual([]);
+        const res = await h.protocol.publishPackageDrafts({ packageId: PAIR });
+        expect(res.failed.find((f: any) => f.name === 'held_app')).toMatchObject({ code: 'CODEC_HELD' });
+        expect(h.active()).toEqual([]);
+    });
+
+    it('…and it is not refused for a name the holder\'s codec does not locate', async () => {
+        const h = await pairStage([]);
+        expect((await h.protocol.publishMetaItem({ type: 'app', name: 'held_app', packageId: PAIR } as any)).success).toBe(true);
+    });
+
+    it('a draft that declares no override and is keyed under no holder is not recognised (undeclared same-name pair drafts are refused at save)', async () => {
+        const h = makeEngine('rollingBack');
+        const protocol = new ObjectStackProtocolImplementation(h.engine);
+        const reg = registryFor('app.holder', ['app'], ['held_app']);
+        (protocol as any).getServicesRegistry = () => new Map<string, unknown>([['design-codec', reg]]);
+        await (protocol as any).saveMetaItem({ type: 'app', name: 'held_app', item: { name: 'held_app', label: 'X' }, packageId: PKG, mode: 'draft' });
+        expect((await protocol.publishMetaItem({ type: 'app', name: 'held_app', packageId: PKG } as any)).success).toBe(true);
     });
 });
 

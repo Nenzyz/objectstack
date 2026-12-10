@@ -97,6 +97,8 @@ export interface CodePaneState {
   dismissNotice: () => void;
 }
 
+const isBody = (b: unknown): boolean => b !== null && b !== undefined;
+
 const stable = (v: unknown): string =>
   JSON.stringify(v, (_k, x) =>
     x && typeof x === 'object' && !Array.isArray(x)
@@ -148,6 +150,14 @@ export function useStudioCodePane(args: UseStudioCodePaneArgs): CodePaneState {
   live.current = { ...args, text, paneDirty, diagnostics };
   /** The body the file (or the pane text, once it evaluates) produces: the `before` of a canvas edit. */
   const paneBody = React.useRef<unknown>(null);
+  /**
+   * The body the CANVAS buffer was built from: the `before` of a canvas edit. It is not the file's body: after an
+   * outside edit the file moves on while the buffer has not, and diffing file → buffer would revert that edit.
+   * Diffing canvas-origin → buffer applies only what the author changed, onto the file as it is now.
+   */
+  const canvasBase = React.useRef<unknown>(null);
+  /** The file was adopted with text other than the one the canvas was built on: rebase the canvas after the next apply. */
+  const outsideEdit = React.useRef(false);
   /** The canvas buffer's signature as the file last agreed with it. */
   const knownSig = React.useRef('');
   /** A write happened since the last discard check: the draft may be discarded once the served item agrees. */
@@ -208,6 +218,10 @@ export function useStudioCodePane(args: UseStudioCodePaneArgs): CodePaneState {
         if (!fresh()) return true;
         body = ev && ev.ok ? ev.body : null;
       }
+      if (adopt) {
+        if (baseText.current !== '' && baseText.current !== src.text) outsideEdit.current = true;
+        paneBody.current = body;
+      }
       setHeld(true);
       setPath(src.path);
       setPackageId(src.packageId);
@@ -217,7 +231,6 @@ export function useStudioCodePane(args: UseStudioCodePaneArgs): CodePaneState {
         live.current.text = src.text;
         setPaneDirty(false);
         setDiagnostics([]);
-        paneBody.current = body;
       }
       return true;
     },
@@ -235,6 +248,9 @@ export function useStudioCodePane(args: UseStudioCodePaneArgs): CodePaneState {
     setNotice(null);
     setTypings({});
     paneBody.current = null;
+    canvasBase.current = null;
+    outsideEdit.current = false;
+    baseText.current = '';
     pendingDiscard.current = false;
     if (!key) return;
     let cancelled = false;
@@ -291,6 +307,7 @@ export function useStudioCodePane(args: UseStudioCodePaneArgs): CodePaneState {
         setDiagnostics([]);
         live.current.diagnostics = [];
         paneBody.current = ev.body;
+        canvasBase.current = ev.body;
         knownSig.current = stable(ev.body);
         setNotice(null);
         live.current.applyBody(ev.body);
@@ -322,6 +339,8 @@ export function useStudioCodePane(args: UseStudioCodePaneArgs): CodePaneState {
     const sig = stable(draft);
     if (!dirty) {
       knownSig.current = sig;
+      // A pristine buffer reflects the item as the server served it: the file's body is what it was built from.
+      if (paneBody.current !== null) canvasBase.current = paneBody.current;
       return;
     }
     if (sig === knownSig.current) return;
@@ -349,7 +368,7 @@ export function useStudioCodePane(args: UseStudioCodePaneArgs): CodePaneState {
             setNotice({ kind: 'unreadable' });
             return;
           }
-          const res = await c.designApply(ty, nm, paneBody.current, live.current.draft, baseText.current);
+          const res = await c.designApply(ty, nm, canvasBase.current ?? paneBody.current, live.current.draft, baseText.current);
           if (res.refused.length > 0) {
             setNotice({ kind: 'refused', refusals: res.refused });
             return;
@@ -361,7 +380,16 @@ export function useStudioCodePane(args: UseStudioCodePaneArgs): CodePaneState {
             const ev = await evaluate(res.text);
             paneBody.current = ev && ev.ok ? ev.body : live.current.draft;
           }
-          knownSig.current = sig;
+          // The canvas now agrees with the file. After an outside edit the file holds more than the buffer does:
+          // show the merged body on the canvas, so the next edit starts from it.
+          canvasBase.current = paneBody.current;
+          if (outsideEdit.current && isBody(paneBody.current)) {
+            outsideEdit.current = false;
+            knownSig.current = stable(paneBody.current);
+            live.current.applyBody(paneBody.current);
+          } else {
+            knownSig.current = sig;
+          }
           setNotice(null);
         } catch (e) {
           fail(e);
@@ -405,6 +433,8 @@ export function useStudioCodePane(args: UseStudioCodePaneArgs): CodePaneState {
   const reload = React.useCallback(async () => {
     setNotice(null);
     await read(false);
+    // A canvas edit the conflict refused is applied now, onto the file just read.
+    setRetry((n) => n + 1);
   }, [read]);
 
   // The dev event stream: re-read the item after a reload or a restart, and discard the draft once the served item agrees.

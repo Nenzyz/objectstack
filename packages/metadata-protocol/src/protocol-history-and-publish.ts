@@ -896,7 +896,7 @@ export class ProtocolHistoryAndPublishFacet {
         // [ADR-0157 D1] In development, a draft whose item a design codec holds is never published: its source
         // file is the sink, and a published overlay would shadow it. Both publish doors promote through here, so
         // a package publish (all-or-nothing) is refused whole, and judge-only passes refuse it too.
-        const codecHeld = codecHeldRefusal({
+        const codecHeld = await codecHeldRefusal({
             services: host.getServicesRegistry,
             type: singularType,
             name: request.name,

@@ -33,14 +33,20 @@ function fixture(opts: { held?: boolean; refuse?: boolean; applyDelayMs?: number
     designTypings: vi.fn(async () => ({ 'file:///toy.d.ts': 'declare function row(n: string, f: string[]): unknown;' })),
     designEvaluate: vi.fn(async (_t, _n, text) =>
       text.includes('!!') ? { ok: false as const, diagnostics: [{ message: 'syntax', start: 0, end: 2, line: 1, column: 1 }] } : { ok: true as const, body: bodyOf(text) }),
-    designApply: vi.fn(async (_t, _n, _before, after: any, base: string) => {
+    designApply: vi.fn(async (_t, _n, before: any, after: any, base: string) => {
       concurrent.now += 1; concurrent.max = Math.max(concurrent.max, concurrent.now);
       if (opts.applyDelayMs) await new Promise((r) => setTimeout(r, opts.applyDelayMs));
       concurrent.now -= 1;
       if (base !== file) throw stale();
       return opts.refuse
         ? { path: 'src/p.page.ts', text: file, applied: [], refused: [{ kind: 'computed', reason: 'fields come from .map', path: 'src/p.page.ts', line: 7 }] }
-        : { path: 'src/p.page.ts', text: `row('a', [${after.fields.map((f: string) => `'${f}'`).join(', ')}])`, applied: ['edit'], refused: [] };
+        : (() => {
+            // A real diff, spliced onto the file as it is NOW: remove what `before` had and `after` lacks, add what `after` has and `before` lacked.
+            const cur = [...file.matchAll(/'(\w)'/g)].map((m) => m[1]).filter((f) => f !== 'a');
+            const out = cur.filter((f) => !(before.fields.includes(f) && !after.fields.includes(f)));
+            for (const f of after.fields) if (!before.fields.includes(f) && !out.includes(f)) out.push(f);
+            return { path: 'src/p.page.ts', text: `row('a', [${out.map((f) => `'${f}'`).join(', ')}])`, applied: ['edit'], refused: [] };
+          })();
     }),
     designWrite: vi.fn(async (_t, _n, text, base: string) => { if (base !== file) throw stale(); bases.push(base); writes.push(text); file = text; return { path: 'src/p.page.ts' }; }),
     subscribeDevEvents: vi.fn((l) => { listeners.push(l); return () => { listeners.splice(listeners.indexOf(l), 1); }; }),
@@ -232,6 +238,38 @@ describe('the draft is discarded only on an exact match (F6, review CD2)', () =>
     act(() => f.listeners.forEach((l) => l({ kind: 'reload', reason: 'r', timestamp: 2 })));
     await new Promise((r) => setTimeout(r, 40));
     expect(discardDraft).not.toHaveBeenCalled();
+  });
+});
+
+describe('an outside edit is never reverted by the next canvas edit (re-review R2)', () => {
+  it('after an HMR re-read adopts an outside edit, a canvas edit applies ONLY the author\'s change onto the new file', async () => {
+    const f = fixture();
+    const { result, rerender, applyBody } = setup(f);
+    await waitFor(() => expect(result.current.held).toBe(true));
+    f.setFile("row('a', ['x', 'y', 'Z'])"); // an IDE edit adds Z
+    act(() => f.listeners.forEach((l) => l({ kind: 'reload', reason: 'artifact-file-changed', timestamp: 1 })));
+    await waitFor(() => expect(result.current.text).toBe("row('a', ['x', 'y', 'Z'])"));
+    rerender({ draft: { fields: ['y'] }, dirty: true }); // the canvas, still showing x,y, loses x
+    await waitFor(() => expect(f.writes).toHaveLength(1));
+    // The diff is canvas-origin -> canvas-now (x removed), not file-now -> canvas-now (which would also remove Z).
+    const call = (f.client.designApply as any).mock.calls[0];
+    expect(call[2]).toEqual({ fields: ['x', 'y'] });
+    expect(call[3]).toEqual({ fields: ['y'] });
+    expect(f.writes[0]).toBe("row('a', ['y', 'Z'])");
+    // The canvas is rebased onto the merged body so it shows the outside edit too.
+    expect(applyBody).toHaveBeenLastCalledWith({ fields: ['y', 'Z'] });
+  });
+  it('a 409 on a canvas edit, then Reload: the edit is applied onto the reloaded file, keeping the outside edit', async () => {
+    const f = fixture();
+    const { result, rerender } = setup(f);
+    await waitFor(() => expect(result.current.held).toBe(true));
+    f.setFile("row('a', ['x', 'y', 'Z'])"); // the outside edit, before the hook has seen it
+    rerender({ draft: { fields: ['y'] }, dirty: true });
+    await waitFor(() => expect(result.current.notice).toEqual({ kind: 'stale' }));
+    expect(f.writes).toEqual([]);
+    await act(async () => { await result.current.reload(); });
+    await waitFor(() => expect(f.writes).toEqual(["row('a', ['y', 'Z'])"]));
+    expect(result.current.notice).toBeNull();
   });
 });
 

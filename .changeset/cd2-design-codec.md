@@ -1,6 +1,7 @@
 ---
 "@objectstack/spec": minor
 "@objectstack/metadata": minor
+"@objectstack/metadata-protocol": minor
 "@object-ui/data-objectstack": minor
 "@object-ui/app-shell": minor
 ---

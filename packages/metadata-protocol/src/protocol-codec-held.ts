@@ -19,9 +19,9 @@ import { isDevMetadataEndpointEnabled } from '@objectstack/metadata';
 /** Kernel service name of the registry (`DESIGN_CODEC_SERVICE` in `@objectstack/spec/contracts`). */
 const DESIGN_CODEC_SERVICE = 'design-codec';
 
-/** The slice of `IDesignCodecRegistry` the gate reads. */
+/** The slice of `IDesignCodecRegistry` the gate reads; a codec answers `locate(type, name)` non-null for an item it holds. */
 interface CodecLookup {
-    resolve(packageId: string, type: string): unknown;
+    resolve(packageId: string, type: string): { locate?(type: string, name: string): unknown } | undefined;
 }
 
 /**
@@ -44,15 +44,21 @@ export function codecHolderCandidates(draft: { draftKey: string | null | undefin
 
 /**
  * The refusal for publishing `type/name` while a design codec holds it, or `null` (not development, no
- * registry, no codec for any candidate package).
+ * registry, or no candidate package's codec holds THIS item).
+ *
+ * Held is decided per ITEM, by the predicate the dev doors and the Studio probe use: the codec's
+ * `locate(type, name)` answers non-null. A codec being registered for a package and type holds only the items
+ * its source files declare: a page or view made in Studio inside that package is not held and publishes
+ * normally. A `locate` that throws is read as held: in development the refusal is the safe side (an overlay
+ * that shadows source is not undone by a retry), and the author sees the error name the package.
  */
-export function codecHeldRefusal(args: {
+export async function codecHeldRefusal(args: {
     services: (() => Map<string, unknown>) | undefined;
     type: string;
     name: string;
     candidates: readonly string[];
     env?: Record<string, string | undefined>;
-}): Error | null {
+}): Promise<Error | null> {
     if (!isDevMetadataEndpointEnabled(args.env)) return null;
     let registry: CodecLookup | undefined;
     try {
@@ -61,7 +67,21 @@ export function codecHeldRefusal(args: {
         registry = undefined;
     }
     if (!registry || typeof registry.resolve !== 'function') return null;
-    const holder = args.candidates.find((pkg) => registry!.resolve(pkg, args.type) !== undefined);
+    let holder: string | undefined;
+    for (const pkg of args.candidates) {
+        const codec = registry.resolve(pkg, args.type);
+        if (!codec || typeof codec.locate !== 'function') continue;
+        let located: unknown;
+        try {
+            located = await codec.locate(args.type, args.name);
+        } catch {
+            located = true;
+        }
+        if (located !== null && located !== undefined) {
+            holder = pkg;
+            break;
+        }
+    }
     if (!holder) return null;
     const err: Error & { code?: string; status?: number } = new Error(
         `${args.type} '${args.name}' is held by the design codec of package '${holder}': its source file is the sink in development, `
