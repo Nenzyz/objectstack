@@ -230,6 +230,11 @@ export interface MetadataClientConfig {
   /** Additional headers (e.g. auth) included on every request. */
   headers?: Record<string, string>;
   /**
+   * Constructor for the dev event stream ({@link MetadataClient.subscribeDevEvents}); defaults to
+   * `globalThis.EventSource`. Injectable for tests and for hosts that polyfill it.
+   */
+  eventSource?: typeof EventSource;
+  /**
    * ADR-0037 Live Canvas — render the world **as-if-published**. When true,
    * `list()` and `get()` append `?preview=draft`, which the framework
    * dispatcher maps to `getMetaItems/getMetaItem({ previewDrafts: true })`:
@@ -1057,6 +1062,52 @@ function ownCopy<R>(value: R): R {
  * await client.save('object', 'account', { ...account, label: 'Customer' });
  * ```
  */
+/** [ADR-0157] A codec-held item's source file, as the design-source door answers it. */
+export interface MetadataDesignSource {
+  language: 'typescript';
+  path: string;
+  text: string;
+  packageId: string;
+  anchors: Array<{ id: string; kind: string; line: number }>;
+}
+
+/** [ADR-0157] A TypeScript diagnostic with its range (0-based offsets, 1-based line and column). */
+export interface MetadataDesignDiagnostic {
+  message: string;
+  start: number;
+  end: number;
+  line: number;
+  column: number;
+  code?: number;
+  category?: 'error' | 'warning' | 'suggestion' | 'message';
+  file?: string;
+}
+
+export type MetadataDesignEvaluation =
+  | { ok: true; body: unknown }
+  | { ok: false; diagnostics: MetadataDesignDiagnostic[] };
+
+/** [ADR-0157] One edit the package's codec declined to splice. */
+export interface MetadataDesignRefusal {
+  kind: string;
+  reason: string;
+  path: string;
+  line: number;
+}
+
+export interface MetadataDesignPatch {
+  path: string;
+  text: string;
+  applied: string[];
+  refused: MetadataDesignRefusal[];
+}
+
+/** [ADR-0157, F-CD4] A frame of the dev server's metadata event stream. */
+export type MetadataDevEvent =
+  | { kind: 'ready'; timestamp: number }
+  | { kind: 'reload'; reason: string; changed?: string[]; timestamp: number }
+  | { kind: 'metadata-change'; type: 'added' | 'changed' | 'deleted'; metadataType: string; name: string; path?: string; timestamp: number; seq?: number };
+
 export class MetadataClient {
   private readonly base: string;
   private readonly fetchImpl: typeof fetch;
@@ -1065,8 +1116,10 @@ export class MetadataClient {
   readonly previewDrafts: boolean;
   /** #4133 / #5026 — sink for every write door's advisory findings; see the config field. */
   private readonly onSaveAdvisory: MetadataSaveAdvisoryListener | undefined;
+  private readonly eventSourceImpl: typeof EventSource | undefined;
 
   constructor(config: MetadataClientConfig) {
+    this.eventSourceImpl = config.eventSource;
     this.base = buildBase(config);
     this.fetchImpl = config.fetch ?? globalThis.fetch.bind(globalThis);
     this.headers = { Accept: 'application/json', ...(config.headers ?? {}) };
@@ -1089,6 +1142,7 @@ export class MetadataClient {
       // dropping it would silently disable the channel for exactly the
       // multi-environment tenants the gate is loudest for.
       ...(this.onSaveAdvisory ? { onSaveAdvisory: this.onSaveAdvisory } : {}),
+      ...(this.eventSourceImpl ? { eventSource: this.eventSourceImpl } : {}),
     });
   }
 
@@ -1114,6 +1168,7 @@ export class MetadataClient {
       // mode swaps the whole renderer tree's client, and writes are unaffected
       // by ADR-0037, so the save door behind this clone still advises.
       ...(this.onSaveAdvisory ? { onSaveAdvisory: this.onSaveAdvisory } : {}),
+      ...(this.eventSourceImpl ? { eventSource: this.eventSourceImpl } : {}),
     });
   }
 
@@ -1174,6 +1229,118 @@ export class MetadataClient {
   }
 
   /** List all registered metadata types (returns the registry rows). */
+  // ── ADR-0157: the dev-only design-source doors and the dev event stream ──
+
+  /**
+   * `/api/v1/dev` on the origin this client talks to. The doors are never environment-scoped: they
+   * belong to the dev server process, not to a tenant.
+   */
+  private devBase(): string {
+    return `${this.base.replace(/\/api\/v\d+(?:\/environments\/[^/]+)?\/meta$/, '').replace(/\/+$/, '')}/api/v1/dev`;
+  }
+
+  private async designCall(method: 'GET' | 'POST' | 'PUT', path: string, body?: unknown): Promise<Response> {
+    const url = `${this.devBase()}/design-source/${path}`;
+    const headers: Record<string, string> = { ...this.headers };
+    if (body !== undefined) headers['Content-Type'] = 'application/json';
+    return this.fetchImpl(url, { method, headers, cache: 'no-store', ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
+  }
+
+  /**
+   * The source file of a codec-held item, or `null` for anything else: no codec (`NO_CODEC`), not an
+   * administrator, a door that is not mounted (production), a network failure. `null` is "do not show the
+   * code pane"; the designer then behaves as it did before ADR-0157.
+   */
+  async designSource(type: string, name: string): Promise<MetadataDesignSource | null> {
+    try {
+      const res = await this.designCall('GET', `source?type=${encodeURIComponent(type)}&name=${encodeURIComponent(name)}`);
+      if (!res.ok) return null;
+      const body = (await res.json()) as Partial<MetadataDesignSource> & { ok?: boolean };
+      if (body.ok !== true || typeof body.path !== 'string' || typeof body.text !== 'string') return null;
+      return {
+        language: 'typescript',
+        path: body.path,
+        text: body.text,
+        packageId: String(body.packageId ?? ''),
+        anchors: Array.isArray(body.anchors) ? body.anchors : [],
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  /** The `.d.ts` files a package's codec declares, keyed by virtual path; `{}` when there is none. */
+  async designTypings(packageId: string): Promise<Record<string, string>> {
+    try {
+      const res = await this.designCall('GET', `typings?package=${encodeURIComponent(packageId)}`);
+      if (!res.ok) return {};
+      const body = (await res.json()) as { files?: Record<string, string> };
+      return body.files ?? {};
+    } catch {
+      return {};
+    }
+  }
+
+  /** Evaluate `text` as the item's module: the body it produces, or diagnostics with ranges. Never writes. */
+  async designEvaluate(type: string, name: string, text: string): Promise<MetadataDesignEvaluation> {
+    const res = await this.designCall('POST', 'evaluate', { type, name, text });
+    if (!res.ok) throw await parseError(res);
+    const body = (await res.json()) as { ok: boolean; body?: unknown; diagnostics?: MetadataDesignDiagnostic[] };
+    return body.ok ? { ok: true, body: body.body } : { ok: false, diagnostics: body.diagnostics ?? [] };
+  }
+
+  /** Apply the edit `before → after` to the item's source: the text after it, what applied, what was refused. Never writes. */
+  async designApply(type: string, name: string, before: unknown, after: unknown): Promise<MetadataDesignPatch> {
+    const res = await this.designCall('POST', 'apply', { type, name, before, after });
+    if (!res.ok) throw await parseError(res);
+    const body = (await res.json()) as MetadataDesignPatch;
+    return { path: body.path, text: body.text, applied: body.applied ?? [], refused: body.refused ?? [] };
+  }
+
+  /** Write `text` as the item's source file. */
+  async designWrite(type: string, name: string, text: string): Promise<{ path: string }> {
+    const res = await this.designCall('PUT', 'write', { type, name, text });
+    if (!res.ok) throw await parseError(res);
+    return { path: ((await res.json()) as { path: string }).path };
+  }
+
+  /**
+   * Subscribe to the dev server's metadata event stream (`GET /api/v1/dev/metadata-events`, F-CD4). The
+   * listener receives every `ready` (a connection, so also a reconnect after a restart), `reload` and `metadata-change` frame; the designer re-reads the open item on
+   * either, so it follows a page change (a reload, no restart) and a view or hook change (a reload after
+   * the restart) alike. Returns the unsubscribe function. A host with no `EventSource`, or a server that
+   * does not mount the stream (production), makes this a no-op: the browser's own retry is the only cost.
+   */
+  subscribeDevEvents(listener: (event: MetadataDevEvent) => void): () => void {
+    const Ctor = this.eventSourceImpl ?? (globalThis as { EventSource?: typeof EventSource }).EventSource;
+    if (!Ctor) return () => undefined;
+    const source = new Ctor(`${this.devBase()}/metadata-events`);
+    const deliver = (raw: MessageEvent | { data: string }) => {
+      try {
+        const frame = JSON.parse(String(raw.data)) as MetadataDevEvent;
+        if (frame && (frame.kind === 'reload' || frame.kind === 'metadata-change')) listener(frame);
+      } catch {
+        /* a frame that is not JSON is not ours */
+      }
+    };
+    // `ready` is sent on every (re)connection. After a dev-server restart (a view or hook change) the browser
+    // reconnects without any `reload` frame, so `ready` is how the designer learns the server came back.
+    const deliverReady = (raw: MessageEvent | { data: string }) => {
+      let timestamp = Date.now();
+      try {
+        const t = (JSON.parse(String(raw.data)) as { timestamp?: unknown }).timestamp;
+        if (typeof t === 'number') timestamp = t;
+      } catch {
+        /* a ready frame with no body still says the server is up */
+      }
+      listener({ kind: 'ready', timestamp });
+    };
+    source.addEventListener('reload', deliver as EventListener);
+    source.addEventListener('metadata-change', deliver as EventListener);
+    source.addEventListener('ready', deliverReady as EventListener);
+    return () => source.close();
+  }
+
   async listTypes(): Promise<unknown[]> {
     return this.shareRead('listTypes', this.base, async () => {
       const res = await this.fetchImpl(this.base, { method: 'GET', headers: this.headers, cache: 'no-store' });

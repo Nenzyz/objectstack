@@ -77,6 +77,9 @@ import {
   type StudioItemStatus,
 } from './StudioItemHeader.js';
 import { StudioItemTools } from '../item-tools/StudioItemTools.js';
+import { StudioCodePane } from './codePane/StudioCodePane.js';
+import { useStudioCodePane } from './codePane/useStudioCodePane.js';
+import { StudioCodeHeldContext, useReportCodeHeld, type RegisterCodeHeld } from './codePane/codeHeldContext.js';
 import {
   StudioPendingDraftsContext,
   useStudioItemDraftStatus,
@@ -814,6 +817,20 @@ function StudioDesignSurfaceBody({ aiSlot, area }: StudioDesignSurfaceProps): Re
   const holdsPackage = routeHoldsPackage(packageId, draftScope);
   // A read-only base with no pair has nothing of its own to publish.
   const publishReadOnly = readOnly && pairId === null;
+  // ADR-0157 / D1 — an item the package's design codec holds writes to source, so while one carries an edit
+  // Publish is off for it. The designer that holds the item reports it (`useReportCodeHeld`).
+  const [codeHeldKeys, setCodeHeldKeys] = React.useState<ReadonlySet<string>>(() => new Set());
+  const registerCodeHeld = React.useCallback<RegisterCodeHeld>((key, held) => {
+    setCodeHeldKeys((prev) => {
+      if (prev.has(key) === held) return prev;
+      const next = new Set(prev);
+      if (held) next.add(key);
+      else next.delete(key);
+      return next;
+    });
+  }, []);
+  const codeHeldBlocksPublish = codeHeldKeys.size > 0;
+  const publishBlocked = publishReadOnly || codeHeldBlocksPublish;
   const customizeWalled = useCustomizeDoorWalled();
   const ensurePairPackage = React.useCallback(async (): Promise<EnsuredCustomizationPackage> => {
     if (packageId === null) throw new Error('No package is open.');
@@ -990,6 +1007,7 @@ function StudioDesignSurfaceBody({ aiSlot, area }: StudioDesignSurfaceProps): Re
   // choices, or nothing. Only the package batch door below carries it; the
   // sheet offers no choice in the package-less scope.
   const doPublish = React.useCallback(async (options?: DraftPublishOptions) => {
+    if (codeHeldBlocksPublish) return;
     if (heldEdit !== null) {
       toast.error(tFormat('engine.studio.held.publish', locale, { clause: heldEdit }));
       return;
@@ -1263,12 +1281,15 @@ function StudioDesignSurfaceBody({ aiSlot, area }: StudioDesignSurfaceProps): Re
   );
   const publishNoneReasonId = React.useId();
   const publishReadOnlyReasonId = React.useId();
+  const publishCodeHeldReasonId = React.useId();
   // The reason a disabled Publish gives, or `null` when it gives none: the
   // button is enabled, or a publish is in flight (a spinner, for a moment, not
   // a state the author has to get out of). A read-only package outranks an
   // empty ledger; with neither, the button is the primary action.
   const publishDisabledReason: { id: string; text: string; testId?: string } | null = publishReadOnly
     ? { id: publishReadOnlyReasonId, text: t('engine.studio.pkg.readonlyHint', locale) }
+    : codeHeldBlocksPublish
+      ? { id: publishCodeHeldReasonId, text: t('engine.studio.codePane.publishBlocked', locale), testId: 'publish-code-held-reason' }
     : !hasPending && !publishing
       ? { id: publishNoneReasonId, text: t('engine.studio.publishNoneTitle', locale), testId: 'publish-none-reason' }
       : null;
@@ -1602,11 +1623,11 @@ function StudioDesignSurfaceBody({ aiSlot, area }: StudioDesignSurfaceProps): Re
         setChangesPosture('confirm');
         setChangesOpen(true);
       }}
-      disabled={publishing || !hasPending || publishReadOnly}
+      disabled={publishing || !hasPending || publishBlocked}
       aria-describedby={publishDisabledReason?.id}
       // A disabled Publish's reason is its wrapper's (objectui#12303,
       // objectstack#31495), never a `title` the disabled button cannot show.
-      title={hasPending && !publishReadOnly ? t('engine.studio.publishTitle', locale) : undefined}
+      title={hasPending && !publishBlocked ? t('engine.studio.publishTitle', locale) : undefined}
       // objectui#8219 — the primary style is for a publish the author
       // CAN do. A disabled one (no draft, or a read-only package)
       // drops to an outline, instead of staying the loudest element
@@ -1614,7 +1635,7 @@ function StudioDesignSurfaceBody({ aiSlot, area }: StudioDesignSurfaceProps): Re
       className={cn(
         // The border is on both states so the swap never shifts the bar.
         'inline-flex h-8 items-center gap-1.5 rounded-md border px-3 text-[13px] font-medium',
-        publishing || (hasPending && !publishReadOnly)
+        publishing || (hasPending && !publishBlocked)
           ? 'border-transparent bg-primary text-primary-foreground disabled:opacity-50'
           : 'text-muted-foreground',
         // The wrapper takes the hover: the disabled button lets it through.
@@ -1627,6 +1648,7 @@ function StudioDesignSurfaceBody({ aiSlot, area }: StudioDesignSurfaceProps): Re
   );
 
   return (
+    <StudioCodeHeldContext.Provider value={registerCodeHeld}>
     <SurfaceDeepLinkProvider onRequest={requestSurface}>
       <StudioRightSlotContext.Provider value={slotHandle}>
       <div className="flex h-screen w-full overflow-hidden bg-background text-foreground">
@@ -2035,7 +2057,7 @@ function StudioDesignSurfaceBody({ aiSlot, area }: StudioDesignSurfaceProps): Re
           packageId={draftScope}
           include={packageId === null ? isOrgScopeDraft : undefined}
           holdsPackage={holdsPackage}
-          onPublish={publishReadOnly ? undefined : doPublish}
+          onPublish={publishBlocked ? undefined : doPublish}
           publishing={publishing}
           posture={changesPosture}
           renderEntryNote={renderPublishRefusal}
@@ -2084,6 +2106,7 @@ function StudioDesignSurfaceBody({ aiSlot, area }: StudioDesignSurfaceProps): Re
       </div>
       </StudioRightSlotContext.Provider>
     </SurfaceDeepLinkProvider>
+    </StudioCodeHeldContext.Provider>
   );
 }
 
@@ -3455,6 +3478,36 @@ export function InterfacesPillar({
     hasDraft && draftLoaded,
     locale,
   );
+
+  // ADR-0157 (F-CD3) — the docked TypeScript pane. It exists only when the package that holds this page or view
+  // registered a design codec and the dev-only door answers; anywhere else `held` stays false and nothing changes.
+  const codePane = useStudioCodePane({
+    client,
+    type: current?.type ?? null,
+    name: current?.name ?? null,
+    enabled: !!current && isEditable && draftLoaded && (current.type === 'page' || current.type === 'view'),
+    draft,
+    dirty: ifDirty,
+    applyBody: (body) => {
+      setDraft(body as Record<string, unknown>);
+      setIfDirty(true);
+    },
+    readServed: async () => {
+      if (!current) return null;
+      return client.get(current.type, current.name);
+    },
+    discardDraft: async () => {
+      if (!current) return;
+      await client.reset(current.type, current.name, {
+        state: 'draft',
+        packageId: leafReadAtRef.current?.at ?? leafPackageId,
+      });
+      setLeafReloadNonce((n) => n + 1);
+    },
+  });
+  // D1 — a codec-held item that carries an edit is written to source, never published.
+  // `leafDraftStatus` is the pending-drafts ledger's word for this item, which can know of a draft the leaf's own read missed.
+  useReportCodeHeld(current ? leafKeyOf(current) : '', codePane.held && (hasDraft || ifDirty || !!leafDraftStatus));
 
   // objectui#11823 — an `object` leaf's list view: the third buffer, edited in
   // the Properties panel and shown on the canvas, autosaved to the package
@@ -5399,6 +5452,7 @@ export function InterfacesPillar({
           {definitionSheetEl}
           <div className="flex min-h-0 flex-1">
         {canvasEl}
+        {codePane.held && <StudioCodePane pane={codePane} locale={locale} readOnly={leafReadOnly} />}
         {inSlot
           ? // objectui#12725 — the properties live in the surface's right slot.
             slot.propsTarget && createPortal(inspectorAsideEl, slot.propsTarget)
@@ -6490,6 +6544,33 @@ export function DataPillar({
     save: formView.save,
   });
   const formViewDirty = formView.dirty;
+  // ADR-0157 (F-CD3, C10) — the Form tab's code pane: the form view's source, when its package registered a
+  // design codec. A form view's body, as the codec sees it, is `{ form: { sections } }`.
+  const formCodeBody = React.useMemo(
+    () => (formView.row ? { form: { sections: formViewSectionsOf(formView.row) } } : null),
+    [formView.row],
+  );
+  const formCodePane = useStudioCodePane({
+    client,
+    type: 'view',
+    name: formViewId || null,
+    enabled: !!formViewId && formView.loadedFor !== '',
+    draft: formCodeBody,
+    dirty: formView.dirty,
+    applyBody: (body) => {
+      const b = body as Record<string, unknown>;
+      const sections = (b.form as Record<string, unknown> | undefined)?.sections ?? b.sections;
+      if (Array.isArray(sections)) formView.setSections(sections as Array<Record<string, unknown>>);
+    },
+    readServed: async () => {
+      const served = (await client.get('view', formViewId)) as Record<string, unknown> | null;
+      return served ? { form: { sections: formViewSectionsOf(served) } } : null;
+    },
+    discardDraft: async () => {
+      await client.reset('view', formViewId, { state: 'draft', packageId });
+    },
+  });
+  useReportCodeHeld(formViewId ? `view:${formViewId}` : '', formCodePane.held && (formView.hasDraft || formView.dirty));
   // Until the buffer loads, the served view's sections, read-only.
   const formViewLayout = formChoice.view
     ? formView.sections && !formViewReadOnly
@@ -7803,6 +7884,8 @@ export function DataPillar({
                     {plainRefusal(formView.failure.error).message}
                   </div>
                 )}
+{(() => {
+                const designerEl = (
                 <ObjectFormDesigner
                   draft={shownDraft}
                   objectName={current.name}
@@ -7821,6 +7904,16 @@ export function DataPillar({
                   draftMarkedFields={agentMarkedFields}
                   formView={formViewLayout}
                 />
+                );
+                return formCodePane.held ? (
+                  <div className="flex min-h-0 min-w-0 flex-1" data-testid="form-code-dock">
+                    <div className="flex min-w-0 flex-1 flex-col">{designerEl}</div>
+                    <StudioCodePane pane={formCodePane} locale={locale} readOnly={formViewReadOnly} />
+                  </div>
+                ) : (
+                  designerEl
+                );
+              })()}
                 </>
               ) : (
               <>

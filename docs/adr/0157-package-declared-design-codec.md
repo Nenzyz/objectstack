@@ -55,7 +55,7 @@ An item whose holder registered no codec answers the named refusal `NO_CODEC`, a
 
 ### D5. The designer, in dev
 
-When `source` answers for an item, Studio shows a docked TypeScript pane beside the canvas. Every canvas edit to a codec-held item flows canvas → draft → `apply` → pane text (and file, on Save). Per operator decision D1, in dev **Publish is disabled for a codec-held item**: the file is the sink, and a published overlay would silently shadow it. A pane edit flows `evaluate` → draft → Save → `write`. After the dev server serves a body equal to the draft, the designer discards the draft.
+When `source` answers for an item, Studio shows a docked TypeScript pane beside the canvas. Every canvas edit to a codec-held item flows canvas → draft → `apply` → pane text (and file, on Save). Per operator decision D1, in dev **Publish is disabled for a codec-held item**: the file is the sink, and a published overlay would silently shadow it. A pane edit flows `evaluate` → draft → Save → `write`. On the Data → Form tab the same loop runs over the form view's buffer, whose body, as the codec sees it, is `{ form: { sections } }`. After the dev server serves a body equal to the draft, the designer discards the draft.
 
 ### D6. Dev reload is hybrid
 
