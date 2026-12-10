@@ -9,20 +9,20 @@
 import * as React from 'react';
 
 /**
- * ADR-0157 / operator decision D1: while an item is codec-held and carries an unpublished edit, the surface's
- * Publish is disabled for it: the file is the sink, and a published overlay would silently shadow the source.
- * The designer that holds the item reports through this; the surface that owns Publish reads the union.
+ * ADR-0157 / operator decision D1: a codec-held item's drafts are never published: the file is the sink, and a
+ * published overlay would silently shadow the source. The surface that owns Publish blocks it while such an item
+ * has a pending draft. Held-ness is a fact about the item, so it is NOT cleared when the designer unmounts;
+ * the designer reports what it learned, and the surface keeps it.
  */
 export type RegisterCodeHeld = (key: string, held: boolean) => void;
 
 export const StudioCodeHeldContext = React.createContext<RegisterCodeHeld | null>(null);
 
-/** Report `held` for `key` while mounted; clears on change and on unmount. */
+/** Report whether the item `key` (`type:name`) is codec-held. Never un-reports on unmount. */
 export function useReportCodeHeld(key: string, held: boolean): void {
   const register = React.useContext(StudioCodeHeldContext);
   React.useEffect(() => {
     if (!register || !key) return;
     register(key, held);
-    return () => register(key, false);
   }, [register, key, held]);
 }

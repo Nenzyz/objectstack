@@ -12,13 +12,13 @@
 import '@testing-library/jest-dom/vitest';
 import * as React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { I18nProvider } from '@object-ui/i18n';
 import '@objectstack/lint';
 
 const PACKAGE_ID = 'com.acme.app';
-const codec = vi.hoisted(() => ({ held: true }));
+const codec = vi.hoisted(() => ({ held: true, ledger: ['p1'] as string[], heldNames: ['p1'] as string[] }));
 
 vi.mock('./packages-io', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
@@ -43,7 +43,7 @@ window.matchMedia = ((query: string) => ({ matches: false, media: query, onchang
 (globalThis as unknown as { ResizeObserver: unknown }).ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
-const NAV = [{ id: 'nav_p', type: 'page', pageName: 'p1' }];
+const NAV = [{ id: 'nav_p', type: 'page', pageName: 'p1' }, { id: 'nav_q', type: 'page', pageName: 'p2' }];
 const PAGE = { name: 'p1', label: 'P1', template: 'default', regions: [] };
 
 beforeEach(() => {
@@ -51,15 +51,16 @@ beforeEach(() => {
     const url = new URL(String(input), 'http://localhost');
     const path = url.pathname;
     if (path === '/api/v1/dev/design-source/source') {
-      return codec.held ? json({ ok: true, language: 'typescript', path: 'src/p1.page.ts', text: "page('p1')", packageId: 'fixture.pkg', anchors: [] }) : json({ ok: false, code: 'NO_CODEC' }, 404);
+      const name = url.searchParams.get('name') ?? '';
+      return codec.held && codec.heldNames.includes(name) ? json({ ok: true, language: 'typescript', path: 'src/p1.page.ts', text: "page('p1')", packageId: 'fixture.pkg', anchors: [] }) : json({ ok: false, code: 'NO_CODEC' }, 404);
     }
     if (path === '/api/v1/dev/design-source/evaluate') return json({ ok: true, body: PAGE });
     if (path === '/api/v1/dev/design-source/typings') return json({ ok: true, files: {} });
     if (path.startsWith('/api/v1/dev/')) return json({}, 404);
-    if (path === '/api/v1/meta/_drafts') return json([{ type: 'page', name: 'p1', packageId: PACKAGE_ID }]);
+    if (path === '/api/v1/meta/_drafts') return json(codec.ledger.map((name) => ({ type: 'page', name, packageId: PACKAGE_ID })));
     if (path === '/api/v1/meta/app') return json([{ name: 'acme_app', label: 'Acme' }]);
     if (path === '/api/v1/meta/app/acme_app/layers') return json({ code: null, overlay: null, overlayScope: null, effective: { name: 'acme_app', label: 'Acme', navigation: NAV } });
-    if (path === '/api/v1/meta/page/p1' && url.searchParams.get('state') === 'draft') return json({ success: true, data: { ...PAGE, label: 'P1 draft' } });
+    if (/^\/api\/v1\/meta\/page\/p[12]$/.test(path) && url.searchParams.get('state') === 'draft') return json({ success: true, data: { ...PAGE, name: path.slice(-2), label: 'draft' } });
     if (path.endsWith('/layers')) return json({ code: null, overlay: null, overlayScope: null, effective: PAGE });
     if (/^\/api\/v1\/meta\/[^/]+\/[^/]+$/.test(path)) return json({}, 404);
     return json([]);
@@ -67,10 +68,10 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-function renderWorkbench() {
+function renderWorkbench(surface = 'p1') {
   return render(
     <I18nProvider config={{ defaultLanguage: 'en', detectBrowserLanguage: false }} persistLanguage={false}>
-      <MemoryRouter initialEntries={[`/studio/${PACKAGE_ID}/interfaces?surface=page:p1`]}>
+      <MemoryRouter initialEntries={[`/studio/${PACKAGE_ID}/interfaces?surface=page:${surface}`]}>
         <Routes><Route path="/studio/:packageId/:tab" element={<StudioDesignSurface />} /></Routes>
       </MemoryRouter>
     </I18nProvider>,
@@ -80,7 +81,7 @@ const publish = () => screen.getByRole('button', { name: /^Publish/ });
 
 describe('Publish is off for a codec-held item with an unpublished edit (D1, CD-AC6)', () => {
   it('codec-held: Publish is disabled and says the item is edited in source', async () => {
-    codec.held = true;
+    codec.held = true; codec.ledger = ['p1']; codec.heldNames = ['p1'];
     renderWorkbench();
     await screen.findByTestId('studio-code-pane', undefined, { timeout: 8000 });
     await waitFor(() => {
@@ -89,8 +90,37 @@ describe('Publish is off for a codec-held item with an unpublished edit (D1, CD-
     }, { timeout: 8000 });
   });
 
+  it('F1: the block outlives the leaf — opening another item does not release a codec-held draft', async () => {
+    codec.held = true; codec.ledger = ['p1']; codec.heldNames = ['p1'];
+    renderWorkbench('p1');
+    await screen.findByTestId('studio-code-pane', undefined, { timeout: 8000 });
+    await waitFor(() => expect(publish()).toBeDisabled(), { timeout: 8000 });
+    // Move to the other page: the held leaf unmounts, its draft stays on the ledger.
+    fireEvent.click(await screen.findByRole('button', { name: /^p2/ }));
+    await waitFor(() => expect(screen.queryByTestId('studio-code-pane')).toBeNull(), { timeout: 8000 });
+    expect(publish()).toBeDisabled();
+    expect(screen.getByTestId('publish-code-held-reason')).toBeInTheDocument();
+  });
+
+  it('F1: a codec-held draft left on the ledger blocks Publish though its leaf was never opened (reload)', async () => {
+    codec.held = true; codec.ledger = ['p1']; codec.heldNames = ['p1'];
+    renderWorkbench('p2'); // p1 is held and has a draft, but only p2 is open
+    // (An empty ledger also disables Publish, with its own reason: wait for the codec-held one.)
+    await waitFor(() => expect(screen.getByTestId('publish-code-held-reason')).toBeInTheDocument(), { timeout: 8000 });
+    expect(publish()).toBeDisabled();
+    expect(screen.queryByTestId('studio-code-pane')).toBeNull();
+  });
+
+  it('F1 CONTROL: a pending draft of an item with no codec does not block, whichever leaf is open', async () => {
+    codec.held = true; codec.ledger = ['p2']; codec.heldNames = ['p1'];
+    renderWorkbench('p1');
+    await screen.findByTestId('studio-code-pane', undefined, { timeout: 8000 });
+    await waitFor(() => expect(publish()).toBeEnabled(), { timeout: 8000 });
+    expect(screen.queryByTestId('publish-code-held-reason')).toBeNull();
+  });
+
   it('CONTROL — no codec, the same pending draft: Publish is enabled', async () => {
-    codec.held = false;
+    codec.held = false; codec.ledger = ['p1'];
     renderWorkbench();
     await waitFor(() => expect(publish()).toBeEnabled(), { timeout: 8000 });
     expect(screen.queryByTestId('studio-code-pane')).toBeNull();

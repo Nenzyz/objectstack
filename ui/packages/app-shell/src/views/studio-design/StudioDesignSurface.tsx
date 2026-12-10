@@ -817,20 +817,13 @@ function StudioDesignSurfaceBody({ aiSlot, area }: StudioDesignSurfaceProps): Re
   const holdsPackage = routeHoldsPackage(packageId, draftScope);
   // A read-only base with no pair has nothing of its own to publish.
   const publishReadOnly = readOnly && pairId === null;
-  // ADR-0157 / D1 — an item the package's design codec holds writes to source, so while one carries an edit
-  // Publish is off for it. The designer that holds the item reports it (`useReportCodeHeld`).
-  const [codeHeldKeys, setCodeHeldKeys] = React.useState<ReadonlySet<string>>(() => new Set());
+  // ADR-0157 / D1 — an item the package's design codec holds is written to source, so its drafts are never
+  // published. Held-ness is a fact about the ITEM (what the designer or a probe of the dev door learned), kept
+  // while the item has a pending draft: it does not follow which leaf is open.
+  const [heldItems, setHeldItems] = React.useState<ReadonlyMap<string, boolean>>(() => new Map());
   const registerCodeHeld = React.useCallback<RegisterCodeHeld>((key, held) => {
-    setCodeHeldKeys((prev) => {
-      if (prev.has(key) === held) return prev;
-      const next = new Set(prev);
-      if (held) next.add(key);
-      else next.delete(key);
-      return next;
-    });
+    setHeldItems((prev) => (prev.get(key) === held ? prev : new Map(prev).set(key, held)));
   }, []);
-  const codeHeldBlocksPublish = codeHeldKeys.size > 0;
-  const publishBlocked = publishReadOnly || codeHeldBlocksPublish;
   const customizeWalled = useCustomizeDoorWalled();
   const ensurePairPackage = React.useCallback(async (): Promise<EnsuredCustomizationPackage> => {
     if (packageId === null) throw new Error('No package is open.');
@@ -978,6 +971,26 @@ function StudioDesignSurfaceBody({ aiSlot, area }: StudioDesignSurfaceProps): Re
     refresh: refreshPending,
     behindSave,
   } = usePendingDrafts({ packageId: draftScope, holdsPackage });
+  // D1 — the block is the pending drafts whose item is codec-held. An item the ledger lists that no leaf has told
+  // us about is asked once, of the dev-only door (production answers 404, so nothing is held there).
+  const probedHeldRef = React.useRef(new Set<string>());
+  React.useEffect(() => {
+    for (const e of pendingEntries) {
+      if (e.type !== 'page' && e.type !== 'view') continue;
+      const key = `${e.type}:${e.name}`;
+      if (probedHeldRef.current.has(key) || heldItems.has(key)) continue;
+      probedHeldRef.current.add(key);
+      void (async () => {
+        try {
+          registerCodeHeld(key, !!(await shellClient.designSource(e.type, e.name)));
+        } catch {
+          registerCodeHeld(key, false);
+        }
+      })();
+    }
+  }, [pendingEntries, heldItems, shellClient, registerCodeHeld]);
+  const codeHeldBlocksPublish = pendingEntries.some((e) => heldItems.get(`${e.type}:${e.name}`) === true);
+  const publishBlocked = publishReadOnly || codeHeldBlocksPublish;
   const pendingCount =
     packageId !== null ? feedCount : feedCount === null ? null : pendingEntries.filter(isOrgScopeDraft).length;
 
@@ -3505,9 +3518,8 @@ export function InterfacesPillar({
       setLeafReloadNonce((n) => n + 1);
     },
   });
-  // D1 — a codec-held item that carries an edit is written to source, never published.
-  // `leafDraftStatus` is the pending-drafts ledger's word for this item, which can know of a draft the leaf's own read missed.
-  useReportCodeHeld(current ? leafKeyOf(current) : '', codePane.held && (hasDraft || ifDirty || !!leafDraftStatus));
+  // D1 — the leaf tells the surface its item is codec-held; the surface blocks Publish while that item has a pending draft.
+  useReportCodeHeld(current ? leafKeyOf(current) : '', codePane.held);
 
   // objectui#11823 — an `object` leaf's list view: the third buffer, edited in
   // the Properties panel and shown on the canvas, autosaved to the package
@@ -6570,7 +6582,7 @@ export function DataPillar({
       await client.reset('view', formViewId, { state: 'draft', packageId });
     },
   });
-  useReportCodeHeld(formViewId ? `view:${formViewId}` : '', formCodePane.held && (formView.hasDraft || formView.dirty));
+  useReportCodeHeld(formViewId ? `view:${formViewId}` : '', formCodePane.held);
   // Until the buffer loads, the served view's sections, read-only.
   const formViewLayout = formChoice.view
     ? formView.sections && !formViewReadOnly
