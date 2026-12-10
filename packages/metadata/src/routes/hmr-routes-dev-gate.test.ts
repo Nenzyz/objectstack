@@ -59,7 +59,7 @@ function fakeApp() {
         mounted.push({ verb, path });
         handlers.set(`${verb} ${path}`, handler);
     };
-    return { mounted, handlers, get: record('GET'), post: record('POST') };
+    return { mounted, handlers, get: record('GET'), post: record('POST'), put: record('PUT') };
 }
 
 /** Enough MetadataManager for the registrar: it only reads the type registry. */
@@ -216,11 +216,18 @@ describe('[#12140] MetadataPlugin.start() — the plugin honours the gate end to
         return app;
     }
 
-    it('mounts both routes on a development boot', async () => {
+    it('mounts both routes on a development boot (and the ADR-0157 design-source doors beside them)', async () => {
         const app = await startWith('development');
-        expect(app.mounted).toEqual([
+        expect(app.mounted.filter((m) => m.path === ROUTE)).toEqual([
             { verb: 'GET', path: ROUTE },
             { verb: 'POST', path: ROUTE },
+        ]);
+        expect(app.mounted.filter((m) => m.path !== ROUTE).map((m) => `${m.verb} ${m.path}`).sort()).toEqual([
+            'GET /api/v1/dev/design-source/source',
+            'GET /api/v1/dev/design-source/typings',
+            'POST /api/v1/dev/design-source/apply',
+            'POST /api/v1/dev/design-source/evaluate',
+            'PUT /api/v1/dev/design-source/write',
         ]);
     });
 

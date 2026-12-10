@@ -13,6 +13,10 @@ import { Plugin, PluginContext } from '@objectstack/core';
 // are loadable at all.
 import { resolveArtifactPackageOrder, artifactPackageId } from '@objectstack/core';
 import { NodeMetadataManager } from './node-metadata-manager.js';
+import { createDesignCodecRegistry } from './design-codec-registry.js';
+import { createDesignSourceAuthorize } from './routes/design-source-authorize.js';
+import type { DesignSourceDeps } from './routes/design-source-routes.js';
+import type { IAuthService, IDesignCodecRegistry } from '@objectstack/spec/contracts';
 import { MemoryLoader } from './loaders/memory-loader.js';
 import { PACKAGE_SLOTTED_STORE_TYPES, bundleEntryKey, isBundledStoreType, storedItemPackageId } from './package-slotted-store.js';
 import { DEFAULT_METADATA_TYPE_REGISTRY, judgeCollectionItemOwnerStamp, OWNER_STAMP_JUDGED_COLLECTIONS } from '@objectstack/spec/kernel';
@@ -749,6 +753,8 @@ export class MetadataPlugin implements Plugin {
      * be captured at init time instead of arriving at teardown time.
      */
     private initCtx?: PluginContext;
+    /** [ADR-0157] The `design-codec` service; created in `init()`. */
+    private designCodecRegistry?: IDesignCodecRegistry;
     /**
      * The most recently parsed artifact metadata (the plural-field record:
      * `objects`, `views`, `data`, …). Carried on the `metadata:reloaded`
@@ -828,6 +834,11 @@ export class MetadataPlugin implements Plugin {
 
         // Register Metadata Manager as the primary metadata service provider.
         ctx.registerService('metadata', this.manager);
+
+        // [ADR-0157] The `design-codec` registry: where a package registers the codec the dev-only
+        // design-source doors call. Always registered (a plain object); empty unless a package fills it.
+        this.designCodecRegistry = createDesignCodecRegistry();
+        ctx.registerService('design-codec', this.designCodecRegistry);
 
         // Register metadata system objects via the manifest service (if available).
         // MetadataPlugin may init before ObjectQLPlugin, so wrap in try/catch.
@@ -1014,7 +1025,17 @@ export class MetadataPlugin implements Plugin {
                 // `null` when the environment gate refused: nothing was
                 // mounted, so there is no hub, no POST handler to wire, and
                 // nothing to broadcast to.
-                const hub = registerMetadataHmrRoutes(httpServer.getRawApp(), this.manager);
+                // [ADR-0157] The design-source doors ride the same registrar, behind the same gate.
+                const designSource: DesignSourceDeps = {
+                    registry: () => this.designCodecRegistry,
+                    resolveHolder: async (type, name) => {
+                        try { return storedItemPackageId(await this.manager.get(type, name)); } catch { return undefined; }
+                    },
+                    authorize: createDesignSourceAuthorize(() => {
+                        try { return ctx.getService<IAuthService>('auth'); } catch { return undefined; }
+                    }),
+                };
+                const hub = registerMetadataHmrRoutes(httpServer.getRawApp(), this.manager, { designSource });
                 // Wire POST → re-load the artifact from disk (when in
                 // local-file artifact mode) so subsequent reads see fresh
                 // metadata. The broadcast happens after the handler returns.

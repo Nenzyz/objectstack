@@ -141,4 +141,69 @@ export const METADATA_ROUTE_LEDGER: readonly MetadataRouteLedgerEntry[] = [
             + 'closes the door instead of putting a lock on it, because promoting a build-tool loopback into an '
             + 'authenticated production surface would widen what this endpoint is rather than harden it.',
     },
+    {
+        route: 'GET /api/v1/dev/design-source/typings',
+        family: 'design-source',
+        mountedIn: 'routes/design-source-routes.ts',
+        disposition: 'server-only',
+        note:
+            '[ADR-0157] the codec\'s `.d.ts` files for a package. A dev-only door for Studio\'s code pane: not SDK surface, `@objectstack/client` builds no '
+            + 'such URL. POSTURE: mounted by `registerMetadataHmrRoutes` behind the same `isDevMetadataEndpointEnabled` '
+            + 'gate, so it exists only under an explicit `NODE_ENV=development` and on no production-shaped boot. Because '
+            + 'it sits on the raw app handle (outside the REST auth seam) and can read and write source files, every '
+            + 'request is first checked for a platform administrator and refused 401/403 otherwise; no auth service '
+            + 'refuses too. A package with no registered design codec answers the named refusal NO_CODEC.',
+    },
+    {
+        route: 'GET /api/v1/dev/design-source/source',
+        family: 'design-source',
+        mountedIn: 'routes/design-source-routes.ts',
+        disposition: 'server-only',
+        note:
+            '[ADR-0157] the source file that declares an item. A dev-only door for Studio\'s code pane: not SDK surface, `@objectstack/client` builds no '
+            + 'such URL. POSTURE: mounted by `registerMetadataHmrRoutes` behind the same `isDevMetadataEndpointEnabled` '
+            + 'gate, so it exists only under an explicit `NODE_ENV=development` and on no production-shaped boot. Because '
+            + 'it sits on the raw app handle (outside the REST auth seam) and can read and write source files, every '
+            + 'request is first checked for a platform administrator and refused 401/403 otherwise; no auth service '
+            + 'refuses too. A package with no registered design codec answers the named refusal NO_CODEC.',
+    },
+    {
+        route: 'POST /api/v1/dev/design-source/evaluate',
+        family: 'design-source',
+        mountedIn: 'routes/design-source-routes.ts',
+        disposition: 'server-only',
+        note:
+            '[ADR-0157] the item body a text would produce, or its TypeScript diagnostics. A dev-only door for Studio\'s code pane: not SDK surface, `@objectstack/client` builds no '
+            + 'such URL. POSTURE: mounted by `registerMetadataHmrRoutes` behind the same `isDevMetadataEndpointEnabled` '
+            + 'gate, so it exists only under an explicit `NODE_ENV=development` and on no production-shaped boot. Because '
+            + 'it sits on the raw app handle (outside the REST auth seam) and can read and write source files, every '
+            + 'request is first checked for a platform administrator and refused 401/403 otherwise; no auth service '
+            + 'refuses too. A package with no registered design codec answers the named refusal NO_CODEC.',
+    },
+    {
+        route: 'POST /api/v1/dev/design-source/apply',
+        family: 'design-source',
+        mountedIn: 'routes/design-source-routes.ts',
+        disposition: 'server-only',
+        note:
+            '[ADR-0157] the file text after a canvas edit, spliced by the package\'s codec. A dev-only door for Studio\'s code pane: not SDK surface, `@objectstack/client` builds no '
+            + 'such URL. POSTURE: mounted by `registerMetadataHmrRoutes` behind the same `isDevMetadataEndpointEnabled` '
+            + 'gate, so it exists only under an explicit `NODE_ENV=development` and on no production-shaped boot. Because '
+            + 'it sits on the raw app handle (outside the REST auth seam) and can read and write source files, every '
+            + 'request is first checked for a platform administrator and refused 401/403 otherwise; no auth service '
+            + 'refuses too. A package with no registered design codec answers the named refusal NO_CODEC.',
+    },
+    {
+        route: 'PUT /api/v1/dev/design-source/write',
+        family: 'design-source',
+        mountedIn: 'routes/design-source-routes.ts',
+        disposition: 'server-only',
+        note:
+            '[ADR-0157] the item\'s source file written by the package\'s codec. A dev-only door for Studio\'s code pane: not SDK surface, `@objectstack/client` builds no '
+            + 'such URL. POSTURE: mounted by `registerMetadataHmrRoutes` behind the same `isDevMetadataEndpointEnabled` '
+            + 'gate, so it exists only under an explicit `NODE_ENV=development` and on no production-shaped boot. Because '
+            + 'it sits on the raw app handle (outside the REST auth seam) and can read and write source files, every '
+            + 'request is first checked for a platform administrator and refused 401/403 otherwise; no auth service '
+            + 'refuses too. A package with no registered design codec answers the named refusal NO_CODEC.',
+    },
 ];

@@ -68,6 +68,7 @@
  */
 
 import type { MetadataManager } from '../metadata-manager.js';
+import { registerDesignSourceRoutes, type DesignSourceDeps } from './design-source-routes.js';
 
 interface ChangeEvent {
   kind: 'metadata-change';
@@ -162,9 +163,17 @@ export function isDevMetadataEndpointEnabled(
 export function registerMetadataHmrRoutes(
   app: any,
   manager: MetadataManager,
-  options: { path?: string } = {},
+  options: {
+    path?: string;
+    /**
+     * [ADR-0157] When given, the dev-only design-source doors are mounted on the same handle, behind
+     * the same gate (this function returns `null` before reaching them in any other posture).
+     */
+    designSource?: DesignSourceDeps;
+  } = {},
 ): MetadataHmrHub | null {
   if (!isDevMetadataEndpointEnabled()) return null;
+  if (options.designSource) registerDesignSourceRoutes(app, options.designSource);
   const routePath = options.path ?? '/api/v1/dev/metadata-events';
 
   // In-process broadcast hub. Each SSE connection registers a listener;

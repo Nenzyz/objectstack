@@ -49,7 +49,7 @@ import { METADATA_ROUTE_LEDGER } from './metadata-route-ledger.js';
 const SRC_DIR = dirname(fileURLToPath(import.meta.url));
 
 /** The registrar module whose mount calls this census reads. */
-const MOUNT_SOURCES = ['routes/hmr-routes.ts'] as const;
+const MOUNT_SOURCES = ['routes/design-source-routes.ts', 'routes/hmr-routes.ts'] as const;
 
 /** The one module that takes the host app handle and hands it on. */
 const HOST_APP_REACH_FILE = 'plugin.ts';
@@ -332,7 +332,7 @@ describe('metadata mount population', () => {
         ).toEqual([HOST_APP_REACH_FILE]);
     });
 
-    it('routes/hmr-routes.ts is the only file that mounts on a passed-in app handle', () => {
+    it('the HMR and design-source registrars are the only files that mount on a passed-in app handle', () => {
         // The reach check above cannot see a registrar that RECEIVES the handle
         // as a parameter — which is exactly how this package's own mount is
         // written. So the mount SHAPE is swept package-wide too; without this,
@@ -384,7 +384,7 @@ describe('the options.path seam — why the rows are exact', () => {
         }
     });
 
-    it('the sole in-repo caller passes no options', () => {
+    it('the sole in-repo caller passes no `path` option', () => {
         const code = stripComments(readSource(HOST_APP_REACH_FILE));
         const call = /registerMetadataHmrRoutes\s*\(([^;]*)\)\s*;/.exec(code);
         expect(call, 'the registrar call in plugin.ts could not be read').not.toBeNull();
