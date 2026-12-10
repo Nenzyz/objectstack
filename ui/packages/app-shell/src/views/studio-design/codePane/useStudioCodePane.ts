@@ -162,7 +162,7 @@ export function useStudioCodePane(args: UseStudioCodePaneArgs): CodePaneState {
     async (keepPane: boolean): Promise<boolean> => {
       const { client: c, type: ty, name: nm } = live.current;
       if (!c || !ty || !nm) return false;
-      let src: MetadataDesignSource | null = null;
+      let src: MetadataDesignSource | null;
       try {
         // A client with no design-source methods (a host double, an older client) is a client with no source.
         src = await c.designSource(ty, nm);
