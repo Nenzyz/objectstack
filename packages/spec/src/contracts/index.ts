@@ -53,6 +53,8 @@ export * from './core-service-contracts.js';
 // no route, no provider binding and no reader in any repo. The export that is
 // served is the synchronous `GET /api/v1/data/:object/export` door.
 export * from './email-service.js';
+// [ADR-0157] The dev-only package-declared design codec (service name `design-codec`).
+export * from './design-codec.js';
 export * from './sms-service.js';
 export * from './security-service.js';
 export * from './sharing-service.js';
