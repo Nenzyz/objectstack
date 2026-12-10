@@ -85,11 +85,11 @@ describe('MetadataPlugin and the design codec (ADR-0157)', () => {
         expect(((await (await call(app, 'GET', 'source', '?type=view&name=v2')).json()) as any).code).toBe('NO_CODEC');
     });
 
-    it('is admin-only: a signed-in member gets 403, and no auth service never opens the door', async () => {
+    it('is admin-only: a signed-in member gets 403, and no auth service is anonymous: 401 (ADR-0138 D2), never open', async () => {
         const m = await boot('development', member);
         expect((await call(m.app, 'GET', 'source', '?type=view&name=v1')).status).toBe(403);
         const none = await boot('development', undefined);
-        expect((await call(none.app, 'GET', 'source', '?type=view&name=v1')).status).toBe(403);
+        expect((await call(none.app, 'GET', 'source', '?type=view&name=v1')).status).toBe(401);
     });
 
     it('production mounts no design-source door at all', async () => {

@@ -19,7 +19,7 @@ describe('design-source authorize (admin only, fail closed)', () => {
     expect(await createDesignSourceAuthorize(() => withSession({ user: {} }))(req())).toBe('unauthenticated');
   });
   it('no auth service, or one that throws, never opens the door', async () => {
-    expect(await createDesignSourceAuthorize(() => undefined)(req())).toBe('forbidden');
+    expect(await createDesignSourceAuthorize(() => undefined)(req())).toBe('unauthenticated'); // ADR-0138 D2: anonymous is 401, never 403
     expect(await createDesignSourceAuthorize(() => ({ api: { getSession: async () => { throw new Error('x'); } } }) as any)(req())).toBe('unauthenticated');
   });
 });

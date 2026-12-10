@@ -79,7 +79,7 @@ import {
 import { StudioItemTools } from '../item-tools/StudioItemTools.js';
 import { StudioCodePane } from './codePane/StudioCodePane.js';
 import { useStudioCodePane } from './codePane/useStudioCodePane.js';
-import { StudioCodeHeldContext, useReportCodeHeld, type RegisterCodeHeld } from './codePane/codeHeldContext.js';
+import { StudioCodeHeldContext, heldItemKey, useReportCodeHeld, type RegisterCodeHeld } from './codePane/codeHeldContext.js';
 import {
   StudioPendingDraftsContext,
   useStudioItemDraftStatus,
@@ -977,7 +977,7 @@ function StudioDesignSurfaceBody({ aiSlot, area }: StudioDesignSurfaceProps): Re
   React.useEffect(() => {
     for (const e of pendingEntries) {
       if (e.type !== 'page' && e.type !== 'view') continue;
-      const key = `${e.type}:${e.name}`;
+      const key = heldItemKey(e.type, e.name);
       if (probedHeldRef.current.has(key) || heldItems.has(key)) continue;
       probedHeldRef.current.add(key);
       void (async () => {
@@ -989,7 +989,7 @@ function StudioDesignSurfaceBody({ aiSlot, area }: StudioDesignSurfaceProps): Re
       })();
     }
   }, [pendingEntries, heldItems, shellClient, registerCodeHeld]);
-  const codeHeldBlocksPublish = pendingEntries.some((e) => heldItems.get(`${e.type}:${e.name}`) === true);
+  const codeHeldBlocksPublish = pendingEntries.some((e) => heldItems.get(heldItemKey(e.type, e.name)) === true);
   const publishBlocked = publishReadOnly || codeHeldBlocksPublish;
   const pendingCount =
     packageId !== null ? feedCount : feedCount === null ? null : pendingEntries.filter(isOrgScopeDraft).length;
@@ -6582,7 +6582,7 @@ export function DataPillar({
       await client.reset('view', formViewId, { state: 'draft', packageId });
     },
   });
-  useReportCodeHeld(formViewId ? `view:${formViewId}` : '', formCodePane.held);
+  useReportCodeHeld(formViewId ? heldItemKey('view', formViewId) : '', formCodePane.held);
   // Until the buffer loads, the served view's sections, read-only.
   const formViewLayout = formChoice.view
     ? formView.sections && !formViewReadOnly

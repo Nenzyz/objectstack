@@ -26,3 +26,6 @@ export function useReportCodeHeld(key: string, held: boolean): void {
     register(key, held);
   }, [register, key, held]);
 }
+
+/** The key a held item is reported and looked up under: `type` and `name`, never a cache key (a view cache key has its own helper). */
+export const heldItemKey = (type: string, name: string): string => [type, name].join(':');

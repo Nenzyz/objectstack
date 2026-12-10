@@ -115,6 +115,7 @@ describe('#22989 A — `os serve` of a HOST config composes an artifact-less Met
             const app = {
                 get: (p: string) => { routes.push(`GET ${p}`); },
                 post: (p: string) => { routes.push(`POST ${p}`); },
+                put: (p: string) => { routes.push(`PUT ${p}`); },
             };
             const services = new Map<string, unknown>([['http.server', { getRawApp: () => app }]]);
             const ctx: any = {

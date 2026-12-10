@@ -1240,10 +1240,12 @@ export class MetadataClient {
   }
 
   private async designCall(method: 'GET' | 'POST' | 'PUT', path: string, body?: unknown): Promise<Response> {
-    const url = `${this.devBase()}/design-source/${path}`;
+    // Named apart from `save()`'s `url`: the write-door gate resolves a PUT's URL by variable name, and a second
+    // `url` binding in this file would stop it resolving the real object-metadata door.
+    const devDoorUrl = `${this.devBase()}/design-source/${path}`;
     const headers: Record<string, string> = { ...this.headers };
     if (body !== undefined) headers['Content-Type'] = 'application/json';
-    return this.fetchImpl(url, { method, headers, cache: 'no-store', ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
+    return this.fetchImpl(devDoorUrl, { method, headers, cache: 'no-store', ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
   }
 
   /**

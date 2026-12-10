@@ -234,7 +234,7 @@ describe('the draft is discarded only on an exact match (F6, review CD2)', () =>
     await waitFor(() => expect(result.current.held).toBe(true));
     rerender({ draft: { fields: ['y'] }, dirty: true });
     await waitFor(() => expect(f.writes).toHaveLength(1));
-    readServed.mockResolvedValue({ fields: ['y'], description: 'stale' });
+    readServed.mockResolvedValue({ fields: ['y'], description: 'stale' } as unknown as { fields: string[] });
     act(() => f.listeners.forEach((l) => l({ kind: 'reload', reason: 'r', timestamp: 2 })));
     await new Promise((r) => setTimeout(r, 40));
     expect(discardDraft).not.toHaveBeenCalled();

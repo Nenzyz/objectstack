@@ -18,12 +18,12 @@ export function createDesignSourceAuthorize(
 ): (request: Request) => Promise<DesignSourceAuthorization> {
     return async (request) => {
         const auth = getAuthService();
-        if (!auth) return 'forbidden';
+        if (!auth) return 'unauthenticated';
         let session: { user?: { id?: string; isPlatformAdmin?: boolean; role?: string | null } } | null | undefined;
         try {
             let api = auth.api;
             if (!api && typeof auth.getApi === 'function') api = await auth.getApi();
-            if (!api?.getSession) return 'forbidden';
+            if (!api?.getSession) return 'unauthenticated';
             session = await api.getSession(inProcessSessionReadInput(request.headers));
         } catch {
             return 'unauthenticated';
