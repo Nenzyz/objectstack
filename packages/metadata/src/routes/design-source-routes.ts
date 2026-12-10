@@ -6,8 +6,12 @@
  *   GET  /api/v1/dev/design-source/typings?package=   — the codec's `.d.ts` files
  *   GET  /api/v1/dev/design-source/source?type=&name= — the source file that declares the item
  *   POST /api/v1/dev/design-source/evaluate           — { type, name, text } → body | diagnostics
- *   POST /api/v1/dev/design-source/apply              — { type, name, before, after } → text after the edit
- *   PUT  /api/v1/dev/design-source/write              — { type, name, text } → the file written
+ *   POST /api/v1/dev/design-source/apply              — { type, name, before, after, baseText } → text after the edit
+ *   PUT  /api/v1/dev/design-source/write              — { type, name, text, baseText } → the file written
+ *
+ * `baseText` is the source text the caller last read (`source`'s `text`). `apply` and `write` refuse 409
+ * `STALE_SOURCE` when the file is no longer that text (an edit in an IDE), so a Studio write never silently
+ * overwrites a concurrent source edit. Every door also refuses a cross-origin or non-JSON request (CSRF).
  *
  * ## Gate and posture
  *
@@ -58,10 +62,41 @@ type Json = Record<string, unknown>;
 const json = (status: number, body: Json): Response =>
     new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
 const fail = (status: number, code: string, message: string): Response => json(status, { ok: false, code, message });
+const stale = (path: string): Response =>
+    fail(409, 'STALE_SOURCE', `${path} changed since the editor read it; nothing was written`);
 const noCodec = (what: string): Response => fail(404, 'NO_CODEC', `${what} has no design codec`);
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const nonEmpty = (v: unknown): v is string => typeof v === 'string' && v.length > 0;
+
+/**
+ * Refuse a request a browser made on behalf of another origin, and a body that is not JSON (a `text/plain`
+ * POST is a CORS "simple request": no preflight). Requests with no `Origin` (curl, the CLI) pass; the admin
+ * check already ran for them.
+ */
+function crossSiteRefusal(request: Request): Response | null {
+    const site = request.headers.get('sec-fetch-site');
+    if (site === 'cross-site') return fail(403, 'CROSS_ORIGIN', 'cross-site requests to the design-source doors are refused');
+    const origin = request.headers.get('origin');
+    if (origin && origin !== 'null') {
+        let own: string;
+        let theirs: string;
+        try {
+            own = new URL(request.url).host;
+            theirs = new URL(origin).host;
+        } catch {
+            return fail(403, 'CROSS_ORIGIN', 'unreadable Origin');
+        }
+        if (own !== theirs) return fail(403, 'CROSS_ORIGIN', 'the Origin is not this server');
+    } else if (origin === 'null') {
+        return fail(403, 'CROSS_ORIGIN', 'an opaque Origin is refused');
+    }
+    if (request.method === 'POST' || request.method === 'PUT') {
+        const type = request.headers.get('content-type') ?? '';
+        if (!/^application\/json\b/i.test(type)) return fail(415, 'UNSUPPORTED_MEDIA_TYPE', 'the body must be application/json');
+    }
+    return null;
+}
 
 async function readBody(request: Request): Promise<Record<string, unknown> | null> {
     try {
@@ -90,6 +125,10 @@ export function registerDesignSourceRoutes(
         try { verdict = await deps.authorize(request); } catch { verdict = 'forbidden'; }
         if (verdict === 'unauthenticated') return fail(401, 'UNAUTHENTICATED', 'sign in as an administrator');
         if (verdict !== 'ok') return fail(403, 'FORBIDDEN', 'the design-source doors are for platform administrators');
+        // CSRF. The session cookie is the credential, and `evaluate` runs code while `write` writes source, so a
+        // page on another origin (another localhost port is the same SITE for SameSite) must not reach them.
+        const refusal = crossSiteRefusal(request);
+        if (refusal) return refusal;
         try {
             return await handler(request, new URL(request.url));
         } catch (e: any) {
@@ -133,6 +172,8 @@ export function registerDesignSourceRoutes(
         }
         const codec = await codecFor(body.type, body.name);
         if (codec instanceof Response) return codec;
+        // A codec evaluates only an item it locates (ADR-0157: no name reaches it that it did not resolve).
+        if (!(await codec.locate(body.type, body.name))) return noCodec(`${body.type} '${body.name}'`);
         const result = await codec.evaluate(body.type, body.name, body.text);
         return 'diagnostics' in result
             ? json(200, { ok: false, diagnostics: result.diagnostics })
@@ -148,6 +189,8 @@ export function registerDesignSourceRoutes(
         if (codec instanceof Response) return codec;
         const location = await codec.locate(body.type, body.name);
         if (!location) return noCodec(`${body.type} '${body.name}'`);
+        if (typeof body.baseText !== 'string') return fail(400, 'BAD_REQUEST', '`baseText` (the source text the editor last read) is required');
+        if (location.text !== body.baseText) return stale(location.path);
         const result = await codec.applyPatch(body.type, body.name, body.before, body.after);
         return json(200, { ok: true, path: location.path, text: result.text, applied: result.applied, refused: result.refused });
     }));
@@ -159,6 +202,11 @@ export function registerDesignSourceRoutes(
         }
         const codec = await codecFor(body.type, body.name);
         if (codec instanceof Response) return codec;
+        if (typeof body.baseText !== 'string') return fail(400, 'BAD_REQUEST', '`baseText` (the source text the editor last read) is required');
+        // `write` addresses only the file `locate` returns, and only if it is still the file the editor read.
+        const location = await codec.locate(body.type, body.name);
+        if (!location) return noCodec(`${body.type} '${body.name}'`);
+        if (location.text !== body.baseText) return stale(location.path);
         const written = await codec.write(body.type, body.name, body.text);
         return json(200, { ok: true, path: written.path });
     }));

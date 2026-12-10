@@ -58,10 +58,10 @@ function setup(opts: { auth?: 'ok' | 'unauthenticated' | 'forbidden'; env?: stri
     resolveHolder: async (_t, name) => (opts.holders ?? { p1: 'fixture.pkg', p2: 'other.pkg' })[name],
     authorize: async () => opts.auth ?? 'ok',
   }, { env: { NODE_ENV: opts.env ?? 'development' } });
-  const call = async (verb: string, path: string, init?: { query?: string; body?: unknown }) => {
+  const call = async (verb: string, path: string, init?: { query?: string; body?: unknown; headers?: Record<string, string> }) => {
     const h = app.handlers.get(`${verb} /api/v1/dev/design-source/${path}`);
     if (!h) throw new Error(`not mounted: ${verb} ${path}`);
-    const raw = new Request(`${BASE}/${path}${init?.query ?? ''}`, { method: verb, headers: { 'content-type': 'application/json' }, ...(init?.body !== undefined ? { body: JSON.stringify(init.body) } : {}) });
+    const raw = new Request(`${BASE}/${path}${init?.query ?? ''}`, { method: verb, headers: { 'content-type': 'application/json', ...(init?.headers ?? {}) }, ...(init?.body !== undefined ? { body: JSON.stringify(init.body) } : {}) });
     const res = await h({ req: { raw } });
     return { status: res.status, json: (await res.json()) as any };
   };
@@ -95,7 +95,7 @@ describe('design-source doors: production posture (CD-AC1, CD-AC9)', () => {
 describe('design-source doors: admin only', () => {
   it.each([['unauthenticated', 401], ['forbidden', 403]] as const)('%s answers %i on every door and touches nothing', async (auth, status) => {
     const s = setup({ auth });
-    for (const [verb, path, query, body] of [['GET', 'typings', '?package=fixture.pkg'], ['GET', 'source', '?type=page&name=p1'], ['POST', 'evaluate', '', { type: 'page', name: 'p1', text: 'x' }], ['POST', 'apply', '', { type: 'page', name: 'p1', before: {}, after: {} }], ['PUT', 'write', '', { type: 'page', name: 'p1', text: 'x' }]] as const) {
+    for (const [verb, path, query, body] of [['GET', 'typings', '?package=fixture.pkg'], ['GET', 'source', '?type=page&name=p1'], ['POST', 'evaluate', '', { type: 'page', name: 'p1', text: 'x' }], ['POST', 'apply', '', { type: 'page', name: 'p1', before: {}, after: {}, baseText: 'x' }], ['PUT', 'write', '', { type: 'page', name: 'p1', text: 'x', baseText: 'x' }]] as const) {
       const r = await s.call(verb, path, { query, body });
       expect(r.status, `${verb} ${path}`).toBe(status);
     }
@@ -171,14 +171,14 @@ describe('evaluate (CD-AC5, CD-AC7)', () => {
 describe('apply (CD-AC4, CD-AC6)', () => {
   it('answers the text after the edit and does not write the file', async () => {
     const s = setup();
-    const r = await s.call('POST', 'apply', { body: { type: 'page', name: 'p1', before: { rows: ['a'] }, after: { rows: ['z'] } } });
+    const r = await s.call('POST', 'apply', { body: { type: 'page', name: 'p1', before: { rows: ['a'] }, after: { rows: ['z'] }, baseText: "row('a', ['x'])" } });
     expect(r.status).toBe(200);
     expect(r.json).toMatchObject({ text: "row('z', [])", applied: ['rename row'], refused: [], path: 'src/p1.page.ts' });
     expect(s.codec.writes).toEqual([]);
   });
   it('names a refusal with kind, reason and path:line; the text is unchanged', async () => {
     const s = setup();
-    const r = await s.call('POST', 'apply', { body: { type: 'page', name: 'p1', before: {}, after: { computed: true } } });
+    const r = await s.call('POST', 'apply', { body: { type: 'page', name: 'p1', before: {}, after: { computed: true }, baseText: "row('a', ['x'])" } });
     expect(r.status).toBe(200);
     expect(r.json.refused).toEqual([{ kind: 'computed', reason: 'rows are built by .map', path: 'src/p1.page.ts', line: 4 }]);
     expect(r.json.text).toBe("row('a', ['x'])");
@@ -192,23 +192,83 @@ describe('apply (CD-AC4, CD-AC6)', () => {
 describe('write (CD-AC5)', () => {
   it('writes the text through the codec and answers the path', async () => {
     const s = setup();
-    const r = await s.call('PUT', 'write', { body: { type: 'page', name: 'p1', text: "row('q', [])" } });
+    const r = await s.call('PUT', 'write', { body: { type: 'page', name: 'p1', text: "row('q', [])", baseText: "row('a', ['x'])" } });
     expect(r.status).toBe(200);
     expect(r.json).toEqual({ ok: true, path: "src/p1.page.ts" });
     expect(s.files.get('p1')).toBe("row('q', [])");
   });
   it('writes nothing for an item without a codec', async () => {
     const s = setup();
-    const r = await s.call('PUT', 'write', { body: { type: 'page', name: 'p2', text: 'x' } });
+    const r = await s.call('PUT', 'write', { body: { type: 'page', name: 'p2', text: 'x', baseText: '' } });
     expect(r.json.code).toBe('NO_CODEC');
     expect(s.codec.writes).toEqual([]);
   });
   it('a throwing codec answers 500 CODEC_ERROR', async () => {
     const s = setup();
     s.codec.write = () => { throw new Error('disk full'); };
-    const r = await s.call('PUT', 'write', { body: { type: 'page', name: 'p1', text: 'x' } });
+    const r = await s.call('PUT', 'write', { body: { type: 'page', name: 'p1', text: 'x', baseText: "row('a', ['x'])" } });
     expect(r.status).toBe(500);
     expect(r.json).toMatchObject({ code: 'CODEC_ERROR', message: expect.stringContaining('disk full') });
+  });
+});
+
+describe('write and apply refuse a stale base (F2, review CD2)', () => {
+  it('write: the file changed since the pane read it -> 409 STALE_SOURCE, nothing written', async () => {
+    const s = setup();
+    s.files.set('p1', "row('a', ['IDE EDIT'])"); // an edit outside Studio
+    const r = await s.call('PUT', 'write', { body: { type: 'page', name: 'p1', text: "row('q', [])", baseText: "row('a', ['x'])" } });
+    expect(r.status).toBe(409);
+    expect(r.json).toMatchObject({ ok: false, code: 'STALE_SOURCE' });
+    expect(s.codec.writes).toEqual([]);
+    expect(s.files.get('p1')).toBe("row('a', ['IDE EDIT'])");
+  });
+  it('write: the base is required', async () => {
+    const r = await setup().call('PUT', 'write', { body: { type: 'page', name: 'p1', text: 'x' } });
+    expect(r.status).toBe(400);
+    expect(r.json.code).toBe('BAD_REQUEST');
+  });
+  it('apply: a stale base is refused before the codec splices', async () => {
+    const s = setup();
+    s.files.set('p1', "row('a', ['IDE EDIT'])");
+    const r = await s.call('POST', 'apply', { body: { type: 'page', name: 'p1', before: {}, after: { rows: ['z'] }, baseText: "row('a', ['x'])" } });
+    expect(r.status).toBe(409);
+    expect(r.json.code).toBe('STALE_SOURCE');
+  });
+});
+
+describe('write and evaluate only address what the codec locates (F8)', () => {
+  it('a traversal-shaped name that the codec does not locate reaches neither evaluate nor write', async () => {
+    const s = setup({ holders: { '../../x': 'fixture.pkg', p1: 'fixture.pkg' } });
+    const w = await s.call('PUT', 'write', { body: { type: 'page', name: '../../x', text: 'pwn', baseText: '' } });
+    expect(w.json.code).toBe('NO_CODEC');
+    expect(s.codec.writes).toEqual([]);
+    const e = await s.call('POST', 'evaluate', { body: { type: 'page', name: '../../x', text: 'x' } });
+    expect(e.json.code).toBe('NO_CODEC');
+  });
+});
+
+describe('cross-site calls are refused (F3, CSRF)', () => {
+  const body = { type: 'page', name: 'p1', text: "row('q', [])", baseText: "row('a', ['x'])" };
+  it('a POST/PUT that is not application/json is refused 415 (no simple cross-site request)', async () => {
+    const s = setup();
+    const r = await s.call('PUT', 'write', { body, headers: { 'content-type': 'text/plain' } });
+    expect(r.status).toBe(415);
+    expect((await s.call('POST', 'evaluate', { body: { type: 'page', name: 'p1', text: 'x' }, headers: { 'content-type': 'text/plain' } })).status).toBe(415);
+    expect(s.codec.writes).toEqual([]);
+  });
+  it('an Origin that is not the request\'s own is refused 403 on every door', async () => {
+    const s = setup();
+    for (const [verb, path, query, b] of [['GET', 'typings', '?package=fixture.pkg'], ['GET', 'source', '?type=page&name=p1'], ['POST', 'evaluate', '', { type: 'page', name: 'p1', text: 'x' }], ['PUT', 'write', '', body]] as const) {
+      const r = await s.call(verb, path, { query, body: b, headers: { origin: 'http://localhost:9999' } });
+      expect(r.status, `${verb} ${path}`).toBe(403);
+      expect(r.json.code).toBe('CROSS_ORIGIN');
+    }
+    expect((await s.call('GET', 'source', { query: '?type=page&name=p1', headers: { 'sec-fetch-site': 'cross-site' } })).status).toBe(403);
+    expect(s.codec.writes).toEqual([]);
+  });
+  it('the same origin is admitted', async () => {
+    const s = setup();
+    expect((await s.call('GET', 'source', { query: '?type=page&name=p1', headers: { origin: 'http://localhost' } })).status).toBe(200);
   });
 });
 

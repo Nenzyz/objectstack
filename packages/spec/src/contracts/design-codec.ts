@@ -24,7 +24,7 @@ export const DESIGN_CODEC_SERVICE = 'design-codec' as const;
 
 type MaybePromise<T> = T | Promise<T>;
 
-/** `.d.ts` text the code pane hands to the editor so a helper call shows its signature. */
+/** Ambient declaration text (`.d.ts`, not source) the code pane hands to the editor so a helper call shows its signature. */
 export interface DesignCodecTypings {
   /** Virtual path → file text, e.g. `{ 'file:///kit.d.ts': 'export declare function section(…): …' }`. */
   files: Record<string, string>;
@@ -105,9 +105,18 @@ export interface IDesignCodec {
   locate(type: string, name: string): MaybePromise<DesignCodecLocation | null>;
   /** Evaluate `text` as the item's module and return the body, or diagnostics. Never writes. */
   evaluate(type: string, name: string, text: string): MaybePromise<DesignCodecEvaluateResult>;
-  /** Apply the difference `before → after` (two evaluated bodies) to the item's source. Never writes. */
+  /**
+   * Apply the difference `before → after` to the item's source. Never writes.
+   * `before` and `after` may be partial bodies (a form view is passed as `{ form: { sections } }`): diff only the
+   * keys you understand. Refusal is all-or-nothing for the caller: when `refused` is non-empty the designer
+   * writes nothing, so return `text` unchanged.
+   */
   applyPatch(type: string, name: string, before: unknown, after: unknown): MaybePromise<DesignCodecPatchResult>;
-  /** Write `text` as the item's source file. */
+  /**
+   * Write `text` as the item's source file. Write ONLY the file `locate(type, name)` returns for the same
+   * item, and reject a `name` you did not resolve yourself (never build a path from it unchecked). The doors
+   * call `locate` first and refuse a write whose base text is stale.
+   */
   write(type: string, name: string, text: string): MaybePromise<DesignCodecWriteResult>;
 }
 
