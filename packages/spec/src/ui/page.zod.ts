@@ -1919,16 +1919,6 @@ function checkPageAppsUnique(apps: readonly string[], ctx: z.RefinementCtx): voi
   });
 }
 
-function checkPageServesUnique(serves: readonly string[], ctx: z.RefinementCtx): void {
-  const seen = new Set<string>();
-  serves.forEach((entry, i) => {
-    if (seen.has(entry)) {
-      ctx.addIssue({ code: 'custom', path: [i], message: `\`${entry}\` is listed twice in \`serves\`. List it once.` });
-    }
-    seen.add(entry);
-  });
-}
-
 export const PageSchema = lazySchema(() => strictObject({
   surface: 'this page',
   history: PAGE_HISTORY,
@@ -2123,7 +2113,7 @@ export const PageSchema = lazySchema(() => strictObject({
    * record page bound to an object ({@link checkPageDefaultPlacement}). The
    * one reading is `pageServesCreate` (`default-record-page.ts`).
    */
-  serves: z.array(z.enum(['create'])).min(1).superRefine(checkPageServesUnique).optional()
+  serves: z.array(z.enum(['create'])).min(1).max(1).optional()
     .describe("What this record page serves beyond viewing and editing a saved record: `['create']` makes it the page its object's New opens, in create mode over a draft record, with Save handing off to the same page on the saved record. Absent, New opens the object's form. Refused on any page that is not a record page bound to an object."),
   apps: z.array(SnakeCaseIdentifierSchema).min(1).superRefine(checkPageAppsUnique).optional()
     .describe("The apps whose routes open this record page for its `object`: inside an app named here, the object's record view (`/apps/<app>/<object>/record/<id>`) opens this page; everywhere else, Setup included, the object's one `isDefault` record page still opens, so the default and an app's page coexist. App names, non-empty and unique. At most one record page per object per app: a second page naming the same app for the same object is refused (by defineStack / os validate, at package registration and at metadata save), naming both pages. Refused on any page that is not a record page bound to an object."),
