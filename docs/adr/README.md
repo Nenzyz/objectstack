@@ -225,6 +225,7 @@ A bare `ADR-0006` names the decision; its current text is [0006-project-environm
 | [ADR-0155](./0155-sharing-scope-share-grants-lower-to-an-engine-internal-semi-join-leaf.md) | The sharing scope's share-grant arm lowers to an engine-internal semi-join leaf over the record-share table,… | Accepted — 2026-11-17, recording the maintainer's answers to questions ①–③… | 2026-11-15 | — | — |
 | [ADR-0156](./0156-compiled-metadata-answer-cache-every-source-counts-its-own-changes.md) | A compiled metadata answer is cached only when every source it reads counts its own changes, and a bound cove… | Accepted — 2026-11-16 — maintainer ruling on #34206, comment 6920925378, v… | 2026-11-16 | — | — |
 | [ADR-0157](./0157-package-declared-design-codec.md) | A package that authors its metadata in TypeScript declares a design codec, a dev-only service the designer ca… | Proposed — 2026-12-10. Fork-only for now (operator decision D4); written s… | 2026-12-10 | — | — |
+| [ADR-0158](./0158-a-record-page-may-serve-create.md) | A record page may serve create: one page per object serves both New and Edit, declared by `serves: ['create']` on the page, | Proposed — 2026-12-11. Fork-only for now (operator decision D4); written so it can be offered upstream later. | 2026-12-11 | — | — |
 
 ## ObjectUI registry — `ui/docs/adr/` (`ui-` prefix)
 
