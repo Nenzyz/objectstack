@@ -146,3 +146,42 @@ describe('F10: nits', () => {
     for (let i = 0; i < 7; i++) expect(await h.row('sys_list_folder', `c${i}`)).toBeUndefined();
   });
 });
+
+describe('F4: declared folders are validated against their object at load (ADR-0159 D4)', () => {
+  it('a declared folder with an unknown field or a dotted related path is logged by name and omitted; valid ones are served', async () => {
+    h = await bootFolderHarness();
+    (h.ql as any).registry.registerItem(
+      'view',
+      {
+        name: OBJ,
+        object: OBJ,
+        listFolders: {
+          good: { label: 'Good', filter: { type: 'a' } },
+          bad_field: { label: 'Bad field', filter: { nope: 1 } },
+          bad_nested: { label: 'Bad nested', filter: { $and: [{ type: 'a' }, { missing: 'x' }] } },
+          kid: { label: 'Kid', parent: 'bad_field', filter: { type: 'b' } },
+          picked: { label: 'Picked', kind: 'static' },
+        },
+      },
+      'name',
+      PKG,
+    );
+    (h.ql as any).registry.registerItem('view', { name: 'ff_fixture_lead', object: 'ff_fixture_lead', listFolders: { dotted: { label: 'Dotted', filter: { 'account.type': 'a' } } } }, 'name', 'app.other');
+    const warn = vi.fn();
+    svc = new ListFolderService({ engine: h.ql as never, expander: h.rules, logger: { warn } as never });
+    h.enforce(svc);
+    const labels = (await svc.list(OBJ, ctxOf('bob'))).map((n) => n.label).sort();
+    expect(labels).toEqual(['Good', 'Kid', 'Picked']); // an orphaned child falls to the top level, as for any unreadable parent
+    expect((await svc.list('ff_fixture_lead', ctxOf('bob'))).map((n) => n.label)).toEqual([]);
+    const named = warn.mock.calls.map((c) => String(c[0]) + JSON.stringify(c[1]));
+    expect(named.some((m) => m.includes(declaredListFolderId(PKG, OBJ, 'bad_field')) && m.includes('nope'))).toBe(true);
+    expect(named.some((m) => m.includes(declaredListFolderId(PKG, OBJ, 'bad_nested')))).toBe(true);
+    expect(named.some((m) => m.includes(declaredListFolderId('app.other', 'ff_fixture_lead', 'dotted')))).toBe(true);
+    // reported once per folder, however many reads
+    const before = warn.mock.calls.length;
+    await svc.list(OBJ, ctxOf('bob'));
+    expect(warn.mock.calls.length).toBe(before);
+    // and the door answers an invalid declared folder as one that does not exist
+    await expect(svc.compose(OBJ, declaredListFolderId(PKG, OBJ, 'bad_field'), ctxOf('bob'))).rejects.toMatchObject({ code: 'NOT_FOUND' });
+  });
+});

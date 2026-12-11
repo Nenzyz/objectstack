@@ -34,6 +34,7 @@ import { declaredListFolderId, listFolderKeyOf, type ListFolder } from '@objects
 import type { FolderGrantExpander } from './list-folder-grants.js';
 import { LIST_FOLDER_OBJECT, LIST_FOLDER_GRANT_OBJECT } from './list-folder-grants.js';
 import { LIST_FOLDER_OVERRIDE_OBJECT } from './list-folder-hooks.js';
+import { validateFolderFilter } from './list-folder-validation.js';
 import type { OptionalSharingLogger } from './logger-shapes.js';
 
 /** The service name on the kernel (`ctx.registerService`), read by the REST door through `kernelServiceProvider`. */
@@ -162,10 +163,30 @@ export class ListFolderService {
       const packageId = String(item._packageId ?? item.packageId ?? '');
       if (!packageId) continue; // a declared folder belongs to a package: no id without one
       for (const [key, def] of Object.entries(folders)) {
-        out.push({ id: declaredListFolderId(packageId, obj, key), object: obj, key, packageId, def: def as ListFolder });
+        const id = declaredListFolderId(packageId, obj, key);
+        if (!this.validDeclared(id, obj, def as ListFolder)) continue;
+        out.push({ id, object: obj, key, packageId, def: def as ListFolder });
       }
     }
     return out;
+  }
+
+  /**
+   * ADR-0159 D4, validation at load: a declared dynamic folder's filter is
+   * checked against its object (unknown field, dotted related path, unresolvable
+   * nested relation). A folder that fails is logged BY NAME, once, and omitted
+   * from every answer, rather than served and refused at every read. Ids are
+   * package-qualified, so two packages declaring the same key never collide.
+   */
+  private validDeclared(id: string, object: string, def: ListFolder): boolean {
+    if (def?.kind === 'static' || typeof this.engine.getSchema !== 'function') return true;
+    const issues = validateFolderFilter(def?.filter, object, (n) => this.engine.getSchema!(n) as never);
+    if (issues.length === 0) return true;
+    if (!this.reportedInvalid.has(id)) {
+      this.reportedInvalid.add(id);
+      this.logger?.warn?.(`[list-folder] the declared folder '${id}' is omitted: its filter is not valid for '${object}' — ${issues.map((i) => `${i.field}: ${i.message}`).join(' ')}`, { folder: id, object });
+    }
+    return false;
   }
 
   /** The declared folder an id names, for the hooks' parent check. */
