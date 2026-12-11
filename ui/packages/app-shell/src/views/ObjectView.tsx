@@ -20,7 +20,8 @@ import { ObjectView as PluginObjectView, ManageViewsDialog } from '@object-ui/pl
 // Plugin registration is handled by the host app (e.g. apps/console/src/main.tsx
 // uses ComponentRegistry.registerLazy so heavy plugins stay code-split).
 // Do NOT add eager `import '@object-ui/plugin-*'` side-effect imports here.
-import { Plus } from 'lucide-react';
+import { Button } from '@object-ui/components';
+import { FolderTree, Plus } from 'lucide-react';
 import { useObjectListFavorite } from '../layout/SidebarItemMenu.js';
 import { useMetaItemRefusal } from '../hooks/useMetaItemRefusal.js';
 import { useTenancyPosture } from '../hooks/useTenancyPosture.js';
@@ -97,6 +98,23 @@ import {
     usePersonalViews,
 } from './personalViews.js';
 import { PersonalViewNameDialog } from './PersonalViewNameDialog.js';
+import { useMetadata } from '../providers/MetadataProvider.js';
+import {
+    FOLDER_URL_PARAM,
+    LIST_FOLDER_OBJECT,
+    builderGroupToCondition,
+    conditionToBuilderGroup,
+    specRulesToCondition,
+    subtreeIds,
+    useListFolders,
+    withFolder,
+    type ListFolder,
+} from './listFolders.js';
+import { ListFolderPanel, type FolderMenuAction } from './ListFolderPanel.js';
+import { ListFolderEditorDialog } from './ListFolderEditorDialog.js';
+import { ListFolderMoveDialog } from './ListFolderMoveDialog.js';
+import { ListFolderAccessDialog } from './ListFolderAccessDialog.js';
+import { folderFilterFields } from './listFolderFilterFields.js';
 import { parseListStateParams } from './userFilterUrlState.js';
 import { FILTER_FOLD_REFUSAL_KEYS } from './viewFilterFold.js';
 
@@ -441,6 +459,9 @@ function ObjectViewInner({ dataSource, objects, onEdit, externalRefreshKey }: Co
     // views below, so the switcher, the pin and the address resolve them like
     // any other view; a reader the server grants nothing reads none.
     const personalViews = usePersonalViews({ dataSource, objectName: objectDef.name, userId: user?.id, perms });
+    // ADR-0159 D11 — the reader's list folders of this object (the tree panel).
+    // An object the server serves none for draws nothing of it (FF-AC12).
+    const listFolders = useListFolders({ dataSource, objectName: objectDef.name, userId: user?.id });
     const personalViewIds = useMemo(
         () => new Set(personalViews.views.map((v) => v.id)),
         [personalViews.views],
@@ -915,6 +936,211 @@ function ObjectViewInner({ dataSource, objects, onEdit, externalRefreshKey }: Co
         ? personalViews.views.find((v) => v.id === personalViewDialog.viewId)
         : undefined;
 
+    // ADR-0159 D11 (FF1b) — the folder tree. Drawn only while the server serves
+    // this reader at least one folder; selection is `?folder=<id>`; the list's
+    // reads then carry it (`withFolder`). A `?folder=` the reader cannot see,
+    // or on an object with no folders, is dropped, never sent.
+    const metadata = useMetadata();
+    const folderParam = searchParams.get(FOLDER_URL_PARAM) ?? undefined;
+    const foldersReady = listFolders.status === 'ready';
+    const hasFolders = foldersReady && listFolders.folders.length > 0;
+    const selectedFolder = foldersReady && folderParam ? listFolders.folders.find((f) => f.id === folderParam) : undefined;
+    const folderGrant = (action: 'create') => !perms.isLoaded || perms.can(LIST_FOLDER_OBJECT, action);
+    const canCreateFolder = foldersReady && folderGrant('create') && listReadable;
+    const awaitingFolders = !!folderParam && listFolders.status === 'loading';
+    const [folderPanelOpen, setFolderPanelOpen] = useState(!!folderParam);
+    const writeFolderParam = useCallback((id: string | undefined) => {
+        setSearchParams((prev) => {
+            const next = new URLSearchParams(prev);
+            if (id) next.set(FOLDER_URL_PARAM, id);
+            else next.delete(FOLDER_URL_PARAM);
+            // The page the reader was on is a page of another list now.
+            next.delete('uf__page');
+            return next;
+        }, { replace: !id });
+    }, [setSearchParams]);
+    useEffect(() => {
+        if (!folderParam) return;
+        if (listFolders.status === 'loading' || listFolders.status === 'off') return;
+        if (!selectedFolder) writeFolderParam(undefined);
+    }, [folderParam, listFolders.status, selectedFolder, writeFolderParam]);
+    const folderDataSource = useMemo(
+        () => withFolder(dataSource, objectDef.name, selectedFolder?.id),
+        [dataSource, objectDef.name, selectedFolder?.id],
+    );
+    const folderFields = useMemo(
+        () => folderFilterFields(objectDef.fields as Record<string, unknown> | undefined, (f) => !perms.isLoaded || perms.checkField(objectDef.name, f, 'read')),
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- the definition and the loaded grants key it
+        [objectDef, perms.isLoaded],
+    );
+    type FolderDialog =
+        | { mode: 'save-as'; group: unknown }
+        | { mode: 'new'; parent?: string }
+        | { mode: 'rename'; folder: ListFolder }
+        | { mode: 'refilter'; folder: ListFolder }
+        | { mode: 'move'; folder: ListFolder }
+        | { mode: 'access'; folder: ListFolder }
+        | { mode: 'share-view'; viewId: string };
+    const [folderDialog, setFolderDialog] = useState<FolderDialog | null>(null);
+    const folderFailed = (err: unknown) => {
+        console.error('[ObjectView] A list folder write failed:', err);
+        toast.error(t('console.listFolders.failed'), {
+            description: err instanceof Error ? err.message : String(err),
+            classNames: { description: 'whitespace-pre-line' },
+        });
+    };
+    /** A folder just made: show the tree on it, and list by it when `select` says so. */
+    const openCreatedFolder = (id: string | undefined, select: boolean) => {
+        setFolderPanelOpen(true);
+        if (select && id) writeFolderParam(id);
+    };
+    const refusedCondition = (reason: string) => {
+        toast.error(t('console.listFolders.notSavable'), {
+            description: reason === 'nested_group' ? t('console.objectView.filterNestedNotSavable') : t('console.listFolders.needsCondition'),
+        });
+    };
+    /** Save as folder: the Filter panel's applied conditions, named by the reader. */
+    const handleSaveAsFolder = async (label: string): Promise<boolean> => {
+        if (folderDialog?.mode !== 'save-as') return false;
+        const lowered = builderGroupToCondition(folderDialog.group);
+        if (!lowered.ok) {
+            refusedCondition(lowered.reason);
+            return false;
+        }
+        try {
+            const id = await listFolders.create({ label, filter: lowered.condition });
+            openCreatedFolder(id, true);
+            return true;
+        } catch (err) {
+            folderFailed(err);
+            return false;
+        }
+    };
+    /** New folder (Add, or "New folder here" under a folder): a name and conditions. */
+    const handleNewFolder = async (label: string, group: unknown): Promise<boolean> => {
+        if (folderDialog?.mode !== 'new') return false;
+        const lowered = builderGroupToCondition(group);
+        if (!lowered.ok) {
+            refusedCondition(lowered.reason);
+            return false;
+        }
+        try {
+            const id = await listFolders.create({ label, filter: lowered.condition, ...(folderDialog.parent ? { parent: folderDialog.parent } : {}) });
+            openCreatedFolder(id, false);
+            return true;
+        } catch (err) {
+            folderFailed(err);
+            return false;
+        }
+    };
+    const handleRefilterFolder = async (group: unknown): Promise<boolean> => {
+        if (folderDialog?.mode !== 'refilter') return false;
+        const lowered = builderGroupToCondition(group);
+        if (!lowered.ok) {
+            refusedCondition(lowered.reason);
+            return false;
+        }
+        try {
+            await listFolders.setFilter(folderDialog.folder.id, lowered.condition);
+            if (folderDialog.folder.id === selectedFolder?.id) setRefreshKey((k) => k + 1);
+            return true;
+        } catch (err) {
+            folderFailed(err);
+            return false;
+        }
+    };
+    /** Share my view: snapshot a personal view's filter and columns into a dynamic folder (ADR-0159 cut 1). */
+    const handleShareView = async (label: string): Promise<boolean> => {
+        if (folderDialog?.mode !== 'share-view') return false;
+        const view = personalViews.views.find((v) => v.id === folderDialog.viewId);
+        if (!view) return false;
+        const lowered = specRulesToCondition(view.config.filter);
+        if (!lowered.ok) {
+            toast.error(t('console.listFolders.notSavable'), {
+                description: t('console.listFolders.viewNotShareable', { name: view.label }),
+            });
+            return false;
+        }
+        const viewConfig: Record<string, unknown> = {};
+        for (const key of ['columns', 'sort', 'grouping'] as const) {
+            if (view.config[key] !== undefined) viewConfig[key] = view.config[key];
+        }
+        try {
+            await listFolders.create({ label, filter: lowered.condition, ...(Object.keys(viewConfig).length > 0 ? { view_config: viewConfig } : {}) });
+            setFolderPanelOpen(true);
+            toast.success(t('console.listFolders.shared', { name: label }));
+            return true;
+        } catch (err) {
+            folderFailed(err);
+            return false;
+        }
+    };
+    const handleFolderAction = async (action: FolderMenuAction, folder: ListFolder) => {
+        try {
+            switch (action) {
+                case 'new':
+                    setFolderDialog({ mode: 'new', parent: folder.id });
+                    return;
+                case 'rename':
+                    setFolderDialog({ mode: 'rename', folder });
+                    return;
+                case 'refilter':
+                    setFolderDialog({ mode: 'refilter', folder });
+                    return;
+                case 'move':
+                    setFolderDialog({ mode: 'move', folder });
+                    return;
+                case 'share':
+                    setFolderDialog({ mode: 'access', folder });
+                    return;
+                case 'copy':
+                    await listFolders.copy(folder.id);
+                    toast.success(t('console.listFolders.copied', { name: folder.label }));
+                    return;
+                case 'favourite':
+                    await listFolders.setFavorite(folder.id, !folder.favorite);
+                    return;
+                case 'hide':
+                    await listFolders.hide(folder.id);
+                    if (folder.id === selectedFolder?.id) writeFolderParam(undefined);
+                    return;
+                case 'delete': {
+                    const confirmed = await confirmHandler(
+                        t('console.listFolders.deleteConfirm', { name: folder.label }),
+                        {
+                            title: t('console.listFolders.deleteTitle'),
+                            confirmText: t('console.objectView.delete'),
+                            cancelText: t('console.objectView.cancel'),
+                        },
+                    );
+                    if (!confirmed) return;
+                    await listFolders.remove(folder.id);
+                    // The selection goes back to All when the deleted folder, or one beneath it, was it.
+                    if (selectedFolder && subtreeIds(listFolders.folders, folder.id).has(selectedFolder.id)) writeFolderParam(undefined);
+                    return;
+                }
+            }
+        } catch (err) {
+            folderFailed(err);
+        }
+    };
+    const folderToggle = hasFolders ? (
+        <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            aria-pressed={folderPanelOpen}
+            aria-label={t('console.listFolders.toggle')}
+            title={t('console.listFolders.toggle')}
+            data-testid="list-folders-toggle"
+            className="h-6 shrink-0 gap-1 rounded-full px-1.5 text-xs font-normal text-muted-foreground shadow-none sm:px-2"
+            onClick={() => setFolderPanelOpen((open) => !open)}
+        >
+            <FolderTree className="h-3.5 w-3.5" aria-hidden="true" />
+            <span className="hidden sm:inline">{t('console.listFolders.toggleShort')}</span>
+        </Button>
+    ) : null;
+
     // Current user — also used below for `{current_user_id}` filter-token
     // substitution. The schema-action handlers (toast/navigate/api/flow/server)
     // now live in the shared `useConsoleActionRuntime` hook (declared earlier).
@@ -1059,6 +1285,9 @@ function ObjectViewInner({ dataSource, objects, onEdit, externalRefreshKey }: Co
             ? (id: string) => setPersonalViewDialog({ mode: 'rename', viewId: id })
             : undefined,
         onDeletePersonalView: personalViewsReady ? (id: string) => { void handleDeletePersonalView(id); } : undefined,
+        onSharePersonalView: personalViewsReady && canCreateFolder
+            ? (id: string) => setFolderDialog({ mode: 'share-view', viewId: id })
+            : undefined,
     });
 
     // objectstack#25992 slice 11a: the column-declaration flags, the held list refs and
@@ -1099,6 +1328,7 @@ function ObjectViewInner({ dataSource, objects, onEdit, externalRefreshKey }: Co
             <span className="flex min-w-0 max-w-full items-center gap-1.5 text-base font-semibold" data-testid="list-phone-title">
                 <span className="flex min-w-0">{titleSwitcher}</span>
                 {personalizedMarker}
+                {folderToggle}
             </span>
         ) : null,
         handleListPersonalizationChange,
@@ -1106,6 +1336,9 @@ function ObjectViewInner({ dataSource, objects, onEdit, externalRefreshKey }: Co
         initialUfSelections,
         handleUserFilterSelectionsChange,
         viewPanelFilters,
+        onSaveAsFolder: canCreateFolder && !!activeView && !viewAccess.refusal
+            ? (group) => setFolderDialog({ mode: 'save-as', group })
+            : undefined,
     });
 
     // objectstack#25992 slice 9: the merged views and the plugin's `ObjectViewSchema`
@@ -1168,10 +1401,10 @@ function ObjectViewInner({ dataSource, objects, onEdit, externalRefreshKey }: Co
     const onListViewAction = useCallback<typeof handleViewAction>((...args) => listHandlers.current.handleViewAction(...args), []);
     const onListEdit = useCallback((record: any) => listHandlers.current.onEdit?.(record), []);
     const listView = useMemo(
-        () => refusedViewFace ?? (viewAccess.checking || awaitingPersonalViews ? null : (
+        () => refusedViewFace ?? (viewAccess.checking || awaitingPersonalViews || awaitingFolders ? null : (
             <PluginObjectView
                 schema={objectViewSchema}
-                dataSource={dataSource}
+                dataSource={folderDataSource}
                 views={mergedViews}
                 activeViewId={activeViewId}
                 onViewChange={onListViewChange}
@@ -1183,7 +1416,7 @@ function ObjectViewInner({ dataSource, objects, onEdit, externalRefreshKey }: Co
                 onViewAction={onListViewAction}
             />
         )),
-        [refusedViewFace, viewAccess.checking, awaitingPersonalViews, objectViewSchema, dataSource, mergedViews, activeViewId, onListViewChange, onListEdit, handleRowClick, renderListView, onListCreateView, onListViewAction],
+        [refusedViewFace, viewAccess.checking, awaitingPersonalViews, awaitingFolders, objectViewSchema, folderDataSource, mergedViews, activeViewId, onListViewChange, onListEdit, handleRowClick, renderListView, onListCreateView, onListViewAction],
     );
 
     // The page column — header, list, panels — that the record drawer draws
@@ -1230,6 +1463,7 @@ function ObjectViewInner({ dataSource, objects, onEdit, externalRefreshKey }: Co
                  toolbarBar={toolbarBar}
                  listFavorite={listFavorite}
                  personalizedMarker={personalizedMarker}
+                 folderToggle={folderToggle}
                  foldedHeaderActions={foldedHeaderActions}
              />
 
@@ -1349,6 +1583,17 @@ function ObjectViewInner({ dataSource, objects, onEdit, externalRefreshKey }: Co
 
              {/* 2. Content — Plugin ObjectView with ViewSwitcher + Filter + Sort */}
              <div className="flex-1 overflow-hidden relative flex flex-row">
+                {hasFolders && folderPanelOpen && (
+                    <ListFolderPanel
+                        folders={listFolders.folders}
+                        selectedId={selectedFolder?.id}
+                        onSelect={writeFolderParam}
+                        onHide={() => setFolderPanelOpen(false)}
+                        canCreate={canCreateFolder}
+                        onAdd={() => setFolderDialog({ mode: 'new' })}
+                        onAction={(action, folder) => { void handleFolderAction(action, folder); }}
+                    />
+                )}
                 <div className="flex-1 min-w-0 relative h-full flex flex-col">
                     <div className="flex-1 relative overflow-hidden">
                         {/* objectui#13134 — `listFabClearance`: room at the
@@ -1410,6 +1655,72 @@ function ObjectViewInner({ dataSource, objects, onEdit, externalRefreshKey }: Co
                         : handleSavePersonalView(name))}
                     t={t}
                 />
+                {/* ADR-0159 D11 — the folder dialogs. */}
+                <PersonalViewNameDialog
+                    open={folderDialog?.mode === 'save-as' || folderDialog?.mode === 'rename' || folderDialog?.mode === 'share-view'}
+                    onOpenChange={(open) => { if (!open) setFolderDialog(null); }}
+                    title={folderDialog?.mode === 'rename'
+                        ? t('console.listFolders.menu.rename')
+                        : folderDialog?.mode === 'share-view'
+                            ? t('view.switcher.shareMyView')
+                            : t('list.saveAsFolder')}
+                    initialName={folderDialog?.mode === 'rename'
+                        ? folderDialog.folder.label
+                        : folderDialog?.mode === 'share-view'
+                            ? personalViews.views.find((v) => v.id === folderDialog.viewId)?.label ?? ''
+                            : ''}
+                    onSubmit={async (name) => {
+                        if (folderDialog?.mode === 'rename') {
+                            try {
+                                await listFolders.rename(folderDialog.folder, name);
+                                return true;
+                            } catch (err) {
+                                folderFailed(err);
+                                return false;
+                            }
+                        }
+                        return folderDialog?.mode === 'share-view' ? handleShareView(name) : handleSaveAsFolder(name);
+                    }}
+                    t={t}
+                />
+                <ListFolderEditorDialog
+                    open={folderDialog?.mode === 'new' || folderDialog?.mode === 'refilter'}
+                    onOpenChange={(open) => { if (!open) setFolderDialog(null); }}
+                    mode={folderDialog?.mode === 'refilter' ? 'refilter' : 'new'}
+                    title={folderDialog?.mode === 'refilter' ? t('console.listFolders.menu.refilter') : t('console.listFolders.add')}
+                    initialGroup={folderDialog?.mode === 'refilter'
+                        ? conditionToBuilderGroup(folderDialog.folder.filter) ?? undefined
+                        : readPanelFilters() ?? undefined}
+                    fields={folderFields}
+                    onSubmit={(name, group) => (folderDialog?.mode === 'refilter' ? handleRefilterFolder(group) : handleNewFolder(name, group))}
+                />
+                {folderDialog?.mode === 'move' && (
+                    <ListFolderMoveDialog
+                        open
+                        onOpenChange={(open) => { if (!open) setFolderDialog(null); }}
+                        folder={folderDialog.folder}
+                        folders={listFolders.folders}
+                        onSubmit={async (parent) => {
+                            try {
+                                await listFolders.move(folderDialog.folder.id, parent);
+                                return true;
+                            } catch (err) {
+                                folderFailed(err);
+                                return false;
+                            }
+                        }}
+                    />
+                )}
+                {folderDialog?.mode === 'access' && (
+                    <ListFolderAccessDialog
+                        open
+                        onOpenChange={(open) => { if (!open) setFolderDialog(null); }}
+                        folder={folderDialog.folder}
+                        dataSource={dataSource}
+                        deleteGrant={listFolders.deleteGrant}
+                        ensureMetadataType={metadata.ensureType}
+                    />
+                )}
              </div>
         </div>
     );

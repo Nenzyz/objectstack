@@ -38,7 +38,7 @@ import type { ViewTabItem } from '@object-ui/plugin-view';
 import { resolveViewId } from '@object-ui/core';
 import { useDisplayLocale, pickLocalized } from '@object-ui/i18n';
 import type { useObjectLabel, useObjectTranslation } from '@object-ui/i18n';
-import { BookmarkPlus, Check, ChevronDown, ListOrdered, Pencil, Pin, Plus, Star, Trash2 } from 'lucide-react';
+import { BookmarkPlus, Check, ChevronDown, ListOrdered, Pencil, Pin, Plus, Share2, Star, Trash2 } from 'lucide-react';
 import { viewRowId } from '../utils/viewIdentity.js';
 import { useRecentItems } from '../hooks/useRecentItems.js';
 import { useListViewFavorites, type ListViewFavorites } from '../layout/listViewFavorites.js';
@@ -98,6 +98,8 @@ export interface ObjectViewTitleSwitcherProps {
     onRenamePersonalView?: (viewId: string) => void;
     /** Delete one of the reader's own views. Absent ⇒ not offered. */
     onDeletePersonalView?: (viewId: string) => void;
+    /** Share my view: copy one of the reader's own views into a dynamic folder (ADR-0159 cut 1). Absent ⇒ not offered. */
+    onSharePersonalView?: (viewId: string) => void;
     t: TFn;
 }
 
@@ -135,6 +137,7 @@ export function ObjectViewTitleSwitcher({
     onSavePersonalView,
     onRenamePersonalView,
     onDeletePersonalView,
+    onSharePersonalView,
     t,
 }: ObjectViewTitleSwitcherProps) {
     const [open, setOpen] = useState(false);
@@ -178,6 +181,7 @@ export function ObjectViewTitleSwitcher({
             : t('view.switcher.pin', { defaultValue: 'Pin: open this view by default' });
         const renameLabel = t('view.rename', { defaultValue: 'Rename' });
         const deleteLabel = t('view.deleteView', { defaultValue: 'Delete View' });
+        const shareLabel = t('view.switcher.shareMyView');
         const iconButton = 'flex h-7 w-7 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:text-foreground max-sm:h-11 max-sm:w-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
         // Shown on hover or focus, and always while set, so a starred or pinned
         // view says so without a hover.
@@ -242,6 +246,18 @@ export function ObjectViewTitleSwitcher({
                         )}
                     >
                         <Pin className={cn('h-3.5 w-3.5', isPinned && 'fill-current')} />
+                    </button>
+                )}
+                {view.personal && onSharePersonalView && (
+                    <button
+                        type="button"
+                        data-testid="view-switcher-share"
+                        aria-label={shareLabel}
+                        title={shareLabel}
+                        onClick={() => { onOpenChange(false); onSharePersonalView(view.id); }}
+                        className={cn(iconButton, reveal)}
+                    >
+                        <Share2 className="h-3.5 w-3.5" />
                     </button>
                 )}
                 {view.personal && onRenamePersonalView && (
@@ -421,6 +437,7 @@ export function useObjectViewTitleSwitcher({
     onSavePersonalView,
     onRenamePersonalView,
     onDeletePersonalView,
+    onSharePersonalView,
 }: {
     views: ReturnType<typeof buildViewTabs>;
     savedViews: Parameters<typeof buildViewTabs>[0]['savedViews'];
@@ -446,6 +463,7 @@ export function useObjectViewTitleSwitcher({
     onSavePersonalView?: () => void;
     onRenamePersonalView?: (viewId: string) => void;
     onDeletePersonalView?: (viewId: string) => void;
+    onSharePersonalView?: (viewId: string) => void;
 }) {
     // objectui#12528 — the view's description is shown once. A list face
     // draws it itself, as the info control at the start of its toolbar row
@@ -537,6 +555,7 @@ export function useObjectViewTitleSwitcher({
             onSavePersonalView={onSavePersonalView}
             onRenamePersonalView={onRenamePersonalView}
             onDeletePersonalView={onDeletePersonalView}
+            onSharePersonalView={onSharePersonalView}
             t={t}
         />
     ) : null;

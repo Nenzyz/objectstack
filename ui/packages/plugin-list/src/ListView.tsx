@@ -329,6 +329,14 @@ export interface ListViewProps {
    */
   onFilterChange?: (filters: FilterBuilderRowGroup) => void;
   /**
+   * Save the Filter panel's applied conditions as a list folder (ADR-0159 D11,
+   * FF1b). The host decides whether it offers the act (it owns the folder
+   * door and the reader's grants): absent draws no control. Fires with the
+   * applied group (unfinished rows left out), the same group `onFilterChange`
+   * hands, and only while the panel holds at least one applied condition.
+   */
+  onSaveAsFolder?: (filters: FilterBuilderRowGroup) => void;
+  /**
    * Fires with the view's sort after a builder edit, a header click or a
    * "reset to the view's default".
    *
@@ -2058,6 +2066,7 @@ export const ListView = React.forwardRef<ListViewHandle, ListViewProps>(({
   className,
   onViewChange,
   onFilterChange,
+  onSaveAsFolder,
   onSortChange,
   onGroupingChange,
   onSearchChange,
@@ -7098,6 +7107,22 @@ export const ListView = React.forwardRef<ListViewHandle, ListViewProps>(({
                     if (onFilterChange) onFilterChange(appliedFilterGroup(newFilters));
                   }}
                 />
+                {onSaveAsFolder && appliedPanelFilters.conditions.length > 0 && (
+                  <div className="flex justify-end border-t pt-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      data-testid="filter-save-as-folder"
+                      onClick={() => {
+                        setShowFilters(false);
+                        onSaveAsFolder(appliedPanelFilters);
+                      }}
+                    >
+                      {t('list.saveAsFolder')}
+                    </Button>
+                  </div>
+                )}
               </div>
             </PopoverContent>
           </Popover>

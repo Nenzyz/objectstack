@@ -88,6 +88,7 @@ export function ObjectViewPageHeader({
     toolbarBar,
     listFavorite,
     personalizedMarker,
+    folderToggle,
     foldedHeaderActions,
 }: {
     objectDef: ConsoleObjectViewProps['objects'][number];
@@ -116,6 +117,8 @@ export function ObjectViewPageHeader({
      * header's badge slot, beside the title, in both of the header's faces.
      */
     personalizedMarker: ReactNode;
+    /** The folder tree's toolbar toggle (ADR-0159 D11); `null` where the object has no folders. */
+    folderToggle?: ReactNode;
     foldedHeaderActions: ReturnType<typeof useObjectViewHeaderChrome>['foldedHeaderActions'];
 }) {
     const pluralLabel = objectPluralLabel(objectDef);
@@ -141,7 +144,7 @@ export function ObjectViewPageHeader({
                  // (objectui#12606).
                  // objectstack#28950 — and, before it, the 「Personalized」
                  // marker while the reader's list differs from the view.
-                 badge={<>{personalizedMarker}<ManagedByBadge managedBy={(objectDef as any)?.managedBy} /></>}
+                 badge={<>{personalizedMarker}{folderToggle}<ManagedByBadge managedBy={(objectDef as any)?.managedBy} /></>}
                  subtitle={objectDef.description ? objectDesc(objectDef) : undefined}
                  // `createElement`, not a JSX tag: the looked-up icon is a value,
                  // which react-hooks/static-components refuses in tag position
