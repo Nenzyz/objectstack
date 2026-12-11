@@ -113,6 +113,12 @@ export interface InlineEditContextValue {
   /** True while the record is in inline-edit mode. */
   editing: boolean;
   /**
+   * True when the session is a CREATE (ADR-0158): there is no saved record, the
+   * session starts already editing, and `cancel()` / `reset()` clear the draft
+   * without leaving edit mode (the host decides where Cancel goes).
+   */
+  creating: boolean;
+  /**
    * Whether inline editing is allowed at all for this record — the object
    * lifecycle / permission gate, decided by the host. When false, `enter()`
    * is a no-op and consumers must not surface the edit affordance.
@@ -341,6 +347,11 @@ export interface InlineEditProviderProps {
   approvalRecallDrawnByHost?: boolean;
   /** Optional human-readable lock reason, surfaced as the band tooltip. */
   lockedReason?: string;
+  /**
+   * The session is a create (ADR-0158): it starts editing and never leaves edit
+   * mode on its own. Omitted ⇒ `false` ⇒ an edit session exactly as before.
+   */
+  creating?: boolean;
   children: React.ReactNode;
 }
 
@@ -353,13 +364,15 @@ export const InlineEditProvider: React.FC<InlineEditProviderProps> = ({
   approvalIsSubmitter,
   approvalRecallDrawnByHost = false,
   lockedReason,
+  creating = false,
   children,
 }) => {
   // A locked record always has an approval running; the converse is what
   // #2902 added. Defaulting this way means an un-migrated host keeps its
   // previous behavior with no code change.
   const pending = approvalPending ?? locked;
-  const [editing, setEditing] = React.useState(false);
+  const [editingState, setEditing] = React.useState(false);
+  const editing = creating || editingState;
   const [draft, setDraft] = React.useState<Record<string, any>>({});
   const [autoFocusField, setAutoFocusField] = React.useState<string | null>(null);
   const [saving, setSaving] = React.useState(false);
@@ -389,7 +402,7 @@ export const InlineEditProvider: React.FC<InlineEditProviderProps> = ({
   // successful save — and so the two can diverge later without touching callers.
   const teardown = React.useCallback(() => {
     setDraft({});
-    setEditing(false);
+    setEditing(false); // a create stays editing: `editing` reads `creating` first
     setAutoFocusField(null);
     setSaving(false);
     setError(null);
@@ -399,6 +412,7 @@ export const InlineEditProvider: React.FC<InlineEditProviderProps> = ({
   const value = React.useMemo<InlineEditContextValue>(
     () => ({
       editing,
+      creating,
       canEdit,
       locked,
       approvalPending: pending,
@@ -420,7 +434,7 @@ export const InlineEditProvider: React.FC<InlineEditProviderProps> = ({
       setError,
       setFieldErrors,
     }),
-    [editing, canEdit, locked, pending, approvalReadAnswered, approvalProgress, approvalIsSubmitter, approvalRecallDrawnByHost, lockedReason, draft, autoFocusField, saving, error, fieldErrors, enter, setField, teardown],
+    [editing, creating, canEdit, locked, pending, approvalReadAnswered, approvalProgress, approvalIsSubmitter, approvalRecallDrawnByHost, lockedReason, draft, autoFocusField, saving, error, fieldErrors, enter, setField, teardown],
   );
 
   return <InlineEditContext.Provider value={value}>{children}</InlineEditContext.Provider>;
