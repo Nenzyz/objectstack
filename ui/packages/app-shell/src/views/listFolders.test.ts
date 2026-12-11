@@ -177,4 +177,16 @@ describe('withFolder', () => {
     const ds = { find: vi.fn() } as never;
     expect(withFolder(ds, 'crm_lead', undefined)).toBe(ds);
   });
+
+  it('stamps the folder on the group-header query of the listed object only (R2)', async () => {
+    const qgh = vi.fn(async (_r: string, _q: unknown, _o?: unknown) => []);
+    const ds = { find: vi.fn(), queryGroupHeaders: qgh } as never;
+    const scoped = withFolder(ds, 'crm_lead', 'f1') as unknown as { queryGroupHeaders: typeof qgh };
+    await scoped.queryGroupHeaders('crm_lead', { groupBy: ['status'] });
+    await scoped.queryGroupHeaders('other', { groupBy: ['status'] });
+    expect(qgh.mock.calls).toEqual([
+      ['crm_lead', { groupBy: ['status'] }, { folder: 'f1' }],
+      ['other', { groupBy: ['status'] }],
+    ]);
+  });
 });

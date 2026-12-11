@@ -986,9 +986,16 @@ export interface DataSource<T = any> {
    *
    * @param resource - Object name
    * @param query - The compiled header query (`EngineAggregateOptions`)
+   * @param options - `folder`: the list folder the headers are scoped to
+   *   (ADR-0159 D2), sent as `?folder=<id>` on the POST — the QueryAST body has
+   *   no slot for it. Absent names no folder.
    * @returns One header row per group, as the platform answers it
    */
-  queryGroupHeaders?(resource: string, query: EngineAggregateOptions): Promise<ListViewGroupHeaderRow[]>;
+  queryGroupHeaders?(
+    resource: string,
+    query: EngineAggregateOptions,
+    options?: { folder?: string },
+  ): Promise<ListViewGroupHeaderRow[]>;
 
   /**
    * Subscribe to mutation events.

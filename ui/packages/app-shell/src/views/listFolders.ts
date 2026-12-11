@@ -115,6 +115,15 @@ export function folderMayDo(folder: ListFolder, action: ListFolderAction): boole
   return folder.actions.includes(action);
 }
 
+/**
+ * May a new or moved folder sit under this one? A declared folder takes children
+ * (ADR-0159 D1); a stored one only from a reader who may change it, which the
+ * server's `actions` say (a parent the caller cannot change is refused).
+ */
+export function folderMayParent(folder: ListFolder): boolean {
+  return folder.declared || folderMayDo(folder, 'rename') || folderMayDo(folder, 'move');
+}
+
 const byLabel = (a: ListFolder, b: ListFolder) => a.label.localeCompare(b.label) || a.id.localeCompare(b.id);
 
 /**
@@ -367,6 +376,13 @@ export function withFolder(dataSource: DataSource, objectName: string, folderId:
       if (prop === 'find' && typeof value === 'function') {
         return (resource: string, params?: QueryParams) =>
           (value as (r: string, p?: QueryParams) => unknown).call(target, resource, resource === objectName ? { ...params, folder: folderId } : params);
+      }
+      if (prop === 'queryGroupHeaders' && typeof value === 'function') {
+        // A grouped list's headers and counts are the folder's too (ADR-0159 D2). `aggregate` (charts) is not wrapped.
+        return (resource: string, query: unknown, options?: Record<string, unknown>) =>
+          (value as (...a: unknown[]) => unknown).call(
+            target, resource, query, ...(resource === objectName ? [{ ...options, folder: folderId }] : options === undefined ? [] : [options]),
+          );
       }
       return typeof value === 'function' ? (value as (...a: unknown[]) => unknown).bind(target) : value;
     },

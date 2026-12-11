@@ -2632,7 +2632,7 @@ const zh = {
       toggleShort: "文件夹",
       collapse: "折叠",
       expand: "展开",
-      readOnlyFilter: "此筛选器包含嵌套的分组，筛选器构建器暂时无法编辑。它按保存时的样子显示，不会被修改。",
+      readOnlyFilter: "此筛选器使用了筛选器构建器暂时无法编辑的条件（例如嵌套的分组、NOT、关联字段或不支持的运算符）。它按保存时的样子显示，不会被修改。",
       name: "文件夹名称",
       conditions: "条件",
       needsCondition: "请至少添加一个完整的条件。",

@@ -1681,6 +1681,7 @@ function ObjectViewInner({ dataSource, objects, onEdit, externalRefreshKey }: Co
                         }
                         return folderDialog?.mode === 'share-view' ? handleShareView(name) : handleSaveAsFolder(name);
                     }}
+                    inputLabel={t('console.listFolders.name', { defaultValue: 'Folder name' })}
                     t={t}
                 />
                 <ListFolderEditorDialog

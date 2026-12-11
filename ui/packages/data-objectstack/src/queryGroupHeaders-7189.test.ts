@@ -116,4 +116,39 @@ describe('ObjectStackAdapter.queryGroupHeaders (objectui#7189)', () => {
     expect(posted).toHaveLength(1);
     expect(posted[0].url).toMatch(/\/data\/work_item\/query$/);
   });
+
+  it('sends ?folder=<id> on the POST when the read names a list folder (ADR-0159 D2)', async () => {
+    const { adapter, posted } = makeAdapter({
+      status: 200,
+      body: { success: true, data: { object: 'work_item', records: HEADER_ROWS, total: 5, hasMore: false } },
+    });
+    const query = compileListViewGroupQuery(VIEW);
+    const rows = await adapter.queryGroupHeaders('work_item', query, { folder: 'f_1' });
+    expect(rows).toEqual(HEADER_ROWS);
+    expect(posted).toHaveLength(1);
+    expect(posted[0].method).toBe('POST');
+    expect(new URL(posted[0].url).pathname).toBe('/api/v1/data/work_item/query');
+    expect(new URL(posted[0].url).searchParams.get('folder')).toBe('f_1');
+    expect(posted[0].body).toEqual(JSON.parse(JSON.stringify(query)));
+  });
+
+  it('sends no folder parameter without one', async () => {
+    const { adapter, posted } = makeAdapter({
+      status: 200,
+      body: { success: true, data: { records: [], total: 0 } },
+    });
+    await adapter.queryGroupHeaders('work_item', compileListViewGroupQuery(VIEW));
+    expect(posted[0].url).not.toContain('folder');
+  });
+
+  it('still throws the refusal of a folder-scoped header query', async () => {
+    const { adapter } = makeAdapter({
+      status: 403,
+      body: { success: false, error: { code: 'FORBIDDEN', message: 'no' } },
+    });
+    const error = await adapter
+      .queryGroupHeaders('work_item', compileListViewGroupQuery(VIEW), { folder: 'f_1' })
+      .then(() => null, (e: unknown) => e) as { httpStatus?: number; status?: number } | null;
+    expect(error?.httpStatus ?? error?.status).toBe(403);
+  });
 });

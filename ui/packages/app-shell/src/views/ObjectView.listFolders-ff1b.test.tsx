@@ -379,10 +379,12 @@ describe('FF-AC6 — the folder context menu (dynamic folders)', () => {
     expect(values).not.toContain('f_mine');
     expect(values).not.toContain('f_child');
     expect(values).toContain('');
-    expect(values).toContain('f_shared');
-    fireEvent.change(select, { target: { value: 'f_shared' } });
+    // A folder shared read-only is no parent (the server would refuse it); a declared one is (N4).
+    expect(values).not.toContain('f_shared');
+    expect(values).toContain('pkg:crm:crm_lead:by_status');
+    fireEvent.change(select, { target: { value: 'pkg:crm:crm_lead:by_status' } });
     fireEvent.click(within(dialog).getByTestId('list-folder-move-submit'));
-    await waitFor(() => expect(dataSource.update).toHaveBeenCalledWith('sys_list_folder', 'f_mine', { parent: 'f_shared' }));
+    await waitFor(() => expect(dataSource.update).toHaveBeenCalledWith('sys_list_folder', 'f_mine', { parent: 'pkg:crm:crm_lead:by_status' }));
   });
 
   it('Copy goes through the copy door and Delete through the owner\'s delete door, never the data API\'s', async () => {
@@ -476,6 +478,40 @@ describe('FF-AC7 — favourites', () => {
     const menu = await menuOf('pkg:crm:crm_lead:by_status');
     fireEvent.click(within(menu).getByTestId('list-folder-action-hide'));
     await waitFor(() => expect(dataSource.create).toHaveBeenCalledWith('sys_list_folder_override', { folder: 'pkg:crm:crm_lead:by_status', hidden: true }));
+  });
+});
+
+describe('ADR-0159 D5 / FF-AC8 — Rename on a declared folder', () => {
+  it('an administrator\'s Rename writes label_override on the override row', async () => {
+    server.folders = [{ ...DECLARED, actions: ['copy', 'rename', 'hide'] }];
+    const { dataSource } = mountLeads('/apps/crm/crm_lead/view/v1');
+    await openPanel();
+    const menu = await menuOf('pkg:crm:crm_lead:by_status');
+    fireEvent.click(within(menu).getByTestId('list-folder-action-rename'));
+    const dialog = await screen.findByTestId('personal-view-name-dialog');
+    expect(within(dialog).getByText('Folder name')).toBeInTheDocument();
+    fireEvent.change(within(dialog).getByTestId('personal-view-name-input'), { target: { value: 'Pipeline' } });
+    fireEvent.click(within(dialog).getByTestId('personal-view-name-submit'));
+    await waitFor(() => expect(dataSource.create).toHaveBeenCalledWith('sys_list_folder_override', { folder: 'pkg:crm:crm_lead:by_status', label_override: 'Pipeline' }));
+    expect(dataSource.update).not.toHaveBeenCalledWith('sys_list_folder', expect.anything(), expect.anything());
+  });
+
+  it('is absent for a reader the server lists no rename for', async () => {
+    server.folders = [{ ...DECLARED, actions: ['copy'] }];
+    mountLeads('/apps/crm/crm_lead/view/v1');
+    await openPanel();
+    const menu = await menuOf('pkg:crm:crm_lead:by_status');
+    expect(within(menu).queryByTestId('list-folder-action-rename')).toBeNull();
+    expect(within(menu).queryByTestId('list-folder-action-hide')).toBeNull();
+  });
+});
+
+describe('N4 — parents the server would refuse are not offered', () => {
+  it('"New folder here" is absent on a folder shared read-only', async () => {
+    mountLeads('/apps/crm/crm_lead/view/v1');
+    await openPanel();
+    const menu = await menuOf('f_shared');
+    expect(within(menu).queryByTestId('list-folder-action-new')).toBeNull();
   });
 });
 

@@ -171,6 +171,11 @@ export function ListFolderAccessDialog({ open, onOpenChange, folder, dataSource,
       const created = (await dataSource.create(LIST_FOLDER_GRANT_OBJECT, row)) as { id?: unknown } | undefined;
       const id = typeof created?.id === 'string' ? created.id : undefined;
       if (id) setGrants((prev) => [...(prev ?? []), { id, principal_type: type, principal, access: level }]);
+      else {
+        // The create answered no id: read the grants back rather than leave the row missing until reopening.
+        const res: unknown = await dataSource.find(LIST_FOLDER_GRANT_OBJECT, { $filter: { folder: folder.id }, $top: 500 });
+        setGrants(readGrants(isRecord(res) ? res.data : undefined, folder.id));
+      }
       setPrincipal('');
     });
   const changeLevel = (grant: Grant, next: Level) =>

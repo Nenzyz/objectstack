@@ -2531,7 +2531,7 @@ const ko = {
       toggleShort: "폴더",
       collapse: "접기",
       expand: "펼치기",
-      readOnlyFilter: "이 필터에는 그룹 안의 그룹이 있어 필터 빌더에서 아직 편집할 수 없습니다. 저장된 그대로 표시되며 변경되지 않습니다.",
+      readOnlyFilter: "이 필터에는 필터 빌더에서 아직 편집할 수 없는 조건(그룹 안의 그룹, NOT, 관련 필드, 지원되지 않는 연산자 등)이 있습니다. 저장된 그대로 표시되며 변경되지 않습니다.",
       name: "폴더 이름",
       conditions: "조건",
       needsCondition: "완성된 조건을 하나 이상 추가하세요.",

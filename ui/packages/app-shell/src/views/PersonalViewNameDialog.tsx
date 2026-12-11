@@ -32,10 +32,12 @@ export interface PersonalViewNameDialogProps {
   initialName: string;
   /** Save the name. Resolves whether it was saved; `false` keeps the dialog open. */
   onSubmit: (name: string) => Promise<boolean>;
+  /** The input's label; defaults to "View name" (a folder dialog passes "Folder name"). */
+  inputLabel?: string;
   t: ReturnType<typeof useObjectTranslation>['t'];
 }
 
-export function PersonalViewNameDialog({ open, onOpenChange, title, initialName, onSubmit, t }: PersonalViewNameDialogProps) {
+export function PersonalViewNameDialog({ open, onOpenChange, title, initialName, onSubmit, inputLabel, t }: PersonalViewNameDialogProps) {
   const inputId = useId();
   const [name, setName] = useState(initialName);
   const [submitting, setSubmitting] = useState(false);
@@ -72,7 +74,7 @@ export function PersonalViewNameDialog({ open, onOpenChange, title, initialName,
             void submit();
           }}
         >
-          <Label htmlFor={inputId}>{t('view.switcher.myViewName', { defaultValue: 'View name' })}</Label>
+          <Label htmlFor={inputId}>{inputLabel ?? t('view.switcher.myViewName', { defaultValue: 'View name' })}</Label>
           <Input
             id={inputId}
             autoFocus

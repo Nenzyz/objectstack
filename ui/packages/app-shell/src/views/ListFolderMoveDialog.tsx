@@ -10,7 +10,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Button, Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, Label } from '@object-ui/components';
 import { useObjectTranslation } from '@object-ui/i18n';
-import { subtreeIds, type ListFolder } from './listFolders.js';
+import { folderMayParent, subtreeIds, type ListFolder } from './listFolders.js';
 
 export interface ListFolderMoveDialogProps {
   open: boolean;
@@ -33,7 +33,7 @@ export function ListFolderMoveDialog({ open, onOpenChange, folder, folders, onSu
 
   const options = useMemo(() => {
     const barred = subtreeIds(folders, folder.id);
-    return folders.filter((f) => !barred.has(f.id)).sort((a, b) => a.label.localeCompare(b.label));
+    return folders.filter((f) => !barred.has(f.id) && (f.id === folder.parent || folderMayParent(f))).sort((a, b) => a.label.localeCompare(b.label));
   }, [folders, folder.id]);
 
   const submit = async () => {

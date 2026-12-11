@@ -3126,7 +3126,7 @@ const en = {
       toggleShort: "Folders",
       collapse: "Collapse",
       expand: "Expand",
-      readOnlyFilter: "This filter has groups inside groups, which the filter builder cannot edit yet. It is shown as stored and is never changed.",
+      readOnlyFilter: "This filter uses conditions the filter builder cannot edit yet (such as groups inside groups, a NOT, a related field or an operator it lacks). It is shown as stored and is never changed.",
       name: "Folder name",
       conditions: "Conditions",
       needsCondition: "Add at least one complete condition.",

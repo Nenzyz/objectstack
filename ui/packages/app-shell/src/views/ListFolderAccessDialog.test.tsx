@@ -40,7 +40,7 @@ const DIRECTORY: Record<string, any[]> = {
   sys_business_unit: [{ id: 'b1', name: 'EMEA' }, { id: 'b0', name: 'Root' }],
 };
 
-function mount({ grants = [] as any[], deleteGrant = vi.fn(async () => {}), createFails = false } = {}) {
+function mount({ grants = [] as any[], deleteGrant = vi.fn(async () => {}), createFails = false, createNoId = false } = {}) {
   const rows = grants.map((g) => ({ ...g }));
   const dataSource = {
     find: vi.fn(async (resource: string, _params?: unknown) => {
@@ -51,7 +51,7 @@ function mount({ grants = [] as any[], deleteGrant = vi.fn(async () => {}), crea
       if (createFails) throw new Error('Only the owner may share this folder.');
       const row = { id: 'g_new', ...data };
       rows.push(row);
-      return row;
+      return createNoId ? {} : row;
     }),
     update: vi.fn(async (_r: string, id: string, patch: any) => {
       Object.assign(rows.find((r) => r.id === id) ?? {}, patch);
@@ -101,6 +101,17 @@ describe('ListFolderAccessDialog', () => {
       folder: 'f1', principal_type: 'unit_and_subordinates', principal: 'b0', access: 'edit',
     }));
     await waitFor(() => expect(within(dialog).getByTestId('list-folder-grant-row-g_new')).toHaveTextContent('Root'));
+  });
+
+  it('reads the grants back when the create answers no id (N9)', async () => {
+    const { dataSource } = mount({ createNoId: true });
+    const dialog = await screen.findByTestId('list-folder-access-dialog');
+    fireEvent.change(within(dialog).getByTestId('list-folder-grant-type'), { target: { value: 'team' } });
+    await waitFor(() => expect(within(dialog).getByRole('option', { name: 'Sales team' })).toBeInTheDocument());
+    fireEvent.change(within(dialog).getByTestId('list-folder-grant-principal'), { target: { value: 't1' } });
+    fireEvent.click(within(dialog).getByTestId('list-folder-grant-add'));
+    await waitFor(() => expect(within(dialog).getByTestId('list-folder-grant-row-g_new')).toHaveTextContent('Sales team'));
+    expect(dataSource.find.mock.calls.filter(([r]) => r === 'sys_list_folder_grant')).toHaveLength(2);
   });
 
   it('cannot add before a principal is chosen, and a new kind clears the choice', async () => {

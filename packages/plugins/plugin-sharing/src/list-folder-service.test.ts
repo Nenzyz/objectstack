@@ -86,7 +86,16 @@ describe('the union read (D5, FF-AC8)', () => {
     const node = (await svc.list(OBJ, ctxOf('alice'))).find((n) => n.id === id('by_type_a'))!;
     expect(node.actions).toEqual(['copy']);
     const admin = (await svc.list(OBJ, ctxOf('alice', { systemPermissions: ['manage_list_folders'] }))).find((n) => n.id === id('by_type_a'))!;
-    expect(admin.actions).toEqual(['copy', 'hide']);
+    expect(admin.actions).toEqual(['copy', 'rename', 'hide']);
+  });
+
+  it('Rename on a declared folder is offered to a manage_list_folders holder only, (ADR-0159 D5, FF-AC8)', async () => {
+    await boot();
+    const target = id('by_type_a');
+    const adminCtx = ctxOf('alice', { systemPermissions: ['manage_list_folders'] });
+    expect((await svc.list(OBJ, ctxOf('alice'))).find((n) => n.id === target)!.actions).not.toContain('rename');
+    expect((await svc.list(OBJ, adminCtx)).find((n) => n.id === target)!.actions).toContain('rename');
+    expect((await svc.get(target, adminCtx))!.actions).toContain('rename');
   });
 
   it('serves nested filters as declared; FilterCondition, no flattening (FF-AC11, declared half)', async () => {

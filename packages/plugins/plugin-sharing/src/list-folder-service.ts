@@ -256,11 +256,12 @@ export class ListFolderService {
       declared: true,
       package_id: d.packageId,
       access,
-      // A declared folder is never renamed, re-filtered, moved or deleted by a user; `edit` is member edits of a static one (D5).
+      // A declared folder is never re-filtered, moved or deleted by a user; `edit` is member edits of a static one.
+      // A `manage_list_folders` holder hides it or relabels it (`label_override`, an override row; D5, FF-AC8).
       actions: [
         'copy',
         ...(access === 'edit' && d.def.kind === 'static' ? (['members'] as const) : []),
-        ...(admin ? (['hide'] as const) : []),
+        ...(admin ? (['rename', 'hide'] as const) : []),
       ],
       favorite: false,
       ...(d.def.kind !== 'static' ? { filter: d.def.filter } : {}),

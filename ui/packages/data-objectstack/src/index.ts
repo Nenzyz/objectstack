@@ -5666,6 +5666,27 @@ export class ObjectStackAdapter<T = unknown> implements DataSource<T> {
     };
   }
 
+  /** `POST /data/:object/query?folder=<id>` — the group-header door with a list folder (ADR-0159 D2). */
+  private async rawPostQuery(resource: string, query: unknown, folder: string): Promise<unknown> {
+    const url = `${this.baseUrl}/api/v1/data/${resource}/query?${new URLSearchParams({ folder }).toString()}`;
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (this.token) headers['Authorization'] = `Bearer ${this.token}`;
+    const res = await this.fetchImpl(url, { method: 'POST', headers, body: JSON.stringify(query) });
+    if (!res.ok) {
+      const errorBody = await res.json().catch(() => ({ message: res.statusText }));
+      const envelope = readErrorEnvelope(errorBody);
+      const err = new Error(envelope.message ?? res.statusText) as any;
+      err.status = res.status;
+      err.code = envelope.code;
+      err.httpStatus = res.status;
+      err.details = errorBody?.details ?? errorBody?.error?.details ?? errorBody;
+      throw err;
+    }
+    const body = await res.json();
+    if (body && typeof body.success === 'boolean' && 'data' in body) return body.data;
+    return body;
+  }
+
   /**
    * Make a raw GET request to the data API with `populate` as a URL query param.
    * Used when $expand is needed, since the client SDK's data.find() does not
@@ -7525,9 +7546,15 @@ export class ObjectStackAdapter<T = unknown> implements DataSource<T> {
   async queryGroupHeaders(
     resource: string,
     query: EngineAggregateOptions,
+    options?: { folder?: string },
   ): Promise<ListViewGroupHeaderRow[]> {
     await this.connect();
-    const result: unknown = await this.client.data.query(resource, query as any);
+    const folder = typeof options?.folder === 'string' && options.folder !== '' ? options.folder : undefined;
+    // The list folder (ADR-0159 D2) rides the querystring: the QueryAST body has no slot for it,
+    // and the client SDK's `data.query()` takes none, so a scoped read is the raw POST.
+    const result: unknown = folder
+      ? await this.rawPostQuery(resource, query, folder)
+      : await this.client.data.query(resource, query as any);
     const records = (result as { records?: unknown } | null)?.records;
     if (!Array.isArray(records)) {
       throw new Error(

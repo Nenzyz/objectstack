@@ -25,6 +25,7 @@ import {
   describeCondition,
   favouriteFolders,
   folderMayDo,
+  folderMayParent,
   searchFolderTree,
   type FolderTreeNode,
   type ListFolder,
@@ -76,7 +77,7 @@ export function ListFolderPanel({ folders, selectedId, onSelect, onHide, canCrea
 
   const menuItems = (folder: ListFolder): Array<{ action: FolderMenuAction; label: string; disabled?: boolean }> => {
     const items: Array<{ action: FolderMenuAction; label: string; disabled?: boolean }> = [];
-    if (canCreate) items.push({ action: 'new', label: t('console.listFolders.menu.new') });
+    if (canCreate && folderMayParent(folder)) items.push({ action: 'new', label: t('console.listFolders.menu.new') });
     if (folderMayDo(folder, 'rename')) items.push({ action: 'rename', label: t('console.listFolders.menu.rename') });
     if (folderMayDo(folder, 'refilter') && folder.kind === 'dynamic' && !folder.declared) {
       items.push({ action: 'refilter', label: t('console.listFolders.menu.refilter'), disabled: conditionToBuilderGroup(folder.filter) === null });
