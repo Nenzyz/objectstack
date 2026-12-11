@@ -45,6 +45,11 @@ const OBJECT = {
     name: { type: 'text', label: 'Name', required: true },
     account: { type: 'lookup', label: 'Account', reference_to: 'account' },
     status: { type: 'select', label: 'Status', defaultValue: 'draft', options: [{ value: 'draft', label: 'Draft' }] },
+    // required, not drawn by the page: a hook fills it, so the client must not block on it
+    hooked: { type: 'number', label: 'Hooked', required: true },
+    // required boolean: seeded false by the form, always satisfied
+    approved: { type: 'boolean', label: 'Approved', required: true },
+    code: { type: 'text', label: 'Code', readonly: true },
   },
 };
 const OTHER = { name: 'invoice', label: 'Invoice', fields: { name: { type: 'text', label: 'Name' } } };
@@ -53,7 +58,7 @@ const page = (name: string, object: string, extra: Record<string, unknown> = {})
   name, label: name, type: 'record', object, kind: 'full', isDefault: true,
   regions: [{ name: 'main', components: [
     { type: 'record:highlights', properties: { fields: ['name'] } },
-    { type: 'record:details' },
+    { type: 'record:details', properties: { sections: [{ label: 'Main', fields: ['name', 'account', 'status'] }] } },
     { type: 'record:related_list', properties: { objectName: 'line', relationshipField: 'order' } },
     { type: 'record:activity' },
   ] }],
@@ -364,5 +369,66 @@ describe('review fixes: F1 AI-chat draft, F2 leave guard, F4 pins', () => {
     fireEvent.click(screen.getByTestId('history-back'));
     await screen.findByTestId('list');
     expect(screen.getByTestId('where').textContent).toBe('/apps/sales/order');
+  });
+});
+
+describe('review R1/N13: the client check judges only what the page draws; prefill is writable fields only', () => {
+  it('R1 a required field the page does not draw, and a required boolean, do not block a valid save', async () => {
+    const { ds } = dataSourceOf();
+    mount({ ds, pages: [page('order_record', 'order', { serves: ['create'], regions: [{ name: 'main', components: [
+      { type: 'record:details', properties: { sections: [{ label: 'S', fields: ['name', 'status'] }] } },
+    ] }] })] });
+    await screen.findByTestId('details');
+    fireEvent.change(screen.getByLabelText('name'), { target: { value: 'Deal' } });
+    fireEvent.click(screen.getByRole('button', { name: /save/i }));
+    await screen.findByTestId('saved');
+    expect(ds.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('R1 control: the same required field IS checked when the page draws it', async () => {
+    const { ds } = dataSourceOf();
+    mount({ ds, pages: [page('order_record', 'order', { serves: ['create'], regions: [{ name: 'main', components: [
+      { type: 'record:details', properties: { sections: [{ label: 'S', fields: ['name', 'hooked'] }] } },
+    ] }] })] });
+    await screen.findByTestId('details');
+    fireEvent.change(screen.getByLabelText('name'), { target: { value: 'Deal' } });
+    fireEvent.click(screen.getByRole('button', { name: /save/i }));
+    await screen.findByText(/Hooked is required/);
+    expect(ds.create).not.toHaveBeenCalled();
+  });
+
+  it('N13 a readonly or undeclared key in the query/AI prefill is not sent; a writable one, drawn or not, is', async () => {
+    const { ds } = dataSourceOf();
+    mount({
+      ds, url: '/apps/sales/order/new?code=HACK&account=a1&nope=1',
+      state: { recordFormAiDraft: { values: { code: 'AI', hooked: 7 } } },
+      pages: [page('order_record', 'order', { serves: ['create'], regions: [{ name: 'main', components: [
+        { type: 'record:details', properties: { sections: [{ label: 'S', fields: ['name'] }] } },
+      ] }] })],
+    });
+    await screen.findByTestId('details');
+    fireEvent.change(screen.getByLabelText('name'), { target: { value: 'Deal' } });
+    fireEvent.click(screen.getByRole('button', { name: /save/i }));
+    await screen.findByTestId('saved');
+    expect(ds.create).toHaveBeenCalledWith('order', { status: 'draft', account: 'a1', hooked: 7, name: 'Deal' });
+  });
+
+  it('F2 a successful Save does not ask before the hand-off', async () => {
+    const { ds } = dataSourceOf();
+    const confirm = vi.fn(() => false);
+    Object.defineProperty(window, 'confirm', { configurable: true, writable: true, value: confirm });
+    mount({ ds });
+    await screen.findByTestId('details');
+    fireEvent.change(screen.getByLabelText('name'), { target: { value: 'Deal' } });
+    fireEvent.click(screen.getByRole('button', { name: /save/i }));
+    await screen.findByTestId('saved');
+    const a = document.createElement('a');
+    a.href = '/apps/sales/elsewhere';
+    a.addEventListener('click', (e) => e.preventDefault());
+    document.body.appendChild(a);
+    fireEvent.click(a);
+    expect(confirm).not.toHaveBeenCalled();
+    a.remove();
+    delete (window as any).confirm;
   });
 });

@@ -24,7 +24,6 @@
  * on a saved record in every effect it runs, and a create has none.
  */
 import { useMemo } from 'react';
-import { isMissingForRequired } from '@object-ui/core';
 import { useInlineEdit } from '@object-ui/react';
 import { Empty, EmptyDescription, EmptyTitle } from '@object-ui/components';
 import { Lock } from 'lucide-react';
@@ -37,12 +36,13 @@ import {
   toastRecordSave,
 } from '@object-ui/react';
 import { InlineEditSaveBar } from '@object-ui/plugin-detail';
-import { isRequiredInForm, schemaDefaultValues } from '@object-ui/plugin-form/core';
+import { schemaDefaultValues } from '@object-ui/plugin-form/core';
 import { recordSaveMessage, useLocalization, useObjectLabel, useObjectTranslation } from '@object-ui/i18n';
 import { usePermissions } from '@object-ui/permissions';
 import { servedObjectLabel } from '../hooks/servedObjectLabel.js';
 import { withPageTabsUrlSync } from '../utils/pageTabsUrlSync.js';
 import { pruneRecordPageForCreate } from './recordPageCreateMode.js';
+import { drawnFieldNames, requiredFieldErrors } from './recordCreateValidation.js';
 import { useRegisterUnsavedEdits } from '../chrome/unsavedEdits.js';
 
 export interface RecordCreateViewProps {
@@ -72,6 +72,23 @@ function CreateLeaveGuard({ message }: { message: string }) {
   return null;
 }
 
+/**
+ * The prefill (a query string, an AI chat draft, a related list's parent link)
+ * reduced to fields the user may write: declared on the object, and not
+ * `readonly`, `hidden` or computed. A key the page does not draw is kept, since a
+ * parent link need not be on the page; the server stays the authority.
+ */
+function writableOnly(objectDef: any, prefill: Record<string, unknown> | undefined): Record<string, unknown> {
+  const fields = (objectDef?.fields ?? {}) as Record<string, any>;
+  const out: Record<string, unknown> = {};
+  for (const [name, value] of Object.entries(prefill ?? {})) {
+    const f = fields[name];
+    if (!f || f.readonly || f.readOnly || f.hidden || f.expression || ['formula', 'summary', 'autonumber'].includes(f.type)) continue;
+    out[name] = value;
+  }
+  return out;
+}
+
 export function RecordCreateView({ dataSource, objectName, page, objectDef, prefill, onCreated, onCancel }: RecordCreateViewProps) {
   const { t, language } = useObjectTranslation();
   const { objectLabel } = useObjectLabel();
@@ -81,7 +98,7 @@ export function RecordCreateView({ dataSource, objectName, page, objectDef, pref
   // The draft's base: declared defaults, the prefill over them. Runtime
   // defaults (`NOW()`, CEL) are the server's to resolve at insert, as in the form.
   const values = useMemo(
-    () => ({ ...schemaDefaultValues(objectDef, { currentUserId: perms.userId, homeCurrency }), ...prefill }),
+    () => ({ ...schemaDefaultValues(objectDef, { currentUserId: perms.userId, homeCurrency }), ...writableOnly(objectDef, prefill) }),
     [objectDef, perms.userId, homeCurrency, prefill],
   );
   const drawnPage = useMemo(() => withPageTabsUrlSync(pruneRecordPageForCreate(page), {}) as any, [page]);
@@ -99,20 +116,16 @@ export function RecordCreateView({ dataSource, objectName, page, objectDef, pref
     );
   }
 
-  // Client check before Save (CD-AC16 e): a required field with no value and no
-  // server-resolved default is refused here, beside the field, as edit mode does.
-  // The server's refusal stays the backstop. Fields the user cannot fill (hidden,
-  // read-only, formula) are not asked for.
-  const validate = (draft: Record<string, unknown>) => {
-    const errors: Record<string, string> = {};
-    for (const [name, field] of Object.entries((objectDef?.fields ?? {}) as Record<string, any>)) {
-      if (!isRequiredInForm(field, true) || field.hidden || field.readonly || field.readOnly || field.formula) continue;
-      if (isMissingForRequired(draft[name])) {
-        errors[name] = t('validation.required', { field: field.label ?? name, defaultValue: '{{field}} is required' });
-      }
-    }
-    return Object.keys(errors).length > 0 ? errors : null;
-  };
+  // Client check before Save (CD-AC16 e, ADR-0158 D4.3): only a required field the
+  // page draws and the user can fill; the server's refusal is the backstop.
+  const drawn = useMemo(() => drawnFieldNames(page), [page]);
+  const validate = (draft: Record<string, unknown>) =>
+    requiredFieldErrors({
+      objectDef,
+      draft,
+      drawn,
+      message: (field) => t('validation.required', { field, defaultValue: '{{field}} is required' }),
+    });
   const submit = async (draft: Record<string, unknown>) => dataSource.create(objectName, draft);
   const created = (saved: any) => {
     toastRecordSave(toast, recordSaveMessage(t, { label, objectDef, saved, mode: 'create' }));
