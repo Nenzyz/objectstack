@@ -4069,7 +4069,10 @@ export class ObjectStackAdapter<T = unknown> implements DataSource<T> {
       // interface does not include populate/expand fields.
       if ((params?.$expand && params.$expand.length > 0)
           || (params?.$search != null && String(params.$search).trim() !== '')
-          || params?.$count === false) {
+          || params?.$count === false
+          || (typeof params?.folder === 'string' && params.folder !== '')) {
+        // `folder` (ADR-0159 D2) has no slot in the client SDK's QueryOptions
+        // either, so a read that names one is the raw GET, which sends it.
         // The client SDK's data.find() QueryOptions drops `$search`; route through
         // the raw GET so the term reaches protocol.findData → the metadata-driven
         // search executor (ADR-0061).
@@ -5689,6 +5692,12 @@ export class ObjectStackAdapter<T = unknown> implements DataSource<T> {
     // opt-out is sent: an absent `count` already gets the total.
     if (params.$count === false) {
       queryParams.set('count', 'false');
+    }
+
+    // The list folder (ADR-0159 D2): the server composes the folder's
+    // condition with this read's own filter. Absent names no folder.
+    if (typeof params.folder === 'string' && params.folder !== '') {
+      queryParams.set('folder', params.folder);
     }
 
     // Full-text search (ADR-0061). The server resolves which fields to match

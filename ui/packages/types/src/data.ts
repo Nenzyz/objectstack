@@ -66,6 +66,14 @@ export type { ImportJobStatus, ImportWriteMode, ValidationError };
  */
 export interface QueryParams {
   /**
+   * The list folder the read is narrowed to (ADR-0159 D2): sent to the data
+   * list door as `folder=<id>`, which ANDs the folder's condition with the
+   * read's own `$filter` and the reader's record scope. It narrows and never
+   * widens. Absent for every read that names no folder (nothing is sent).
+   */
+  folder?: string;
+
+  /**
    * Fields to select (projection)
    * @example ['id', 'name', 'email']
    */
