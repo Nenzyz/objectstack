@@ -1,0 +1,421 @@
+// Copyright (c) 2026 ObjectStack. Licensed under the Apache-2.0 license.
+
+/**
+ * [ADR-0159 D2, D5, D10] The list-folder service: the one reader of folders.
+ *
+ * It serves the UNION of a package's declared folders (read from the metadata
+ * registry, never stored) and the caller's readable `sys_list_folder` rows, as
+ * one tree, and composes the condition the `folder=` list door ANDs into a
+ * request. Its answers are the caller's: a folder the caller cannot read is not
+ * listed, and `compose` answers it exactly as it answers an id that does not
+ * exist, so a private folder's existence is not disclosed.
+ *
+ * ## What it never does
+ *
+ *  - Widen a read. The folder's condition is returned for the door to AND with
+ *    the request's own filter, view, RLS and sharing scope; a record the caller
+ *    cannot read through the plain list is never listed by a folder (FF-AC4).
+ *  - Apply a child's condition for a parent: a folder tree is a grouping, not
+ *    an OR of its subtree (D2 step 4).
+ *  - Resolve tokens for the folder's owner: the condition goes back to the door
+ *    unresolved, and the engine resolves `{current_user_id}` for the reader.
+ *
+ * ## Declared folders (D5)
+ *
+ * A declared folder's id is `pkg:<package>:<object>:<key>`. Access is judged at
+ * read time from its `access` list through the same user-scoped graph checks a
+ * grant uses; absent, every member of the organization reads it. An
+ * administrator's `sys_list_folder_override` row hides or relabels it; a row
+ * for an id no enabled package declares is ignored.
+ */
+
+import type { ExecutionContext } from '@objectstack/spec/kernel';
+import { declaredListFolderId, listFolderKeyOf, type ListFolder } from '@objectstack/spec/ui';
+import type { FolderGrantExpander } from './list-folder-grants.js';
+import { LIST_FOLDER_OBJECT } from './list-folder-grants.js';
+import { LIST_FOLDER_OVERRIDE_OBJECT } from './list-folder-hooks.js';
+import type { OptionalSharingLogger } from './logger-shapes.js';
+
+/** The service name on the kernel (`ctx.registerService`), read by the REST door through `kernelServiceProvider`. */
+export const LIST_FOLDER_SERVICE_NAME = 'list-folders';
+
+const SYSTEM_CTX = { isSystem: true, positions: [], permissions: [] } as unknown as ExecutionContext;
+
+export type FolderAccessLevel = 'owner' | 'edit' | 'read';
+
+/** One folder as the tree serves it. */
+export interface ListFolderNode {
+  id: string;
+  object_name: string;
+  label: string;
+  description?: string;
+  /** The parent's id, or `null` at the top level (a parent the caller cannot read is shown as the top level). */
+  parent: string | null;
+  kind: 'dynamic' | 'static';
+  declared: boolean;
+  package_id?: string;
+  /** The caller's access: `owner` of a user folder, `edit`, or `read`. */
+  access: FolderAccessLevel;
+  /** What the caller may do to it; a console offers an action only when it is listed (FF-AC6). */
+  actions: Array<'rename' | 'refilter' | 'move' | 'delete' | 'share' | 'copy' | 'hide' | 'members'>;
+  favorite: boolean;
+  filter?: unknown;
+  view_config?: unknown;
+  owner_id?: string;
+}
+
+/** A refusal the door maps to a status: `NOT_FOUND` 404, `INVALID_REQUEST` 400, `NOT_IMPLEMENTED` 501. */
+export class ListFolderRefusal extends Error {
+  readonly code: 'NOT_FOUND' | 'INVALID_REQUEST' | 'NOT_IMPLEMENTED';
+  readonly status: number;
+  constructor(code: ListFolderRefusal['code'], status: number, message: string) {
+    super(message);
+    this.name = 'ListFolderRefusal';
+    this.code = code;
+    this.status = status;
+  }
+}
+
+interface ServiceEngine {
+  find(object: string, options?: any): Promise<any>;
+  insert(object: string, data: any, options?: any): Promise<any>;
+  update(object: string, data: any, options?: any): Promise<any>;
+  getSchema?(name: string): { fields?: Record<string, any> } | undefined;
+  registry?: { listItems?<T>(type: string, packageId?: string): T[] };
+}
+
+export interface ListFolderServiceOptions {
+  engine: ServiceEngine;
+  expander: FolderGrantExpander;
+  /** The caller's locale resolver for inline label maps and bundle keys; absent: `en`, then the first. */
+  translate?: () => ((key: string, locale: string | undefined) => string | undefined) | undefined;
+  logger?: OptionalSharingLogger;
+}
+
+const isRecord = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);
+const FAVORITES_KEY = (object: string) => `list.folder.favorites.${object}`;
+
+function parseJson(value: unknown): unknown {
+  if (typeof value !== 'string') return value;
+  try {
+    return JSON.parse(value);
+  } catch {
+    return undefined;
+  }
+}
+
+/** An inline locale map, or a plain string, resolved for `locale`: exact, language, `en`, first. */
+function resolveLabel(label: unknown, locale: string | undefined): string {
+  if (typeof label === 'string') return label;
+  if (isRecord(label)) {
+    const lang = locale?.split('-')[0];
+    for (const k of [locale, lang, 'en']) if (k && typeof label[k] === 'string') return label[k] as string;
+    const first = Object.values(label).find((v) => typeof v === 'string');
+    if (typeof first === 'string') return first;
+  }
+  return '';
+}
+
+export class ListFolderService {
+  private readonly engine: ServiceEngine;
+  private readonly expander: FolderGrantExpander;
+  private readonly translate?: ListFolderServiceOptions['translate'];
+  private readonly logger?: OptionalSharingLogger;
+
+  constructor(opts: ListFolderServiceOptions) {
+    this.engine = opts.engine;
+    this.expander = opts.expander;
+    this.translate = opts.translate;
+    this.logger = opts.logger;
+  }
+
+  // ── declared folders ────────────────────────────────────────────────────
+
+  /** Every declared folder of `object` from the enabled packages: the registry hides a disabled package's items. */
+  private declaredOf(object?: string): Array<{ id: string; object: string; key: string; packageId: string; def: ListFolder }> {
+    const items = this.engine.registry?.listItems?.<any>('view') ?? [];
+    const out: Array<{ id: string; object: string; key: string; packageId: string; def: ListFolder }> = [];
+    for (const item of items) {
+      const folders = item?.listFolders;
+      if (!isRecord(folders)) continue;
+      const obj = String(item.object ?? item.name ?? '');
+      if (!obj || (object && obj !== object)) continue;
+      const packageId = String(item._packageId ?? item.packageId ?? '');
+      if (!packageId) continue; // a declared folder belongs to a package: no id without one
+      for (const [key, def] of Object.entries(folders)) {
+        out.push({ id: declaredListFolderId(packageId, obj, key), object: obj, key, packageId, def: def as ListFolder });
+      }
+    }
+    return out;
+  }
+
+  /** The declared folder an id names, for the hooks' parent check. */
+  declared(id: string): { object: string } | undefined {
+    const parts = listFolderKeyOf(id);
+    if (!parts) return undefined;
+    const hit = this.declaredOf(parts.object).find((d) => d.id === id);
+    return hit ? { object: hit.object } : undefined;
+  }
+
+  /** All declared ids, for the boot sweep of overrides and members. */
+  declaredIds(): Set<string> {
+    return new Set(this.declaredOf().map((d) => d.id));
+  }
+
+  private async overrides(): Promise<Map<string, { hidden: boolean; label_override?: string }>> {
+    const rows = (await this.engine.find(LIST_FOLDER_OVERRIDE_OBJECT, { where: {}, limit: 5000, context: SYSTEM_CTX })) as any[];
+    const map = new Map<string, { hidden: boolean; label_override?: string }>();
+    for (const r of rows ?? []) {
+      map.set(String(r.folder), { hidden: r.hidden === true || r.hidden === 1, ...(r.label_override ? { label_override: String(r.label_override) } : {}) });
+    }
+    return map;
+  }
+
+  /** The caller's access to a declared folder, judged now: `undefined` = none. */
+  private async declaredAccess(def: ListFolder, ctx: ExecutionContext): Promise<FolderAccessLevel | undefined> {
+    const userId = ctx?.userId != null ? String(ctx.userId) : undefined;
+    if (!userId) return undefined;
+    if (!def.access || def.access.length === 0) return 'read'; // every member of the organization
+    let level: FolderAccessLevel | undefined;
+    for (const entry of def.access) {
+      const reaches = await this.expander.folderPrincipalReachesUser(
+        { principal_type: entry.principal_type, principal: entry.principal, organization_id: ctx.tenantId ?? null },
+        userId,
+      );
+      if (!reaches) continue;
+      if (entry.access === 'edit') return 'edit';
+      level = 'read';
+    }
+    return level;
+  }
+
+  private declaredNode(
+    d: { id: string; object: string; key: string; packageId: string; def: ListFolder },
+    access: FolderAccessLevel,
+    override: { hidden: boolean; label_override?: string } | undefined,
+    ctx: ExecutionContext,
+  ): ListFolderNode {
+    const translated = this.translate?.()?.(`objects.${d.object}._folders.${d.key}.label`, (ctx as any)?.locale);
+    const label = override?.label_override ?? translated ?? resolveLabel(d.def.label, (ctx as any)?.locale);
+    const admin = Array.isArray((ctx as any)?.systemPermissions) && (ctx as any).systemPermissions.includes('manage_list_folders');
+    return {
+      id: d.id,
+      object_name: d.object,
+      label,
+      ...(d.def.description ? { description: d.def.description } : {}),
+      parent: d.def.parent ? declaredListFolderId(d.packageId, d.object, d.def.parent) : null,
+      kind: (d.def.kind ?? 'dynamic') as 'dynamic' | 'static',
+      declared: true,
+      package_id: d.packageId,
+      access,
+      // A declared folder is never renamed, re-filtered, moved or deleted by a user; `edit` is member edits of a static one (D5).
+      actions: [
+        'copy',
+        ...(access === 'edit' && d.def.kind === 'static' ? (['members'] as const) : []),
+        ...(admin ? (['hide'] as const) : []),
+      ],
+      favorite: false,
+      ...(d.def.kind !== 'static' ? { filter: d.def.filter } : {}),
+      ...(d.def.view_config ? { view_config: d.def.view_config } : {}),
+    };
+  }
+
+  // ── stored folders ──────────────────────────────────────────────────────
+
+  private storedNode(row: any, access: FolderAccessLevel): ListFolderNode {
+    const isOwner = access === 'owner';
+    const kind = row.kind === 'static' ? 'static' : 'dynamic';
+    return {
+      id: String(row.id),
+      object_name: String(row.object_name),
+      label: String(row.label ?? ''),
+      ...(row.description ? { description: String(row.description) } : {}),
+      parent: row.parent != null && row.parent !== '' ? String(row.parent) : null,
+      kind,
+      declared: false,
+      access,
+      actions: [
+        'copy',
+        ...(access === 'owner' || access === 'edit' ? (['rename', 'move'] as const) : []),
+        ...((access === 'owner' || access === 'edit') && kind === 'dynamic' ? (['refilter'] as const) : []),
+        ...((access === 'owner' || access === 'edit') && kind === 'static' ? (['members'] as const) : []),
+        ...(isOwner ? (['delete', 'share'] as const) : []),
+      ],
+      favorite: false,
+      ...(kind === 'dynamic' ? { filter: parseJson(row.filter) } : {}),
+      ...(row.view_config ? { view_config: parseJson(row.view_config) } : {}),
+      ...(row.owner_id != null ? { owner_id: String(row.owner_id) } : {}),
+    };
+  }
+
+  /** The caller's access to each of `rows`, from ownership and the `list_folder` shares that name them. */
+  private async accessOf(rows: any[], ctx: ExecutionContext): Promise<Map<string, FolderAccessLevel>> {
+    const userId = ctx?.userId != null ? String(ctx.userId) : '';
+    const out = new Map<string, FolderAccessLevel>();
+    const foreign = rows.filter((r) => String(r.owner_id) !== userId).map((r) => String(r.id));
+    for (const r of rows) if (String(r.owner_id) === userId) out.set(String(r.id), 'owner');
+    if (foreign.length) {
+      const shares = (await this.engine.find('sys_record_share', {
+        where: { object_name: LIST_FOLDER_OBJECT, record_id: { $in: foreign }, recipient_id: userId },
+        limit: 5000,
+        context: SYSTEM_CTX,
+      })) as any[];
+      for (const s of shares ?? []) {
+        const id = String(s.record_id);
+        if (s.access_level === 'edit') out.set(id, 'edit');
+        else if (!out.has(id)) out.set(id, 'read');
+      }
+      // Readable through the engine but with no share row (a platform administrator's wildcard): read.
+      for (const id of foreign) if (!out.has(id)) out.set(id, 'read');
+    }
+    return out;
+  }
+
+  // ── favourites (D10) ────────────────────────────────────────────────────
+
+  private async readFavorites(object: string, userId: string): Promise<{ ids: Set<string>; unstarred: Set<string>; rowId?: string }> {
+    const rows = (await this.engine.find('sys_user_preference', { where: { user_id: userId, key: FAVORITES_KEY(object) }, limit: 1, context: SYSTEM_CTX })) as any[];
+    const row = rows?.[0];
+    const value = parseJson(row?.value);
+    const ids = new Set<string>(isRecord(value) && Array.isArray(value.ids) ? value.ids.map(String) : Array.isArray(value) ? value.map(String) : []);
+    const unstarred = new Set<string>(isRecord(value) && Array.isArray(value.unstarred) ? value.unstarred.map(String) : []);
+    return { ids, unstarred, ...(row?.id ? { rowId: String(row.id) } : {}) };
+  }
+
+  private async writeFavorites(object: string, userId: string, ids: Set<string>, unstarred: Set<string>, rowId: string | undefined, organizationId?: string | null): Promise<void> {
+    const value = JSON.stringify({ ids: [...ids], unstarred: [...unstarred] });
+    if (rowId) await this.engine.update('sys_user_preference', { value }, { where: { id: rowId }, context: SYSTEM_CTX });
+    else await this.engine.insert('sys_user_preference', { user_id: userId, key: FAVORITES_KEY(object), value, ...(organizationId ? { organization_id: organizationId } : {}) }, { context: SYSTEM_CTX });
+  }
+
+  // ── reads ───────────────────────────────────────────────────────────────
+
+  /** The caller's folder tree of `object`: declared and stored, readable only, as a flat list the console nests by `parent`. */
+  async list(object: string, ctx: ExecutionContext): Promise<ListFolderNode[]> {
+    const userId = ctx?.userId != null ? String(ctx.userId) : undefined;
+    const nodes: ListFolderNode[] = [];
+
+    const overrides = await this.overrides();
+    for (const d of this.declaredOf(object)) {
+      const override = overrides.get(d.id);
+      if (override?.hidden) continue;
+      const access = await this.declaredAccess(d.def, ctx);
+      if (!access) continue;
+      nodes.push(this.declaredNode(d, access, override, ctx));
+    }
+
+    // The caller's own read, through the engine: the owner scope and the sharing scope apply.
+    const rows = (await this.engine.find(LIST_FOLDER_OBJECT, { where: { object_name: object }, limit: 5000, context: ctx })) as any[];
+    const access = await this.accessOf(rows ?? [], ctx);
+    for (const row of rows ?? []) nodes.push(this.storedNode(row, access.get(String(row.id)) ?? 'read'));
+
+    // Parent visibility: a child whose parent the caller cannot read is shown at the top level, never under a stub.
+    const visible = new Set(nodes.map((n) => n.id));
+    for (const n of nodes) if (n.parent && !visible.has(n.parent)) n.parent = null;
+
+    if (userId) {
+      const fav = await this.readFavorites(object, userId);
+      for (const n of nodes) {
+        const declaredDefault = n.declared ? this.declaredOf(object).find((d) => d.id === n.id)?.def.favorite === true : false;
+        n.favorite = fav.ids.has(n.id) || (declaredDefault && !fav.unstarred.has(n.id));
+      }
+    }
+    return nodes.sort((a, b) => a.label.localeCompare(b.label, 'en', { sensitivity: 'base' }) || a.id.localeCompare(b.id));
+  }
+
+  /** One folder the caller may read, or `undefined`: never says whether an unreadable one exists. */
+  async get(id: string, ctx: ExecutionContext): Promise<ListFolderNode | undefined> {
+    const parts = listFolderKeyOf(id);
+    if (parts) {
+      const d = this.declaredOf(parts.object).find((x) => x.id === id);
+      if (!d) return undefined;
+      const override = (await this.overrides()).get(id);
+      if (override?.hidden) return undefined;
+      const access = await this.declaredAccess(d.def, ctx);
+      return access ? this.declaredNode(d, access, override, ctx) : undefined;
+    }
+    const rows = (await this.engine.find(LIST_FOLDER_OBJECT, { where: { id }, limit: 1, context: ctx })) as any[];
+    const row = rows?.[0];
+    if (!row) return undefined;
+    const access = await this.accessOf([row], ctx);
+    return this.storedNode(row, access.get(String(row.id)) ?? 'read');
+  }
+
+  /**
+   * The condition the list door ANDs into a request for `object` under folder
+   * `id` (D2). 404 for a folder the caller cannot read (the answer of an id
+   * that does not exist), 400 for a folder of another object, 501 for a static
+   * folder until its engine leaf lands (FF1c0).
+   */
+  async compose(object: string, id: string, ctx: ExecutionContext): Promise<{ condition: unknown; folder: ListFolderNode }> {
+    const folder = await this.get(id, ctx);
+    if (!folder) throw new ListFolderRefusal('NOT_FOUND', 404, `The folder '${id}' was not found.`);
+    if (folder.object_name !== object) {
+      throw new ListFolderRefusal('INVALID_REQUEST', 400, `The folder '${id}' lists '${folder.object_name}', not '${object}'. A folder narrows the list of its own object.`);
+    }
+    if (folder.kind === 'static') {
+      throw new ListFolderRefusal('NOT_IMPLEMENTED', 501, `The folder '${id}' is a static folder; listing a static folder's records needs the membership leaf, which this server does not serve yet.`);
+    }
+    // Only the selected folder's own condition, never its children's (D2 step 4).
+    return { condition: folder.filter, folder };
+  }
+
+  // ── writes ──────────────────────────────────────────────────────────────
+
+  /** Star or unstar a folder the caller can read; the list follows the user to every browser (D10). */
+  async setFavorite(object: string, id: string, starred: boolean, ctx: ExecutionContext): Promise<void> {
+    const userId = ctx?.userId != null ? String(ctx.userId) : undefined;
+    if (!userId) throw new ListFolderRefusal('NOT_FOUND', 404, `The folder '${id}' was not found.`);
+    const folder = await this.get(id, ctx);
+    if (!folder || folder.object_name !== object) throw new ListFolderRefusal('NOT_FOUND', 404, `The folder '${id}' was not found.`);
+    const fav = await this.readFavorites(object, userId);
+    // A star on a folder that later became unreadable is ignored on read; prune those now.
+    const readable = new Set((await this.list(object, ctx)).map((n) => n.id));
+    for (const x of [...fav.ids]) if (!readable.has(x)) fav.ids.delete(x);
+    for (const x of [...fav.unstarred]) if (!readable.has(x)) fav.unstarred.delete(x);
+    if (starred) {
+      fav.ids.add(id);
+      fav.unstarred.delete(id);
+    } else {
+      fav.ids.delete(id);
+      // An explicit unstar is remembered, or a declared folder's default star would come back.
+      fav.unstarred.add(id);
+    }
+    await this.writeFavorites(object, userId, fav.ids, fav.unstarred, fav.rowId, ctx.tenantId ?? null);
+  }
+
+  /** Copy a folder the caller can read into a PRIVATE folder the caller owns, with no grants (D5). */
+  async copy(id: string, label: string | undefined, ctx: ExecutionContext): Promise<{ id: string }> {
+    const folder = await this.get(id, ctx);
+    if (!folder) throw new ListFolderRefusal('NOT_FOUND', 404, `The folder '${id}' was not found.`);
+    const created = (await this.engine.insert(
+      LIST_FOLDER_OBJECT,
+      {
+        object_name: folder.object_name,
+        label: label ?? `${folder.label} (copy)`,
+        kind: folder.kind,
+        ...(folder.kind === 'dynamic' ? { filter: folder.filter } : {}),
+        ...(folder.view_config ? { view_config: folder.view_config } : {}),
+        // The copy sits at the top level: the copier owns it, nobody else sees it, and its parent is not carried.
+        ...(ctx.tenantId ? { organization_id: ctx.tenantId } : {}),
+      },
+      { context: ctx },
+    )) as any;
+    return { id: String(created?.id) };
+  }
+
+  /** Boot: drop override rows naming a folder no enabled package declares (D5). */
+  async sweepOrphanOverrides(): Promise<number> {
+    const known = this.declaredIds();
+    const rows = (await this.engine.find(LIST_FOLDER_OVERRIDE_OBJECT, { where: {}, limit: 5000, context: SYSTEM_CTX })) as any[];
+    let swept = 0;
+    for (const r of rows ?? []) {
+      if (!known.has(String(r.folder))) {
+        await (this.engine as any).delete(LIST_FOLDER_OVERRIDE_OBJECT, { where: { id: String(r.id) }, context: SYSTEM_CTX });
+        swept += 1;
+      }
+    }
+    if (swept) this.logger?.info?.('[list-folder] swept override rows naming no declared folder', { swept });
+    return swept;
+  }
+}
