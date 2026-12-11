@@ -113,6 +113,8 @@ describe('grants (FF-AC3)', () => {
     const f = await save('alice', {});
     const root = await save('alice', { label: 'Root' });
     await grantTo('alice', { folder: f.id, principal_type: 'position', principal: 'supervisor', access: 'edit' });
+    // dave nests under a folder he can change: a parent is judged as the caller (F2)
+    await grantTo('alice', { folder: root.id, principal_type: 'position', principal: 'supervisor', access: 'edit' });
     await h.ql.update('sys_list_folder', { label: 'Renamed', filter: { type: 'b' } }, { where: { id: f.id }, context: ctxOf('dave') } as never);
     await h.ql.update('sys_list_folder', { parent: root.id }, { where: { id: f.id }, context: ctxOf('dave') } as never);
     const after = await h.row('sys_list_folder', f.id);

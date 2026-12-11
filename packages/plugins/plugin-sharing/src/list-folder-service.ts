@@ -41,6 +41,24 @@ export const LIST_FOLDER_SERVICE_NAME = 'list-folders';
 
 const SYSTEM_CTX = { isSystem: true, positions: [], permissions: [] } as unknown as ExecutionContext;
 
+/**
+ * A system context that stays inside `ctx`'s organization: the engine's tenant
+ * wall applies to a system read or write that names a `tenantId`. A delete door
+ * reads and removes under this, never under the bare `SYSTEM_CTX`.
+ */
+function fencedSystem(ctx: ExecutionContext, attributedUserId?: string): ExecutionContext {
+  return {
+    isSystem: true,
+    positions: [],
+    permissions: [],
+    ...(attributedUserId ? { attributedUserId } : {}),
+    ...(ctx?.tenantId != null && ctx.tenantId !== '' ? { tenantId: String(ctx.tenantId) } : {}),
+  } as unknown as ExecutionContext;
+}
+
+/** Rows per page of the subtree walk and the child delete. */
+const DEFAULT_PAGE = 1000;
+
 export type FolderAccessLevel = 'owner' | 'edit' | 'read';
 
 /** One folder as the tree serves it. */
@@ -119,6 +137,10 @@ export class ListFolderService {
   private readonly engine: ServiceEngine;
   private readonly expander: FolderGrantExpander;
   private readonly logger?: OptionalSharingLogger;
+  /** Rows per page of the subtree walk and the child delete (a test lowers it). */
+  pageSize = DEFAULT_PAGE;
+  /** Declared folders already reported invalid (reported once per id). */
+  private readonly reportedInvalid = new Set<string>();
 
   constructor(opts: ListFolderServiceOptions) {
     this.engine = opts.engine;
@@ -278,8 +300,10 @@ export class ListFolderService {
 
   // ── favourites (D10) ────────────────────────────────────────────────────
 
-  private async readFavorites(object: string, userId: string): Promise<{ ids: Set<string>; unstarred: Set<string>; rowId?: string }> {
-    const rows = (await this.engine.find('sys_user_preference', { where: { user_id: userId, key: FAVORITES_KEY(object) }, limit: 1, context: SYSTEM_CTX })) as any[];
+  private async readFavorites(object: string, userId: string, organizationId?: string | null): Promise<{ ids: Set<string>; unstarred: Set<string>; rowId?: string }> {
+    // One row per user, key and organization: a user of two organizations keeps two lists.
+    const where: Record<string, unknown> = { user_id: userId, key: FAVORITES_KEY(object), ...(organizationId ? { organization_id: organizationId } : {}) };
+    const rows = (await this.engine.find('sys_user_preference', { where, limit: 1, context: SYSTEM_CTX })) as any[];
     const row = rows?.[0];
     const value = parseJson(row?.value);
     const ids = new Set<string>(isRecord(value) && Array.isArray(value.ids) ? value.ids.map(String) : Array.isArray(value) ? value.map(String) : []);
@@ -319,7 +343,7 @@ export class ListFolderService {
     for (const n of nodes) if (n.parent && !visible.has(n.parent)) n.parent = null;
 
     if (userId) {
-      const fav = await this.readFavorites(object, userId);
+      const fav = await this.readFavorites(object, userId, ctx.tenantId ?? null);
       for (const n of nodes) {
         const declaredDefault = n.declared ? this.declaredOf(object).find((d) => d.id === n.id)?.def.favorite === true : false;
         n.favorite = fav.ids.has(n.id) || (declaredDefault && !fav.unstarred.has(n.id));
@@ -373,7 +397,7 @@ export class ListFolderService {
     if (!userId) throw new ListFolderRefusal('NOT_FOUND', 404, `The folder '${id}' was not found.`);
     const folder = await this.get(id, ctx);
     if (!folder || folder.object_name !== object) throw new ListFolderRefusal('NOT_FOUND', 404, `The folder '${id}' was not found.`);
-    const fav = await this.readFavorites(object, userId);
+    const fav = await this.readFavorites(object, userId, ctx.tenantId ?? null);
     // A star on a folder that later became unreadable is ignored on read; prune those now.
     const readable = new Set((await this.list(object, ctx)).map((n) => n.id));
     for (const x of [...fav.ids]) if (!readable.has(x)) fav.ids.delete(x);
@@ -417,14 +441,14 @@ export class ListFolderService {
     return Array.isArray(caps) && caps.includes('manage_list_folders');
   }
 
-  /** The folder row `id` names, for a delete: the owner's own, or any row to an administrator. */
+  /** The folder row `id` names, for a delete: the owner's own, or any row of the caller's organization to an administrator. */
   private async folderRowForDelete(id: string, ctx: ExecutionContext): Promise<any> {
     if (listFolderKeyOf(id)) {
       throw new ListFolderRefusal('PERMISSION_DENIED', 403, 'A folder a package declares is not deleted: it is shipped by its package. An administrator hides it, and anyone copies it.');
     }
-    const row = this.isAdmin(ctx)
-      ? ((await this.engine.find(LIST_FOLDER_OBJECT, { where: { id }, limit: 1, context: SYSTEM_CTX })) as any[])?.[0]
-      : ((await this.engine.find(LIST_FOLDER_OBJECT, { where: { id }, limit: 1, context: ctx })) as any[])?.[0];
+    // An administrator reads past the sharing scope but never past the organization wall.
+    const readAs = this.isAdmin(ctx) ? fencedSystem(ctx) : ctx;
+    const row = ((await this.engine.find(LIST_FOLDER_OBJECT, { where: { id }, limit: 1, context: readAs })) as any[])?.[0];
     if (!row) throw new ListFolderRefusal('NOT_FOUND', 404, `The folder '${id}' was not found.`);
     const userId = ctx?.userId != null ? String(ctx.userId) : '';
     if (!this.isAdmin(ctx) && String(row.owner_id) !== userId) {
@@ -434,12 +458,29 @@ export class ListFolderService {
     return row;
   }
 
+  /** Every row of `where` under `ctx`, a page at a time. */
+  private async findAll(object: string, where: Record<string, unknown>, ctx: ExecutionContext): Promise<any[]> {
+    const out: any[] = [];
+    for (let offset = 0; ; offset += this.pageSize) {
+      const page = (await this.engine.find(object, { where, limit: this.pageSize, offset, orderBy: [{ field: 'id', order: 'asc' }], context: ctx })) as any[];
+      const rows = Array.isArray(page) ? page : [];
+      out.push(...rows);
+      if (rows.length < this.pageSize) return out;
+    }
+  }
+
   /**
    * Delete a folder, with its subtree, grants and shares. The owner's door: a
    * member's baseline carries no delete bit (the `everyone` anchor never does,
    * ADR-0090 D5), so the authorization is structural — the folder's owner, or a
    * `manage_list_folders` holder. A subtree holding a folder the caller does not
    * own is refused and names it (FF-AC5).
+   *
+   * The delete is the platform's own-row door shape (`removeOwnRow` in core):
+   * a system write attributed to the person who asked and held inside their
+   * organization. It is not `removeOwnRow` itself because the subtree check
+   * sits between the ownership check and the write, and the refusals are this
+   * door's `ListFolderRefusal`s.
    */
   async deleteFolder(id: string, ctx: ExecutionContext): Promise<void> {
     const row = await this.folderRowForDelete(id, ctx);
@@ -448,7 +489,7 @@ export class ListFolderService {
       let frontier = [String(row.id)];
       const seen = new Set(frontier);
       while (frontier.length) {
-        const kids = ((await this.engine.find(LIST_FOLDER_OBJECT, { where: { parent: { $in: frontier } }, limit: 5000, context: SYSTEM_CTX })) as any[]) ?? [];
+        const kids = await this.findAll(LIST_FOLDER_OBJECT, { parent: { $in: frontier } }, fencedSystem(ctx));
         frontier = [];
         for (const k of kids) {
           if (seen.has(String(k.id))) continue;
@@ -460,15 +501,16 @@ export class ListFolderService {
         }
       }
     }
-    await this.engine.delete(LIST_FOLDER_OBJECT, { where: { id: String(row.id) }, context: SYSTEM_CTX });
+    await this.engine.delete(LIST_FOLDER_OBJECT, { where: { id: String(row.id) }, context: fencedSystem(ctx, userId || undefined) });
   }
 
   /** Withdraw one grant of a folder: the owner's door (or an administrator's); its shares go with it. */
   async deleteGrant(folderId: string, grantId: string, ctx: ExecutionContext): Promise<void> {
     await this.folderRowForDelete(folderId, ctx);
-    const rows = (await this.engine.find(LIST_FOLDER_GRANT_OBJECT, { where: { id: grantId, folder: folderId }, limit: 1, context: SYSTEM_CTX })) as any[];
+    const userId = ctx?.userId != null ? String(ctx.userId) : '';
+    const rows = (await this.engine.find(LIST_FOLDER_GRANT_OBJECT, { where: { id: grantId, folder: folderId }, limit: 1, context: fencedSystem(ctx) })) as any[];
     if (!rows?.[0]) throw new ListFolderRefusal('NOT_FOUND', 404, `The grant '${grantId}' was not found on the folder '${folderId}'.`);
-    await this.engine.delete(LIST_FOLDER_GRANT_OBJECT, { where: { id: grantId }, context: SYSTEM_CTX });
+    await this.engine.delete(LIST_FOLDER_GRANT_OBJECT, { where: { id: grantId }, context: fencedSystem(ctx, userId || undefined) });
   }
 
   /** Boot: drop override rows naming a folder no enabled package declares (D5). */

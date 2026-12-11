@@ -88,8 +88,36 @@ async function readFolder(engine: HookEngine, id: unknown): Promise<any | null> 
   return Array.isArray(rows) && rows[0] ? rows[0] : null;
 }
 
-/** Judge a parent id against the folder's object; refuse a missing, foreign-object or cyclic one. */
-async function assertParent(engine: HookEngine, opts: ListFolderHookOptions, parentId: unknown, objectName: string, selfId?: string): Promise<void> {
+/** A system context held inside one organization (the folder's), for the cascade writes and the subtree reads. */
+function systemOf(organizationId: unknown): any {
+  return organizationId != null && organizationId !== '' ? { ...SYSTEM_CTX, tenantId: String(organizationId) } : SYSTEM_CTX;
+}
+
+/**
+ * Can `session` nest a folder under the stored folder `row`? The session read
+ * it (so the organization wall, the owner scope and the sharing scope applied);
+ * nesting needs more than reading: the owner, or an `edit` share. A read-only
+ * grantee nests nothing under a folder they cannot change.
+ */
+async function mayNestUnder(engine: HookEngine, row: any, session: any): Promise<boolean> {
+  const userId = session?.userId != null ? String(session.userId) : undefined;
+  if (userId === undefined) return false;
+  if (String(row.owner_id) === userId) return true;
+  const shares = await engine.find('sys_record_share', {
+    where: { object_name: LIST_FOLDER_OBJECT, record_id: String(row.id), recipient_id: userId, access_level: 'edit' },
+    limit: 1,
+    context: systemOf(row.organization_id),
+  });
+  return Array.isArray(shares) && shares.length > 0;
+}
+
+/**
+ * Judge a parent id against the folder's object; refuse a missing, foreign-object or cyclic one.
+ * A stored parent is judged AS THE CALLER (`session`): one the caller cannot read, in another
+ * organization, or cannot change is refused exactly as one that does not exist, so a probe
+ * across organizations or users learns nothing from the answer.
+ */
+async function assertParent(engine: HookEngine, opts: ListFolderHookOptions, parentId: unknown, objectName: string, session: any, selfId?: string): Promise<void> {
   if (parentId == null || parentId === '') return;
   const parent = String(parentId);
   if (selfId && parent === selfId) throw refuse('A folder cannot be its own parent.', 'parent', 'cycle');
@@ -99,8 +127,10 @@ async function assertParent(engine: HookEngine, opts: ListFolderHookOptions, par
     if (declared.object !== objectName) throw refuse(`The parent '${parent}' belongs to '${declared.object}', not '${objectName}'. A folder nests under a folder of its own object.`, 'parent', 'object_mismatch');
     return;
   }
-  const row = await readFolder(engine, parent);
-  if (!row) throw refuse(`The parent folder '${parent}' does not exist.`, 'parent', 'not_found');
+  const system = session?.isSystem === true;
+  const callerRows = system ? null : await engine.find(LIST_FOLDER_OBJECT, { where: { id: parent }, limit: 1, context: session });
+  const row = system ? await readFolder(engine, parent) : Array.isArray(callerRows) && callerRows[0] ? callerRows[0] : null;
+  if (!row || (!system && !(await mayNestUnder(engine, row, session)))) throw refuse(`The parent folder '${parent}' does not exist.`, 'parent', 'not_found');
   if (String(row.object_name) !== objectName) throw refuse(`The parent folder '${parent}' belongs to '${row.object_name}', not '${objectName}'. A folder nests under a folder of its own object.`, 'parent', 'object_mismatch');
   if (selfId) {
     // Walk up from the parent: meeting `selfId` is a loop.
@@ -133,13 +163,27 @@ function assertKindAndFilter(kind: unknown, filter: unknown, objectName: string,
   }
 }
 
+/** Rows per page of the hooks' walks. */
+const PAGE = 1000;
+
+/** Every row of `where` under `context`, a page at a time (no cap: a folder with thousands of children is walked whole). */
+async function findPaged(engine: HookEngine, object: string, where: Record<string, unknown>, context: unknown): Promise<any[]> {
+  const out: any[] = [];
+  for (let offset = 0; ; offset += PAGE) {
+    const page = (await engine.find(object, { where, limit: PAGE, offset, orderBy: [{ field: 'id', order: 'asc' }], context })) as any[];
+    const rows = Array.isArray(page) ? page : [];
+    out.push(...rows);
+    if (rows.length < PAGE) return out;
+  }
+}
+
 /** Every descendant folder row of `rootId`, breadth first (user rows only; a declared parent is no row). */
-async function descendantsOf(engine: HookEngine, rootId: string): Promise<any[]> {
+async function descendantsOf(engine: HookEngine, rootId: string, organizationId?: unknown): Promise<any[]> {
   const out: any[] = [];
   let frontier = [rootId];
   const seen = new Set<string>([rootId]);
   while (frontier.length) {
-    const rows = (await engine.find(LIST_FOLDER_OBJECT, { where: { parent: { $in: frontier } }, limit: 5000, context: SYSTEM_CTX })) as any[];
+    const rows = await findPaged(engine, LIST_FOLDER_OBJECT, { parent: { $in: frontier } }, systemOf(organizationId));
     frontier = [];
     for (const r of rows ?? []) {
       const id = String(r.id);
@@ -177,7 +221,7 @@ export function bindListFolderHooks(engine: HookEngine, opts: ListFolderHookOpti
     if (data.kind == null || data.kind === '') data.kind = 'dynamic';
     assertKindAndFilter(data.kind, data.filter, data.object_name, opts);
     if (data.filter !== undefined && typeof data.filter !== 'string' && data.filter !== null) data.filter = JSON.stringify(data.filter);
-    await assertParent(engine, opts, data.parent, data.object_name);
+    await assertParent(engine, opts, data.parent, data.object_name, ctx.session);
   });
 
   reg('beforeUpdate', LIST_FOLDER_OBJECT, async (ctx) => {
@@ -194,14 +238,14 @@ export function bindListFolderHooks(engine: HookEngine, opts: ListFolderHookOpti
       assertKindAndFilter(data.kind ?? previous.kind, has(data, 'filter') ? data.filter : previous.filter, objectName, opts);
       if (has(data, 'filter') && data.filter !== null && typeof data.filter !== 'string') data.filter = JSON.stringify(data.filter);
     }
-    if (has(data, 'parent') && !same(data.parent, previous.parent)) await assertParent(engine, opts, data.parent, objectName, String(previous.id));
+    if (has(data, 'parent') && !same(data.parent, previous.parent)) await assertParent(engine, opts, data.parent, objectName, ctx.session, String(previous.id));
   });
 
   reg('beforeDelete', LIST_FOLDER_OBJECT, async (ctx) => {
     // FF-AC5: a folder with children deletes its subtree only if the caller may delete every node.
     const id = ctx.previous?.id ?? ctx.input?.id;
     if (id == null) return;
-    const subtree = await descendantsOf(engine, String(id));
+    const subtree = await descendantsOf(engine, String(id), ctx.previous?.organization_id);
     if (subtree.length === 0 || isSystemSession(ctx)) return;
     const caller = ctx.session?.userId != null ? String(ctx.session.userId) : undefined;
     const blocked = subtree.find((n) => !same(n.owner_id, caller));
@@ -226,7 +270,12 @@ export function bindListFolderHooks(engine: HookEngine, opts: ListFolderHookOpti
     const folder = await readFolder(engine, data.folder);
     if (!folder) throw refuse(`The folder '${data.folder}' does not exist.`, 'folder', 'not_found');
     data.owner_id = String(folder.owner_id);
-    data.organization_id = data.organization_id ?? folder.organization_id ?? undefined;
+    // A grant belongs to its folder's organization, whatever the caller sends: its principal is expanded there.
+    const folderOrg = folder.organization_id != null && folder.organization_id !== '' ? String(folder.organization_id) : undefined;
+    if (data.organization_id != null && data.organization_id !== '' && !same(data.organization_id, folderOrg)) {
+      throw refuse('A grant belongs to its folder\'s organization; organization_id cannot name another one.', 'organization_id', 'organization_mismatch');
+    }
+    data.organization_id = folderOrg;
     await assertPrincipal(engine, data);
   });
 
@@ -279,7 +328,8 @@ async function assertPrincipal(engine: HookEngine, data: Record<string, unknown>
   }
   if (principal === '') throw refuse('A grant names its principal.', 'principal', 'required');
   if (type === 'business_unit' || type === 'unit_and_subordinates') {
-    const rows = await engine.find('sys_business_unit', { where: { id: principal }, limit: 1, context: SYSTEM_CTX });
+    // Fenced to the grant's organization: a unit id of another organization answers as one that does not exist.
+    const rows = await engine.find('sys_business_unit', { where: { id: principal }, limit: 1, context: systemOf(data.organization_id) });
     if (!Array.isArray(rows) || rows.length === 0) {
       throw refuse(`The business unit '${principal}' does not exist, so the folder cannot be shared with it. Create the unit (or its root) first.`, 'principal', 'not_found');
     }
@@ -292,12 +342,16 @@ async function assertPrincipal(engine: HookEngine, data: Record<string, unknown>
  * in `beforeDelete`); each child's own `afterDelete` carries the rule one level
  * down, so the whole subtree goes.
  */
-async function removeFolderDependents(engine: HookEngine, opts: ListFolderHookOptions, folderId: string, _previous: unknown): Promise<void> {
+async function removeFolderDependents(engine: HookEngine, opts: ListFolderHookOptions, folderId: string, previous: unknown): Promise<void> {
+  const system = systemOf(isRecord(previous) ? previous.organization_id : undefined);
   await opts.grants.revokeFolder(folderId).catch(() => undefined);
-  await engine.delete(LIST_FOLDER_GRANT_OBJECT, { where: { folder: folderId }, multi: true, context: SYSTEM_CTX }).catch(() => undefined);
-  const children = (await engine.find(LIST_FOLDER_OBJECT, { where: { parent: folderId }, limit: 5000, context: SYSTEM_CTX })) as any[];
-  for (const child of children ?? []) {
-    await engine.delete(LIST_FOLDER_OBJECT, { where: { id: String(child.id) }, context: SYSTEM_CTX });
+  await engine.delete(LIST_FOLDER_GRANT_OBJECT, { where: { folder: folderId }, multi: true, context: system }).catch(() => undefined);
+  // Page by deleting: each pass removes the page it read, so the next read starts at the rest.
+  for (;;) {
+    const children = (await engine.find(LIST_FOLDER_OBJECT, { where: { parent: folderId }, limit: PAGE, orderBy: [{ field: 'id', order: 'asc' }], context: system })) as any[];
+    if (!Array.isArray(children) || children.length === 0) return;
+    for (const child of children) await engine.delete(LIST_FOLDER_OBJECT, { where: { id: String(child.id) }, context: system });
+    if (children.length < PAGE) return;
   }
 }
 
