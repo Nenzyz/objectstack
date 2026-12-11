@@ -400,6 +400,17 @@ const LEDGER: ReadonlyArray<OmitEntry | SubsetEntry> = [
     key: 'apps',
     why: "live, not offered in this form — the console opens the scoped page inside each app the list names (the page assignment reads the route's app), but no registered form widget spells a list of app names: there is no app picker, and a free-text list would let an author type a package id or a label where an app name is required, which the parse refuses only after the fact. Authored in source or the page JSON until an app-name picker exists",
   },
+  // ADR-0158 — a record page's create service. `live` once the console's New
+  // entrances read it; not offered in the Studio form: the key is a closed
+  // one-value list that a package declares in source, and the form's page
+  // editor has no control for it yet.
+  {
+    kind: 'omit',
+    type: 'page',
+    path: ROOT_PATH,
+    key: 'serves',
+    why: "live, not offered in this form — the console's New entrances open the record page the key names in create mode (ADR-0158), but no registered form widget spells a one-value list of services, and the page form is not where a package decides which of its record pages is also its create surface. Authored in source or the page JSON",
+  },
   // #32955 — an object's schema-read delegate is `live` (the object-schema
   // posture asks it), and deliberately never offered: each declaration is a
   // recorded exception to ruling record 6787890900 (ADR-0106, "Exception
