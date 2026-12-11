@@ -262,7 +262,8 @@ export const SysRecordShare = ObjectSchema.create({
 
     // ── Provenance ───────────────────────────────────────────────
     source: Field.select(
-      ['manual', 'rule', 'team', 'inherited'],
+      // [ADR-0159 D3] `list_folder`: materialised from a `sys_list_folder_grant`; `source_id` is the grant id.
+      ['manual', 'rule', 'team', 'inherited', 'list_folder'],
       {
         label: 'Source',
         required: true,

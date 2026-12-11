@@ -258,3 +258,51 @@ describe('copy (D5)', () => {
     expect((await h.row('sys_list_folder', copy.id)).owner_id).toBe('bob');
   });
 });
+
+describe('the owner\'s delete doors (D1, D7, FF-AC3, FF-AC5)', () => {
+  it('the owner deletes a folder with its subtree, grants and shares; a share never deletes', async () => {
+    const { save } = await boot();
+    const f = await save('alice', { label: 'Parent' });
+    const child = await save('alice', { label: 'Child', parent: f.id });
+    await h.ql.insert('sys_list_folder_grant', { organization_id: ORG, folder: f.id, principal_type: 'position', principal: 'supervisor', access: 'edit' }, { context: ctxOf('alice') } as never);
+    // dave holds edit, bob read: neither deletes.
+    await expect(svc.deleteFolder(f.id, ctxOf('dave'))).rejects.toMatchObject({ code: 'PERMISSION_DENIED', status: 403 });
+    await expect(svc.deleteFolder(f.id, ctxOf('bob'))).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    expect(await h.row('sys_list_folder', f.id)).toBeTruthy();
+    await svc.deleteFolder(f.id, ctxOf('alice'));
+    for (const id of [f.id, child.id]) expect(await h.row('sys_list_folder', id)).toBeUndefined();
+    expect(await h.sharesOn(f.id)).toEqual([]);
+    expect(((await h.driver.find('sys_list_folder_grant', {} as never)) as any[]).length).toBe(0);
+  });
+
+  it('refuses and names the blocking folder when someone else\'s folder sits in the subtree', async () => {
+    const { save } = await boot();
+    const f = await save('alice', { label: 'Parent' });
+    await h.ql.insert('sys_list_folder_grant', { organization_id: ORG, folder: f.id, principal_type: 'user', principal: 'bob', access: 'edit' }, { context: ctxOf('alice') } as never);
+    await save('bob', { label: 'Bobs child', parent: f.id });
+    await expect(svc.deleteFolder(f.id, ctxOf('alice'))).rejects.toThrow(/Bobs child/);
+    expect(await h.row('sys_list_folder', f.id)).toBeTruthy();
+  });
+
+  it('a manage_list_folders holder deletes another user\'s folder; a declared folder is never deleted', async () => {
+    const { save } = await boot();
+    const f = await save('alice', { label: 'Alices' });
+    await svc.deleteFolder(f.id, ctxOf('carol', { systemPermissions: ['manage_list_folders'] }));
+    expect(await h.row('sys_list_folder', f.id)).toBeUndefined();
+    await expect(svc.deleteFolder(id('by_type'), ctxOf('alice', { systemPermissions: ['manage_list_folders'] }))).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
+  });
+
+  it('the owner withdraws one grant: its shares go, the others stay; a non-owner cannot', async () => {
+    const { save } = await boot();
+    const f = await save('alice', { label: 'Shared' });
+    const gTeam = (await h.ql.insert('sys_list_folder_grant', { organization_id: ORG, folder: f.id, principal_type: 'team', principal: 'team_sales', access: 'read' }, { context: ctxOf('alice') } as never)) as any;
+    await h.ql.insert('sys_list_folder_grant', { organization_id: ORG, folder: f.id, principal_type: 'position', principal: 'supervisor', access: 'read' }, { context: ctxOf('alice') } as never);
+    expect(await h.sharesOn(f.id)).toEqual(['bob:read', 'dave:read']);
+    await expect(svc.deleteGrant(f.id, gTeam.id, ctxOf('bob'))).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
+    await expect(svc.deleteGrant(f.id, gTeam.id, ctxOf('carol'))).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    await expect(svc.deleteGrant(f.id, gTeam.id, ctxOf('dave'))).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
+    await svc.deleteGrant(f.id, gTeam.id, ctxOf('alice'));
+    expect(await h.sharesOn(f.id)).toEqual(['dave:read']);
+    await expect(svc.deleteGrant(f.id, 'missing', ctxOf('alice'))).rejects.toMatchObject({ code: 'NOT_FOUND' });
+  });
+});

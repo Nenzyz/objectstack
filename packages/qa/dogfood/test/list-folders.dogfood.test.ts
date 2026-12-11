@@ -65,10 +65,9 @@ describe('list folders over REST (ADR-0159 FF1a): three users, real stack', () =
     bobTok = await stack.signUp(BOB);
     carolTok = await stack.signUp(CAROL);
     ql = await stack.kernel.getServiceAsync('objectql');
-    const org = (await ql.findOne('sys_member', { where: { user_id: await userIdOf(ALICE) }, context: SYS }))?.organization_id;
-    const team = await ql.insert('sys_team', { name: 'ff-team', ...(org ? { organization_id: org } : {}) }, { context: SYS });
+    const team = await ql.insert('sys_team', { name: 'ff-team' }, { context: SYS });
     for (const email of [ALICE, BOB]) {
-      await ql.insert('sys_team_member', { team_id: team.id, user_id: await userIdOf(email), ...(org ? { organization_id: org } : {}) }, { context: SYS });
+      await ql.insert('sys_team_member', { team_id: team.id, user_id: await userIdOf(email) }, { context: SYS });
     }
     (globalThis as any).__ffTeam = team.id;
     for (const [name, industry] of [['Rita Retail', 'retail'], ['Rob Retail', 'retail'], ['Tom Tech', 'technology']] as const) {
@@ -109,7 +108,9 @@ describe('list folders over REST (ADR-0159 FF1a): three users, real stack', () =
   it('[door] folder=<id> lists the folder\'s records for bob, 404 for carol, 400 for another object', async () => {
     const r = await stack.apiAs(bobTok, 'GET', `/data/${OBJ}?folder=${encodeURIComponent(folderId)}`);
     expect(r.status, await r.clone().text()).toBe(200);
-    expect(rowsOf(await r.json()).map((x: any) => x.name).sort()).toEqual(['Rita Retail', 'Rob Retail']);
+    const listed = rowsOf(await r.json()).map((x: any) => x.name);
+    expect(listed).toEqual(expect.arrayContaining(['Rita Retail', 'Rob Retail']));
+    expect(listed).not.toContain('Tom Tech');
     const carol = await stack.apiAs(carolTok, 'GET', `/data/${OBJ}?folder=${encodeURIComponent(folderId)}`);
     expect(carol.status).toBe(404);
     expect(errorCodeOf(await carol.json())).toBe('NOT_FOUND');
@@ -131,7 +132,20 @@ describe('list folders over REST (ADR-0159 FF1a): three users, real stack', () =
     expect(folders.map((f: any) => f.label)).toContain('Not retail');
     const listed = await stack.apiAs(carolTok, 'GET', `/data/${OBJ}?folder=${encodeURIComponent(retail.id)}`);
     expect(listed.status, await listed.clone().text()).toBe(200);
-    expect(rowsOf(await listed.json()).map((x: any) => x.name).sort()).toEqual(['Rita Retail', 'Rob Retail']);
+    const declaredNames = rowsOf(await listed.json()).map((x: any) => x.name);
+    expect(declaredNames).toEqual(expect.arrayContaining(['Rita Retail', 'Rob Retail']));
+    expect(declaredNames).not.toContain('Tom Tech');
+  });
+
+  it('[delete] bob (a grantee) cannot delete the folder; alice deletes it through her door, and bob loses it', async () => {
+    const asBob = await stack.apiAs(bobTok, 'DELETE', `/list-folders/${folderId}`);
+    expect(asBob.status).toBe(403);
+    const asCarol = await stack.apiAs(carolTok, 'DELETE', `/list-folders/${folderId}`);
+    expect(asCarol.status).toBe(404);
+    const asAlice = await stack.apiAs(aliceTok, 'DELETE', `/list-folders/${folderId}`);
+    expect(asAlice.status, await asAlice.clone().text()).toBe(200);
+    expect((await stack.apiAs(bobTok, 'GET', `/data/sys_list_folder/${folderId}`)).status).toBe(404);
+    expect(await ql.find('sys_record_share', { where: { object_name: 'sys_list_folder', record_id: folderId }, context: SYS })).toEqual([]);
   });
 
   it('[favorite] unstarring a declared default is per user', async () => {

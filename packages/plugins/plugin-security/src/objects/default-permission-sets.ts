@@ -455,8 +455,13 @@ const baseDefaultPermissionSets: PermissionSet[] = [
       // folder are its owner's (row scope), and `manage_list_folders` lets an
       // administrator write them. The override object is reached through the
       // wildcard: its writes are gated on the capability.
-      sys_list_folder: { allowRead: true, allowCreate: true, allowEdit: true, allowDelete: true },
-      sys_list_folder_grant: { allowRead: true, allowCreate: true, allowEdit: true, allowDelete: true },
+      // ⛔ No `allowDelete`, for the anchor reason the personal views above give: this set
+      // is bound to the `everyone` anchor, which carries no delete bit (ADR-0090 D5). The
+      // owner removes a folder and a grant through the folder doors
+      // (`DELETE /api/v1/list-folders/:id` and `.../grants/:grantId`, plugin-sharing),
+      // whose authorization is structural (the owner of the folder), not a bit this set carries.
+      sys_list_folder: { allowRead: true, allowCreate: true, allowEdit: true, allowDelete: false },
+      sys_list_folder_grant: { allowRead: true, allowCreate: true, allowEdit: true, allowDelete: false },
     },
     // `manage_mailboxes` (ruling 6116489638, Q4 → A): an organization
     // administrator reads its organization's mailboxes and their unassociated
@@ -800,9 +805,10 @@ const baseDefaultPermissionSets: PermissionSet[] = [
       // ones a `list_folder` share names them for. A share widens read and edit,
       // never delete (ADR-0111 D3), so `allowDelete` here is the owner's delete,
       // judged by the same sharing write gate. The grants are the owner's by row
-      // scope (`sys_list_folder_grant_owner`).
-      sys_list_folder: { allowRead: true, allowCreate: true, allowEdit: true, allowDelete: true },
-      sys_list_folder_grant: { allowRead: true, allowCreate: true, allowEdit: true, allowDelete: true },
+      // scope (`sys_list_folder_grant_owner`). ⛔ No `allowDelete`, as the administrator's set
+      // above: the owner deletes through the folder doors.
+      sys_list_folder: { allowRead: true, allowCreate: true, allowEdit: true, allowDelete: false },
+      sys_list_folder_grant: { allowRead: true, allowCreate: true, allowEdit: true, allowDelete: false },
       // [#7344] The personal inbox, READ-ONLY. Same reasoning as the line above,
       // applied to the other pair of platform objects a platform app points every
       // authenticated member at: the Account app's `Inbox` group declares a

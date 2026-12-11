@@ -40,7 +40,8 @@ export const SysListFolderGrant = ObjectSchema.create({
     created_at: Field.datetime({ label: 'Created At', defaultValue: 'NOW()', readonly: true }),
     updated_at: Field.datetime({ label: 'Updated At', defaultValue: 'NOW()', readonly: true }),
 
-    folder: Field.lookup('sys_list_folder', { label: 'Folder', required: true }),
+    // A folder's grants go with it (the cascade runs the grant's own delete hooks, which withdraw its shares).
+    folder: Field.lookup('sys_list_folder', { label: 'Folder', required: true, deleteBehavior: 'cascade' }),
     owner_id: Field.text({
       label: 'Folder Owner',
       required: false,

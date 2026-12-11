@@ -1953,6 +1953,17 @@ export class SharingService implements ISharingService {
     if (!input.recordId) throw new Error('VALIDATION_FAILED: recordId is required');
     if (!input.recipientId) throw new Error('VALIDATION_FAILED: recipientId is required');
 
+    // [ADR-0159 D1] A list folder is shared through its grant table, the one door
+    // (`sys_list_folder_grant`): a manual share written beside it would be a
+    // grant the folder's access dialog never lists, and a rule-shaped row no
+    // grant owns. The materialiser's own source (`list_folder`) is the only
+    // share a folder takes.
+    if (input.object === 'sys_list_folder' && (input.source ?? 'manual') !== 'list_folder') {
+      throw new Error(
+        "VALIDATION_FAILED: a list folder is shared through its grants (POST /data/sys_list_folder_grant), not "
+        + 'through record shares, so the grant list shows everyone the folder is shared with.',
+      );
+    }
     const recipientType = input.recipientType ?? 'user';
     // [ADR-0111 D7] Only `user` recipients are consulted by the read/write
     // gates; persisting any other type would be a silently inert grant

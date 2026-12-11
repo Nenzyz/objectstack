@@ -32,7 +32,7 @@
 import type { ExecutionContext } from '@objectstack/spec/kernel';
 import { declaredListFolderId, listFolderKeyOf, type ListFolder } from '@objectstack/spec/ui';
 import type { FolderGrantExpander } from './list-folder-grants.js';
-import { LIST_FOLDER_OBJECT } from './list-folder-grants.js';
+import { LIST_FOLDER_OBJECT, LIST_FOLDER_GRANT_OBJECT } from './list-folder-grants.js';
 import { LIST_FOLDER_OVERRIDE_OBJECT } from './list-folder-hooks.js';
 import type { OptionalSharingLogger } from './logger-shapes.js';
 
@@ -66,7 +66,7 @@ export interface ListFolderNode {
 
 /** A refusal the door maps to a status: `NOT_FOUND` 404, `INVALID_REQUEST` 400, `NOT_IMPLEMENTED` 501. */
 export class ListFolderRefusal extends Error {
-  readonly code: 'NOT_FOUND' | 'INVALID_REQUEST' | 'NOT_IMPLEMENTED';
+  readonly code: 'NOT_FOUND' | 'INVALID_REQUEST' | 'NOT_IMPLEMENTED' | 'PERMISSION_DENIED';
   readonly status: number;
   constructor(code: ListFolderRefusal['code'], status: number, message: string) {
     super(message);
@@ -80,6 +80,7 @@ interface ServiceEngine {
   find(object: string, options?: any): Promise<any>;
   insert(object: string, data: any, options?: any): Promise<any>;
   update(object: string, data: any, options?: any): Promise<any>;
+  delete(object: string, options?: any): Promise<any>;
   getSchema?(name: string): { fields?: Record<string, any> } | undefined;
   registry?: { listItems?<T>(type: string, packageId?: string): T[] };
 }
@@ -408,6 +409,68 @@ export class ListFolderService {
     return { id: String(created?.id) };
   }
 
+
+  // ── deletes: the owner's doors (ADR-0159 D1, D7) ────────────────────────
+
+  private isAdmin(ctx: ExecutionContext): boolean {
+    const caps = (ctx as any)?.systemPermissions;
+    return Array.isArray(caps) && caps.includes('manage_list_folders');
+  }
+
+  /** The folder row `id` names, for a delete: the owner's own, or any row to an administrator. */
+  private async folderRowForDelete(id: string, ctx: ExecutionContext): Promise<any> {
+    if (listFolderKeyOf(id)) {
+      throw new ListFolderRefusal('PERMISSION_DENIED', 403, 'A folder a package declares is not deleted: it is shipped by its package. An administrator hides it, and anyone copies it.');
+    }
+    const row = this.isAdmin(ctx)
+      ? ((await this.engine.find(LIST_FOLDER_OBJECT, { where: { id }, limit: 1, context: SYSTEM_CTX })) as any[])?.[0]
+      : ((await this.engine.find(LIST_FOLDER_OBJECT, { where: { id }, limit: 1, context: ctx })) as any[])?.[0];
+    if (!row) throw new ListFolderRefusal('NOT_FOUND', 404, `The folder '${id}' was not found.`);
+    const userId = ctx?.userId != null ? String(ctx.userId) : '';
+    if (!this.isAdmin(ctx) && String(row.owner_id) !== userId) {
+      // A share widens read and edit, never delete (ADR-0111 D3, ADR-0159 D9 Cut 2).
+      throw new ListFolderRefusal('PERMISSION_DENIED', 403, 'Only a folder\'s owner deletes it. A folder shared with you can be used (and, with edit access, changed), never deleted.');
+    }
+    return row;
+  }
+
+  /**
+   * Delete a folder, with its subtree, grants and shares. The owner's door: a
+   * member's baseline carries no delete bit (the `everyone` anchor never does,
+   * ADR-0090 D5), so the authorization is structural — the folder's owner, or a
+   * `manage_list_folders` holder. A subtree holding a folder the caller does not
+   * own is refused and names it (FF-AC5).
+   */
+  async deleteFolder(id: string, ctx: ExecutionContext): Promise<void> {
+    const row = await this.folderRowForDelete(id, ctx);
+    const userId = ctx?.userId != null ? String(ctx.userId) : '';
+    if (!this.isAdmin(ctx)) {
+      let frontier = [String(row.id)];
+      const seen = new Set(frontier);
+      while (frontier.length) {
+        const kids = ((await this.engine.find(LIST_FOLDER_OBJECT, { where: { parent: { $in: frontier } }, limit: 5000, context: SYSTEM_CTX })) as any[]) ?? [];
+        frontier = [];
+        for (const k of kids) {
+          if (seen.has(String(k.id))) continue;
+          seen.add(String(k.id));
+          if (String(k.owner_id) !== userId) {
+            throw new ListFolderRefusal('PERMISSION_DENIED', 403, `The folder was not deleted: it holds the folder '${k.label ?? k.id}', which belongs to someone else, and a folder is deleted with its subtree only if you may delete every folder in it. Move that folder out, or ask its owner.`);
+          }
+          frontier.push(String(k.id));
+        }
+      }
+    }
+    await this.engine.delete(LIST_FOLDER_OBJECT, { where: { id: String(row.id) }, context: SYSTEM_CTX });
+  }
+
+  /** Withdraw one grant of a folder: the owner's door (or an administrator's); its shares go with it. */
+  async deleteGrant(folderId: string, grantId: string, ctx: ExecutionContext): Promise<void> {
+    await this.folderRowForDelete(folderId, ctx);
+    const rows = (await this.engine.find(LIST_FOLDER_GRANT_OBJECT, { where: { id: grantId, folder: folderId }, limit: 1, context: SYSTEM_CTX })) as any[];
+    if (!rows?.[0]) throw new ListFolderRefusal('NOT_FOUND', 404, `The grant '${grantId}' was not found on the folder '${folderId}'.`);
+    await this.engine.delete(LIST_FOLDER_GRANT_OBJECT, { where: { id: grantId }, context: SYSTEM_CTX });
+  }
+
   /** Boot: drop override rows naming a folder no enabled package declares (D5). */
   async sweepOrphanOverrides(): Promise<number> {
     const known = this.declaredIds();
@@ -415,7 +478,7 @@ export class ListFolderService {
     let swept = 0;
     for (const r of rows ?? []) {
       if (!known.has(String(r.folder))) {
-        await (this.engine as any).delete(LIST_FOLDER_OVERRIDE_OBJECT, { where: { id: String(r.id) }, context: SYSTEM_CTX });
+        await this.engine.delete(LIST_FOLDER_OVERRIDE_OBJECT, { where: { id: String(r.id) }, context: SYSTEM_CTX });
         swept += 1;
       }
     }

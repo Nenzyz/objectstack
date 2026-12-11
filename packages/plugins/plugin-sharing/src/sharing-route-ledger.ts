@@ -59,4 +59,8 @@ export const SHARING_ROUTE_LEDGER: readonly SharingRouteLedgerEntry[] = [
     note: "star or unstar a folder for the caller (a per-user preference kept server-side), for the console's folder tree" },
   { route: 'POST /api/v1/list-folders/:id/copy', family: 'sharing-list-folders', disposition: 'server-only',
     note: "copy a folder the caller can read into a private folder the caller owns, for the console's folder context menu" },
+  { route: 'DELETE /api/v1/list-folders/:id', family: 'sharing-list-folders', disposition: 'server-only',
+    note: "the owner's delete door for a folder and its subtree (the member baseline carries no delete bit); a subtree holding another user's folder is refused naming it" },
+  { route: 'DELETE /api/v1/list-folders/:id/grants/:grantId', family: 'sharing-list-folders', disposition: 'server-only',
+    note: "the owner's door to withdraw one grant of a folder; its shares are withdrawn with it" },
 ];

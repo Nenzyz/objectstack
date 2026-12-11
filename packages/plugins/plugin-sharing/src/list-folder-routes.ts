@@ -32,6 +32,12 @@ import { ListFolderRefusal, type ListFolderService } from './list-folder-service
  *    unstar for the caller, kept server-side so it follows the user.
  *  - `POST /api/v1/list-folders/:id/copy` — `{ label?: string }`: a private
  *    folder the caller owns, with no grants.
+ *  - `DELETE /api/v1/list-folders/:id` and `.../grants/:grantId` — the owner's
+ *    delete doors. The member baseline carries no delete bit (the `everyone`
+ *    anchor never does, ADR-0090 D5), so a folder and a grant are deleted here:
+ *    the authorization is structural (the folder's owner, or a
+ *    `manage_list_folders` holder), and a subtree holding someone else's folder
+ *    is refused naming it.
  *
  * Who may ask: any signed-in caller who can read the object (the tree names
  * only folders the caller may read; a folder is no wider than the object's own
@@ -43,6 +49,8 @@ import { ListFolderRefusal, type ListFolderService } from './list-folder-service
 export const LIST_FOLDERS_ROUTE = '/api/v1/list-folders';
 export const LIST_FOLDER_FAVORITE_ROUTE = '/api/v1/list-folders/:id/favorite';
 export const LIST_FOLDER_COPY_ROUTE = '/api/v1/list-folders/:id/copy';
+export const LIST_FOLDER_DELETE_ROUTE = '/api/v1/list-folders/:id';
+export const LIST_FOLDER_GRANT_DELETE_ROUTE = '/api/v1/list-folders/:id/grants/:grantId';
 
 export interface ListFolderRoutesDeps {
   getEngine(): unknown;
@@ -55,9 +63,11 @@ export function registerListFolderRoutes(http: IHttpServer, deps: ListFolderRout
   http.get(LIST_FOLDERS_ROUTE, (req, res) => handle(req, res, deps, 'list'));
   http.post(LIST_FOLDER_FAVORITE_ROUTE, (req, res) => handle(req, res, deps, 'favorite'));
   http.post(LIST_FOLDER_COPY_ROUTE, (req, res) => handle(req, res, deps, 'copy'));
+  http.delete(LIST_FOLDER_DELETE_ROUTE, (req, res) => handle(req, res, deps, 'delete'));
+  http.delete(LIST_FOLDER_GRANT_DELETE_ROUTE, (req, res) => handle(req, res, deps, 'delete_grant'));
 }
 
-type Verb = 'list' | 'favorite' | 'copy';
+type Verb = 'list' | 'favorite' | 'copy' | 'delete' | 'delete_grant';
 
 async function caller(req: IHttpRequest, res: IHttpResponse, deps: ListFolderRoutesDeps, path: string): Promise<ExecutionContext | undefined> {
   let context: ExecutionContext | undefined;
@@ -84,7 +94,7 @@ async function caller(req: IHttpRequest, res: IHttpResponse, deps: ListFolderRou
 }
 
 async function handle(req: IHttpRequest, res: IHttpResponse, deps: ListFolderRoutesDeps, verb: Verb): Promise<void> {
-  const path = verb === 'list' ? LIST_FOLDERS_ROUTE : verb === 'favorite' ? LIST_FOLDER_FAVORITE_ROUTE : LIST_FOLDER_COPY_ROUTE;
+  const path = verb === 'list' ? LIST_FOLDERS_ROUTE : verb === 'favorite' ? LIST_FOLDER_FAVORITE_ROUTE : verb === 'copy' ? LIST_FOLDER_COPY_ROUTE : verb === 'delete' ? LIST_FOLDER_DELETE_ROUTE : LIST_FOLDER_GRANT_DELETE_ROUTE;
   const context = await caller(req, res, deps, path);
   if (!context) return;
 
@@ -114,6 +124,17 @@ async function handle(req: IHttpRequest, res: IHttpResponse, deps: ListFolderRou
       return;
     }
     const id = String((req.params as Record<string, string> | undefined)?.id ?? '');
+    if (verb === 'delete') {
+      await service.deleteFolder(id, context);
+      sendOk(res, { id, deleted: true });
+      return;
+    }
+    if (verb === 'delete_grant') {
+      const grantId = String((req.params as Record<string, string> | undefined)?.grantId ?? '');
+      await service.deleteGrant(id, grantId, context);
+      sendOk(res, { id: grantId, deleted: true });
+      return;
+    }
     const folder = await service.get(id, context);
     if (!folder) {
       sendError(res, 404, 'NOT_FOUND', `The folder '${id}' was not found.`);

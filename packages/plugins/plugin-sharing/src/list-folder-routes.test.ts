@@ -38,6 +38,7 @@ beforeEach(async () => {
   const server: any = {
     get: (p: string, fn: Handler) => { routes[`GET ${p}`] = fn; },
     post: (p: string, fn: Handler) => { routes[`POST ${p}`] = fn; },
+    delete: (p: string, fn: Handler) => { routes[`DELETE ${p}`] = fn; },
   };
   registerListFolderRoutes(server, { getEngine: () => h.ql, getAuth: () => undefined, tenancy: undefined, getService: () => svc });
 });
@@ -95,5 +96,25 @@ describe('favourites and copy', () => {
     expect(await h.readableFolders('bob')).toEqual([copy.id]);
     expect(await h.readableFolders('alice')).toEqual([]);
     expect((await call('POST /api/v1/list-folders/:id/copy', { params: { id: ID }, body: { label: '  ' } }))._status).toBe(400);
+  });
+});
+
+describe('the owner\'s delete doors', () => {
+  it('DELETE /list-folders/:id: the owner 200; a grantee 403; an unreadable folder 404; a declared folder 403', async () => {
+    as('alice');
+    const f = (await h.ql.insert('sys_list_folder', { organization_id: ORG, object_name: OBJ, label: 'Mine', kind: 'dynamic', filter: { type: 'b' } }, { context: member('alice') } as never)) as any;
+    const g = (await h.ql.insert('sys_list_folder_grant', { organization_id: ORG, folder: f.id, principal_type: 'user', principal: 'bob', access: 'edit' }, { context: member('alice') } as never)) as any;
+    as('bob');
+    expect((await call('DELETE /api/v1/list-folders/:id', { params: { id: f.id } }))._status).toBe(403);
+    as('carol');
+    expect((await call('DELETE /api/v1/list-folders/:id', { params: { id: f.id } }))._status).toBe(404);
+    expect((await call('DELETE /api/v1/list-folders/:id', { params: { id: ID } }))._status).toBe(403);
+    as('bob');
+    expect((await call('DELETE /api/v1/list-folders/:id/grants/:grantId', { params: { id: f.id, grantId: g.id } }))._status).toBe(403);
+    as('alice');
+    expect((await call('DELETE /api/v1/list-folders/:id/grants/:grantId', { params: { id: f.id, grantId: g.id } }))._status).toBe(200);
+    expect(await h.readableFolders('bob')).toEqual([]);
+    expect((await call('DELETE /api/v1/list-folders/:id', { params: { id: f.id } }))._status).toBe(200);
+    expect(await h.row('sys_list_folder', f.id)).toBeUndefined();
   });
 });

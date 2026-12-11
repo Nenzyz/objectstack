@@ -159,6 +159,17 @@ describe('grants (FF-AC3)', () => {
   });
 });
 
+describe('the grant table is the one door (D1)', () => {
+  it('refuses a manual record share on a folder, by the owner and by the system alike; the materialiser\'s source passes', async () => {
+    const { save } = await boot();
+    const f = await save('alice', {});
+    for (const context of [ctxOf('alice'), SYSTEM]) {
+      await expect(h.sharing.grant({ object: 'sys_list_folder', recordId: f.id, recipientId: 'bob', accessLevel: 'read' }, context)).rejects.toThrow(/shared through its grants/);
+    }
+    await expect(h.sharing.grant({ object: 'sys_list_folder', recordId: f.id, recipientId: 'bob', accessLevel: 'read', source: 'list_folder', sourceId: 'g1' }, SYSTEM)).resolves.toBeTruthy();
+  });
+});
+
 describe('deleting (FF-AC5)', () => {
   it('an owner deletes a folder with its subtree, grants and shares', async () => {
     const { save, grantTo } = await boot();
