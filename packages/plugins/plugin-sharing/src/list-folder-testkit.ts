@@ -14,6 +14,8 @@ import type { ExecutionContext } from '@objectstack/spec/kernel';
 import { SharingService } from './sharing-service.js';
 import { SharingRuleService } from './sharing-rule-service.js';
 import { ListFolderGrantService } from './list-folder-grants.js';
+import { bindListFolderHooks, buildListFolderGuard } from './list-folder-hooks.js';
+import { buildSharingMiddleware } from './sharing-plugin.js';
 
 export const ORG = 'org_a';
 export const OTHER_ORG = 'org_b';
@@ -28,7 +30,7 @@ const common = { organization_id: text('organization_id') };
 
 export const FIXTURE_TABLES: Array<[string, Record<string, unknown>, Record<string, unknown>?]> = [
   ['ff_fixture_account', { id, name: text('name'), type: text('type'), region: text('region'), lead_count: { type: 'number', name: 'lead_count', label: 'lead_count' }, owner_id: text('owner_id'), ...common }, { sharingModel: 'public_read_write' }],
-  ['ff_fixture_lead', { id, name: text('name'), account: text('account'), owner_id: text('owner_id'), ...common }, { sharingModel: 'public_read_write' }],
+  ['ff_fixture_lead', { id, name: text('name'), account: { type: 'lookup', name: 'account', label: 'account', reference: 'ff_fixture_account' }, owner_id: text('owner_id'), ...common }, { sharingModel: 'public_read_write' }],
   ['sys_list_folder', { id, owner_id: text('owner_id'), object_name: text('object_name'), label: text('label'), description: text('description'), parent: text('parent'), kind: text('kind'), filter: json('filter'), view_config: json('view_config'), ...common }, { isSystem: true, sharingModel: 'private' }],
   ['sys_list_folder_grant', { id, folder: text('folder'), owner_id: text('owner_id'), principal_type: text('principal_type'), principal: text('principal'), access: text('access'), ...common }, { isSystem: true }],
   ['sys_list_folder_override', { id, folder: text('folder'), hidden: bool('hidden'), label_override: text('label_override'), ...common }, { isSystem: true }],
@@ -52,6 +54,10 @@ export interface FolderHarness {
   rules: SharingRuleService;
   grants: ListFolderGrantService;
   close(): Promise<void>;
+  /** Enforcing: sharing middleware + the folder guard + the row hooks, as the plugin binds them. */
+  enforce(declared?: { declared(id: string): { object: string } | undefined }): void;
+  /** One row of `object` read as the system, or undefined. */
+  row(object: string, id: string): Promise<any | undefined>;
   /** Insert a row straight into the driver (no hooks), stamped with ORG. */
   raw(object: string, row: Record<string, unknown>): Promise<void>;
   /** `userId:access_level` of every `list_folder` share on `folder`, sorted. */
@@ -104,5 +110,15 @@ export async function bootFolderHarness(tables = FIXTURE_TABLES): Promise<Folder
     const rows = (await ql.find('sys_list_folder', { where: (filter ?? {}) as any, context: SYSTEM } as never)) as any[];
     return rows.map((r) => String(r.id)).sort();
   };
-  return { driver, ql, sharing, rules, grants, raw, sharesOn, readableFolders, close: async () => { await driver.disconnect?.(); } };
+  const enforce: FolderHarness['enforce'] = (declared) => {
+    ql.registerMiddleware(buildSharingMiddleware(sharing) as never, { object: '*' });
+    (sharing as any).byIdWriteGateInstalled = true;
+    ql.registerMiddleware(buildListFolderGuard(ql as never) as never, { object: '*' });
+    bindListFolderHooks(ql as never, { getSchema: (n) => (ql as any).getSchema?.(n) ?? (ql as any)._registry?.getObject?.(n), grants, ...(declared ? { declared } : {}) });
+  };
+  const row = async (object: string, rid: string) => {
+    const rows = (await ql.find(object, { where: { id: rid }, limit: 1, context: SYSTEM } as never)) as any[];
+    return rows[0];
+  };
+  return { driver, ql, sharing, rules, grants, raw, sharesOn, readableFolders, enforce, row, close: async () => { await driver.disconnect?.(); } };
 }

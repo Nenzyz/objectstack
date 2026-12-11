@@ -55,6 +55,7 @@
     "ui/InlineAction:type = \"script\"",
     "ui/JoinedReportBlock:type = \"tabular\"",
     "ui/ListChartConfig:chartType = \"bar\"",
+    "ui/ListFolder:kind = \"dynamic\"",
     "ui/ListView:type = \"grid\"",
     "ui/NavigationConfig:mode = \"drawer\"",
     "ui/NavigationConfig:openNewTab = false",

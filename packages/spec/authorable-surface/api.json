@@ -920,6 +920,7 @@
     "api/GetUiViewResponse:formViews",
     "api/GetUiViewResponse:label",
     "api/GetUiViewResponse:list",
+    "api/GetUiViewResponse:listFolders",
     "api/GetUiViewResponse:listViews",
     "api/GetUiViewResponse:name",
     "api/GetUiViewResponse:object",

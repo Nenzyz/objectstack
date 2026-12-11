@@ -43,7 +43,8 @@ export const SysListFolderOverride = ObjectSchema.create({
     label_override: Field.text({ label: 'Label Override', required: false, maxLength: 255 }),
   },
 
-  indexes: [{ fields: ['folder'], unique: true }],
+  // One row per declared folder per organization.
+  indexes: [{ fields: ['folder'], unique: 'organization' }],
 
   enable: { trackHistory: false, searchable: false, apiEnabled: true },
 });
