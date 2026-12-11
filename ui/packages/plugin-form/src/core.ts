@@ -30,7 +30,7 @@ export {
 } from './autoLayout';
 export { resolveInlineMode } from './deriveMasterDetail';
 export type { InlineMode } from './deriveMasterDetail';
-export { omitServerResolvedDefaults, optionListDefault } from './schemaDefaults';
+export { omitServerResolvedDefaults, optionListDefault, schemaDefaultValues } from './schemaDefaults';
 export type { FieldDefaultsSchemaLike, OptionListFieldLike } from './schemaDefaults';
 export { resolveSectionGroupReferences } from './sectionGroups';
 export type { ResolveSectionGroupsOptions } from './sectionGroups';

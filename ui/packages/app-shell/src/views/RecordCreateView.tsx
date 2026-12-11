@@ -35,7 +35,7 @@ import {
   toastRecordSave,
 } from '@object-ui/react';
 import { InlineEditSaveBar } from '@object-ui/plugin-detail';
-import { schemaDefaultValues } from '@object-ui/plugin-form';
+import { schemaDefaultValues } from '@object-ui/plugin-form/core';
 import { recordSaveMessage, useLocalization, useObjectLabel, useObjectTranslation } from '@object-ui/i18n';
 import { usePermissions } from '@object-ui/permissions';
 import { servedObjectLabel } from '../hooks/servedObjectLabel.js';
