@@ -158,8 +158,15 @@ export class ListFolderService {
     return new Set(this.declaredOf().map((d) => d.id));
   }
 
-  private async overrides(): Promise<Map<string, { hidden: boolean; label_override?: string }>> {
-    const rows = (await this.engine.find(LIST_FOLDER_OVERRIDE_OBJECT, { where: {}, limit: 5000, context: SYSTEM_CTX })) as any[];
+  /**
+   * The overrides of the CALLER's organization: an administrator's hide or
+   * relabel is that organization's (ADR-0131), read as the system but fenced to
+   * the caller's organization by hand, because the system read carries no wall.
+   * A caller with no organization (a `single` posture without one) reads every row.
+   */
+  private async overrides(ctx: ExecutionContext): Promise<Map<string, { hidden: boolean; label_override?: string }>> {
+    const org = ctx?.tenantId != null && ctx.tenantId !== '' ? String(ctx.tenantId) : undefined;
+    const rows = (await this.engine.find(LIST_FOLDER_OVERRIDE_OBJECT, { where: org ? { organization_id: org } : {}, limit: 5000, context: SYSTEM_CTX })) as any[];
     const map = new Map<string, { hidden: boolean; label_override?: string }>();
     for (const r of rows ?? []) {
       map.set(String(r.folder), { hidden: r.hidden === true || r.hidden === 1, ...(r.label_override ? { label_override: String(r.label_override) } : {}) });
@@ -292,7 +299,7 @@ export class ListFolderService {
     const userId = ctx?.userId != null ? String(ctx.userId) : undefined;
     const nodes: ListFolderNode[] = [];
 
-    const overrides = await this.overrides();
+    const overrides = await this.overrides(ctx);
     for (const d of this.declaredOf(object)) {
       const override = overrides.get(d.id);
       if (override?.hidden) continue;
@@ -326,7 +333,7 @@ export class ListFolderService {
     if (parts) {
       const d = this.declaredOf(parts.object).find((x) => x.id === id);
       if (!d) return undefined;
-      const override = (await this.overrides()).get(id);
+      const override = (await this.overrides(ctx)).get(id);
       if (override?.hidden) return undefined;
       const access = await this.declaredAccess(d.def, ctx);
       return access ? this.declaredNode(d, access, override, ctx) : undefined;
