@@ -3,11 +3,13 @@
  *
  * Mapping (criterion → test):
  *   (a) every entrance opens the page ........ this file: "/new renders the page, not the form"; entrances: see
- *       RecordCreateEntrances.test.tsx
+ *       AppContent.recordPageCreate-adr0158.test.tsx, RelatedRecordActionsBridge.recordPageCreate-adr0158.test.tsx,
+ *       useActionModal.recordPageCreate-adr0158.test.tsx
  *   (b) same layout as Edit .................. "draws the page's blocks in authored order, minus id-bound ones"
  *   (c) no request needs an id ............... "no read or write mentions an id while creating"
  *   (d) prefill and defaults ................. "opens on defaults and the query-string prefill"
- *   (e) validation ........................... "a server refusal is shown, the page stays, a retry is possible"
+ *   (e) validation ........................... "Save is blocked on the client for an empty required field" (+ server backstop)
+ *   review fixes (F1-F4) ..................... see the 'review fixes' describe at the foot of this file
  *   (f) save ................................. "Save inserts once and replaces the URL with /record/:id"
  *   (g) cancel and back ...................... "Cancel writes nothing and returns to the list"
  *   (h) permissions .......................... "a user who cannot create gets the refusal, not the page"
@@ -20,7 +22,7 @@
 import * as React from 'react';
 import { describe, it, expect, vi, afterEach, beforeAll, afterAll } from 'vitest';
 import { render, screen, waitFor, fireEvent, cleanup } from '@testing-library/react';
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { ComponentRegistry } from '@object-ui/core';
 import { I18nProvider } from '@object-ui/i18n';
 import { PermissionProvider } from '@object-ui/permissions';
@@ -68,6 +70,7 @@ function Details() {
       <span data-testid="v-status">{String(staged.status ?? '')}</span>
       <span data-testid="v-account">{String(staged.account ?? '')}</span>
       <input aria-label="name" value={String(staged.name ?? '')} onChange={(e) => inline?.setField('name', e.target.value)} />
+      <input aria-label="status" value={String(staged.status ?? '')} onChange={(e) => inline?.setField('status', e.target.value)} />
     </div>
   );
 }
@@ -93,7 +96,13 @@ afterEach(() => cleanup());
 
 function Where() {
   const l = useLocation();
-  return <div data-testid="where">{l.pathname}{l.search}</div>;
+  const nav = useNavigate();
+  return (
+    <>
+      <div data-testid="where">{l.pathname}{l.search}</div>
+      <button data-testid="history-back" onClick={() => nav(-1)}>back</button>
+    </>
+  );
 }
 
 function dataSourceOf() {
@@ -112,7 +121,7 @@ function dataSourceOf() {
 }
 
 function mount(opts: {
-  ds: any; url?: string; pages?: any[]; objects?: any[]; wrap?: (n: React.ReactElement) => React.ReactElement; language?: string;
+  ds: any; url?: string; entries?: any[]; index?: number; state?: unknown; pages?: any[]; objects?: any[]; wrap?: (n: React.ReactElement) => React.ReactElement; language?: string;
 }) {
   const pages = opts.pages ?? [page('order_record', 'order', { serves: ['create'] })];
   const objects = opts.objects ?? [OBJECT, OTHER];
@@ -126,7 +135,7 @@ function mount(opts: {
     wrap(
       <I18nProvider config={{ defaultLanguage: opts.language ?? 'en', detectBrowserLanguage: false }} persistLanguage={false}>
         <MetadataCtx.Provider value={meta}>
-          <MemoryRouter initialEntries={[opts.url ?? '/apps/sales/order/new']}>
+          <MemoryRouter initialEntries={opts.entries ?? [{ pathname: (opts.url ?? '/apps/sales/order/new').split('?')[0], search: (opts.url ?? '').includes('?') ? '?' + (opts.url as string).split('?')[1] : '', state: opts.state }]} initialIndex={opts.index}>
             <Routes>
               <Route path="/apps/:appName/:objectName/new" element={<><Where /><RecordCreateRoute dataSource={opts.ds} objects={objects} /></>} />
               <Route path="/apps/:appName/:objectName" element={<><Where /><div data-testid="list" /></>} />
@@ -213,17 +222,32 @@ describe('RecordCreateRoute: the record page in create mode (ADR-0158)', () => {
     expect(screen.getByTestId('where').textContent).toBe('/apps/sales/order/record/new-1');
   });
 
-  it("(e) a server refusal is shown, the page stays, and a retry inserts", async () => {
+  it('(e) Save is blocked on the client while a required field is empty; nothing is sent', async () => {
     const { ds } = dataSourceOf();
-    ds.create = vi.fn()
-      .mockRejectedValueOnce({ code: 'VALIDATION_FAILED', message: 'Validation failed', details: { code: 'VALIDATION_FAILED', fields: [{ field: 'name', message: 'Name is required' }] } })
-      .mockResolvedValueOnce({ id: 'new-2' });
     mount({ ds });
     await screen.findByTestId('details');
     fireEvent.click(screen.getByRole('button', { name: /save/i }));
     await screen.findByText(/Name is required/);
+    expect(ds.create).not.toHaveBeenCalled();
     expect(screen.queryByTestId('saved')).toBeNull();
+    // control: once the field has a value the insert goes out
     fireEvent.change(screen.getByLabelText('name'), { target: { value: 'Deal' } });
+    fireEvent.click(screen.getByRole('button', { name: /save/i }));
+    await screen.findByTestId('saved');
+    expect(ds.create).toHaveBeenCalledTimes(1);
+  });
+
+  it("(e) the server's refusal stays the backstop: shown beside its field, the page stays, a retry inserts", async () => {
+    const { ds } = dataSourceOf();
+    ds.create = vi.fn()
+      .mockRejectedValueOnce({ code: 'VALIDATION_FAILED', message: 'Validation failed', details: { code: 'VALIDATION_FAILED', fields: [{ field: 'account', message: 'Account is closed' }] } })
+      .mockResolvedValueOnce({ id: 'new-2' });
+    mount({ ds });
+    await screen.findByTestId('details');
+    fireEvent.change(screen.getByLabelText('name'), { target: { value: 'Deal' } });
+    fireEvent.click(screen.getByRole('button', { name: /save/i }));
+    await screen.findByText(/Account is closed/);
+    expect(screen.queryByTestId('saved')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /save/i }));
     await screen.findByTestId('saved');
     expect(ds.create).toHaveBeenCalledTimes(2);
@@ -267,5 +291,78 @@ describe('RecordCreateRoute: the record page in create mode (ADR-0158)', () => {
     mount({ ds, language: 'en' });
     await screen.findByTestId('details');
     expect(screen.getByRole('button', { name: detail('en').save })).toBeTruthy();
+  });
+});
+
+
+// ───────────────────────── review fixes (cdfork3-review.md) ─────────────────────────
+describe('review fixes: F1 AI-chat draft, F2 leave guard, F4 pins', () => {
+  it('F1 the AI-chat "Open the full form" values (router state) prefill the page; the query string wins per field', async () => {
+    const { ds } = dataSourceOf();
+    mount({
+      ds, url: '/apps/sales/order/new?account=a-query',
+      state: { recordFormAiDraft: { values: { account: 'a-ai', status: 'open' } } },
+    });
+    await screen.findByTestId('details');
+    expect(screen.getByTestId('v-status').textContent).toBe('open');
+    expect(screen.getByTestId('v-account').textContent).toBe('a-query');
+  });
+
+  it('F1 control: with no router state the defaults show', async () => {
+    const { ds } = dataSourceOf();
+    mount({ ds });
+    await screen.findByTestId('details');
+    expect(screen.getByTestId('v-status').textContent).toBe('draft');
+  });
+
+  it('F2 a dirty draft asks before an in-app link leaves; a pristine one does not', async () => {
+    const { ds } = dataSourceOf();
+    const confirm = vi.fn(() => false);
+    Object.defineProperty(window, 'confirm', { configurable: true, writable: true, value: confirm });
+    mount({ ds, wrap: (n) => <>{n}<a href="/apps/sales/other" data-testid="away" onClick={(e) => e.preventDefault()}>away</a></> });
+    await screen.findByTestId('details');
+    fireEvent.click(screen.getByTestId('away'));
+    expect(confirm).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText('name'), { target: { value: 'Deal' } });
+    fireEvent.click(screen.getByTestId('away'));
+    expect(confirm).toHaveBeenCalledTimes(1);
+    delete (window as any).confirm;
+  });
+
+  it('F2 Cancel and a successful Save do not ask (the click is the confirmation)', async () => {
+    const { ds } = dataSourceOf();
+    const confirm = vi.fn(() => false);
+    Object.defineProperty(window, 'confirm', { configurable: true, writable: true, value: confirm });
+    mount({ ds, wrap: (n) => <>{n}<a href="/apps/sales/other" data-testid="away">away</a></> });
+    await screen.findByTestId('details');
+    fireEvent.change(screen.getByLabelText('name'), { target: { value: 'Deal' } });
+    fireEvent.click(screen.getByRole('button', { name: /cancel/i }));
+    await screen.findByTestId('list');
+    fireEvent.click(screen.getByTestId('away'));
+    expect(confirm).not.toHaveBeenCalled();
+    delete (window as any).confirm;
+  });
+
+  it('F4 a staged edit of a DEFAULTED field is what Save sends (draft beats default)', async () => {
+    const { ds } = dataSourceOf();
+    mount({ ds });
+    await screen.findByTestId('details');
+    fireEvent.change(screen.getByLabelText('name'), { target: { value: 'Deal' } });
+    fireEvent.change(screen.getByLabelText('status'), { target: { value: 'won' } });
+    fireEvent.click(screen.getByRole('button', { name: /save/i }));
+    await screen.findByTestId('saved');
+    expect(ds.create).toHaveBeenCalledWith('order', { status: 'won', name: 'Deal' });
+  });
+
+  it('F4 the hand-off after Save REPLACES the create entry: Back lands on the origin, not a blank create page', async () => {
+    const { ds } = dataSourceOf();
+    mount({ ds, entries: ['/apps/sales/order', '/apps/sales/order/new'], index: 1 });
+    await screen.findByTestId('details');
+    fireEvent.change(screen.getByLabelText('name'), { target: { value: 'Deal' } });
+    fireEvent.click(screen.getByRole('button', { name: /save/i }));
+    await screen.findByTestId('saved');
+    fireEvent.click(screen.getByTestId('history-back'));
+    await screen.findByTestId('list');
+    expect(screen.getByTestId('where').textContent).toBe('/apps/sales/order');
   });
 });

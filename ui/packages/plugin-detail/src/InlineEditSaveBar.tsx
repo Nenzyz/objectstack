@@ -116,6 +116,13 @@ export interface InlineEditSaveBarProps {
    */
   create?: {
     values: Record<string, any>;
+    /**
+     * Client check before the insert: field name → reason, or `null` when the
+     * draft may go. The reasons are shown beside the fields and nothing is sent
+     * (CD-AC16 e). The server stays the backstop: its refusal is presented as in
+     * an edit.
+     */
+    validate?: (values: Record<string, any>) => Record<string, string> | null;
     submit: (values: Record<string, any>) => Promise<any>;
     onCreated: (record: any) => void;
     onCancel: () => void;
@@ -448,12 +455,19 @@ export const InlineEditSaveBar: React.FC<InlineEditSaveBarProps> = ({
     if (!inline) return;
     if (create) {
       if (insertingRef.current) return;
+      const values = { ...create.values, ...inline.draft };
+      const invalid = create.validate?.(values);
+      if (invalid) {
+        inline.setFieldErrors(invalid);
+        inline.setError(Object.entries(invalid).map(([f, m]) => `${labelForField(f)}: ${m}`).join('; '));
+        return;
+      }
       insertingRef.current = true;
       inline.setSaving(true);
       inline.setError(null);
       inline.setFieldErrors(null);
       try {
-        const saved = await create.submit({ ...create.values, ...inline.draft });
+        const saved = await create.submit(values);
         create.onCreated(saved);
       } catch (err) {
         presentRefusal(err);
@@ -508,7 +522,7 @@ export const InlineEditSaveBar: React.FC<InlineEditSaveBarProps> = ({
     } finally {
       inline.setSaving(false);
     }
-  }, [inline, create, onFieldSave, canAtomic, data, dataSource, objectName, recordId, refresh, buildConflict, presentRefusal]);
+  }, [inline, create, onFieldSave, canAtomic, data, dataSource, objectName, recordId, refresh, buildConflict, presentRefusal, labelForField]);
 
   const closeConflict = React.useCallback(() => {
     setConflict(null);

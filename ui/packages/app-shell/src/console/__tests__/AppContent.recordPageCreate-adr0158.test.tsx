@@ -8,7 +8,7 @@ import '@testing-library/jest-dom/vitest';
 import { describe, it, expect, vi, beforeEach, afterEach, afterAll } from 'vitest';
 import React from 'react';
 import { render, cleanup, waitFor, screen, fireEvent } from '@testing-library/react';
-import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom';
+import { MemoryRouter, Routes, Route, useLocation, useNavigate } from 'react-router-dom';
 import { registerAllFields } from '@object-ui/fields';
 import { MetadataCtx } from '@object-ui/react';
 
@@ -163,6 +163,11 @@ const PAGE_META: any = {
   getItemsByType: () => [], getTypeStatus: () => 'ready',
 };
 
+function BackButton() {
+  const nav = useNavigate();
+  return <button data-testid="back" onClick={() => nav(-1)}>back</button>;
+}
+
 function mountAt(url: string) {
   return render(
     <MetadataCtx.Provider value={PAGE_META}>
@@ -255,5 +260,31 @@ describe('ADR-0158 — ?form=new (E2) and the /new route (E3)', () => {
     mountAt('/apps/showcase_app/served_order/new');
     expect(await screen.findByTestId('record-create-route')).toBeInTheDocument();
     expect(screen.queryByTestId('record-form-page')).toBeNull();
+  });
+});
+
+describe('review F4 — the redirect REPLACES, and keeps a child task\'s parent link', () => {
+  it('?form=new → /new is a replace: Back does not return to ?form=new', async () => {
+    render(
+      <MetadataCtx.Provider value={PAGE_META}>
+        <MemoryRouter initialEntries={['/apps/showcase_app/served_order', '/apps/showcase_app/served_order?form=new']} initialIndex={1}>
+          <LocationProbe />
+          <BackButton />
+          <Routes>
+            <Route path="/apps/:appName/*" element={<AppContent />} />
+          </Routes>
+        </MemoryRouter>
+      </MetadataCtx.Provider>,
+    );
+    await waitFor(() => expect(probe.location?.pathname).toBe('/apps/showcase_app/served_order/new'));
+    fireEvent.click(screen.getByTestId('back'));
+    await waitFor(() => expect(probe.location?.pathname).toBe('/apps/showcase_app/served_order'));
+    expect(probe.location?.search).toBe('');
+  });
+
+  it('a child task (?form=new&formObject=…&formLink=field:id) keeps the parent link as the page prefill', async () => {
+    mountAt('/apps/showcase_app/plain_order?form=new&formObject=served_order&formLink=title%3AP-9');
+    await waitFor(() => expect(probe.location?.pathname).toBe('/apps/showcase_app/served_order/new'));
+    expect(new URLSearchParams(probe.location!.search).get('title')).toBe('P-9');
   });
 });

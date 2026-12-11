@@ -24,6 +24,8 @@
  * on a saved record in every effect it runs, and a create has none.
  */
 import { useMemo } from 'react';
+import { isMissingForRequired } from '@object-ui/core';
+import { useInlineEdit } from '@object-ui/react';
 import { Empty, EmptyDescription, EmptyTitle } from '@object-ui/components';
 import { Lock } from 'lucide-react';
 import { toast } from 'sonner';
@@ -35,12 +37,13 @@ import {
   toastRecordSave,
 } from '@object-ui/react';
 import { InlineEditSaveBar } from '@object-ui/plugin-detail';
-import { schemaDefaultValues } from '@object-ui/plugin-form/core';
+import { isRequiredInForm, schemaDefaultValues } from '@object-ui/plugin-form/core';
 import { recordSaveMessage, useLocalization, useObjectLabel, useObjectTranslation } from '@object-ui/i18n';
 import { usePermissions } from '@object-ui/permissions';
 import { servedObjectLabel } from '../hooks/servedObjectLabel.js';
 import { withPageTabsUrlSync } from '../utils/pageTabsUrlSync.js';
 import { pruneRecordPageForCreate } from './recordPageCreateMode.js';
+import { useRegisterUnsavedEdits } from '../chrome/unsavedEdits.js';
 
 export interface RecordCreateViewProps {
   dataSource: any;
@@ -55,6 +58,18 @@ export interface RecordCreateViewProps {
   onCreated: (record: any) => void;
   /** Cancel or Esc. The host decides where to go; nothing was written. */
   onCancel: () => void;
+}
+
+/**
+ * The unsaved-edits leave guard (CD-FORK3 review F2): the form page New used to
+ * open has one, so a half-filled draft is not lost silently to a link click, a
+ * shell menu or a reload. Dirty is "something is staged"; Cancel and a
+ * successful Save clear the session first (the click is the confirmation).
+ */
+function CreateLeaveGuard({ message }: { message: string }) {
+  const inline = useInlineEdit();
+  useRegisterUnsavedEdits(!!inline && Object.keys(inline.draft).length > 0, message);
+  return null;
 }
 
 export function RecordCreateView({ dataSource, objectName, page, objectDef, prefill, onCreated, onCancel }: RecordCreateViewProps) {
@@ -84,6 +99,20 @@ export function RecordCreateView({ dataSource, objectName, page, objectDef, pref
     );
   }
 
+  // Client check before Save (CD-AC16 e): a required field with no value and no
+  // server-resolved default is refused here, beside the field, as edit mode does.
+  // The server's refusal stays the backstop. Fields the user cannot fill (hidden,
+  // read-only, formula) are not asked for.
+  const validate = (draft: Record<string, unknown>) => {
+    const errors: Record<string, string> = {};
+    for (const [name, field] of Object.entries((objectDef?.fields ?? {}) as Record<string, any>)) {
+      if (!isRequiredInForm(field, true) || field.hidden || field.readonly || field.readOnly || field.formula) continue;
+      if (isMissingForRequired(draft[name])) {
+        errors[name] = t('validation.required', { field: field.label ?? name, defaultValue: '{{field}} is required' });
+      }
+    }
+    return Object.keys(errors).length > 0 ? errors : null;
+  };
   const submit = async (draft: Record<string, unknown>) => dataSource.create(objectName, draft);
   const created = (saved: any) => {
     toastRecordSave(toast, recordSaveMessage(t, { label, objectDef, saved, mode: 'create' }));
@@ -102,13 +131,14 @@ export function RecordCreateView({ dataSource, objectName, page, objectDef, pref
       >
         <InlineEditProvider creating canEdit>
           <HighlightFieldsProvider>
+            <CreateLeaveGuard message={t('form.unsavedChanges')} />
             <div className="flex-1 overflow-auto p-3 sm:p-4 lg:p-6 scroll-pb-48">
               <SchemaRenderer schema={drawnPage} />
               <InlineEditSaveBar
                 dataSource={dataSource}
                 objectName={objectName}
                 fieldLabelFor={(name: string) => objectDef?.fields?.[name]?.label}
-                create={{ values, submit, onCreated: created, onCancel }}
+                create={{ values, validate, submit, onCreated: created, onCancel }}
               />
             </div>
           </HighlightFieldsProvider>

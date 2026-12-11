@@ -19,6 +19,7 @@ function Stage() {
   return (
     <>
       <button onClick={() => inline.setField('name', 'Acme')}>stage-name</button>
+      <button onClick={() => inline.setField('status', 'won')}>stage-status</button>
       <span data-testid="editing">{String(inline.editing)}</span>
       <span data-testid="draft">{JSON.stringify(inline.draft)}</span>
       <span data-testid="field-error">{inline.fieldErrors?.name ?? ''}</span>
@@ -26,7 +27,7 @@ function Stage() {
   );
 }
 
-function setup(over: Partial<{ submit: any; onCreated: any; onCancel: any }> = {}) {
+function setup(over: Partial<{ submit: any; onCreated: any; onCancel: any; validate: any }> = {}) {
   const submit = over.submit ?? vi.fn(async (v: any) => ({ id: 'new-1', ...v }));
   const onCreated = over.onCreated ?? vi.fn();
   const onCancel = over.onCancel ?? vi.fn();
@@ -38,7 +39,7 @@ function setup(over: Partial<{ submit: any; onCreated: any; onCancel: any }> = {
         dataSource={{ update }}
         objectName="contract"
         fieldLabelFor={(n) => ({ name: 'Name' }[n as 'name'] ?? n)}
-        create={{ values: { account: 'a1', status: 'draft' }, submit, onCreated, onCancel }}
+        create={{ values: { account: 'a1', status: 'draft' }, submit, onCreated, onCancel, validate: over.validate }}
       />
     </InlineEditProvider>,
   );
@@ -124,5 +125,28 @@ describe('InlineEditSaveBar in create mode', () => {
     // and a second attempt is possible
     fireEvent.click(screen.getByRole('button', { name: /save/i }));
     await waitFor(() => expect(submit).toHaveBeenCalledTimes(2));
+  });
+
+  it('a staged edit of a key that also has a base value is what is sent (draft beats default)', async () => {
+    const { submit, onCreated } = setup();
+    fireEvent.click(screen.getByText('stage-status'));
+    fireEvent.click(screen.getByRole('button', { name: /save/i }));
+    await waitFor(() => expect(onCreated).toHaveBeenCalled());
+    expect(submit).toHaveBeenCalledWith({ account: 'a1', status: 'won' });
+  });
+
+  it('validate: a refusal is shown beside the field and nothing is sent', async () => {
+    const validate = vi.fn((v: any) => (v.name ? null : { name: 'Name is required' }));
+    const { submit, onCreated } = setup({ validate });
+    fireEvent.click(screen.getByRole('button', { name: /save/i }));
+    await waitFor(() => expect(screen.getByTestId('field-error').textContent).toBe('Name is required'));
+    expect(validate).toHaveBeenCalledWith({ account: 'a1', status: 'draft' });
+    expect(submit).not.toHaveBeenCalled();
+    expect(onCreated).not.toHaveBeenCalled();
+    // fixed, the insert goes out
+    fireEvent.click(screen.getByText('stage-name'));
+    fireEvent.click(screen.getByRole('button', { name: /save/i }));
+    await waitFor(() => expect(onCreated).toHaveBeenCalledTimes(1));
+    expect(submit).toHaveBeenCalledWith({ account: 'a1', status: 'draft', name: 'Acme' });
   });
 });

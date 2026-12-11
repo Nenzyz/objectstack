@@ -47,11 +47,11 @@ function Inner({ onReady }: { onReady: (h: ReturnType<typeof useActionModal>) =>
   return <>{h.modalElement}</>;
 }
 
-async function open(pages: any[], objectName: string) {
+async function open(pages: any[], objectName: string, mode: string = 'create', extra: Record<string, unknown> = {}) {
   let handle!: ReturnType<typeof useActionModal>;
   render(<Host pages={pages} onReady={(h) => { handle = h; }} />);
   let result!: Promise<any>;
-  await act(async () => { result = handle.modalHandler({ objectName, mode: 'create' }); });
+  await act(async () => { result = handle.modalHandler({ objectName, mode, ...extra }); });
   return { result };
 }
 
@@ -82,5 +82,14 @@ describe('lookup quick create (E6)', () => {
   it('(j) control: an object with no record page keeps the form modal', async () => {
     await open([], 'plain');
     expect(screen.getByTestId('modal-form')).toBeTruthy();
+  });
+
+  it('(j) only a CREATE is hosted: an edit or view modal of an object that serves create keeps the form modal', async () => {
+    await open([page('order', { serves: ['create'] })], 'order', 'edit', { recordId: 'o-1' });
+    expect(screen.getByTestId('modal-form')).toBeTruthy();
+    expect(screen.queryByTestId('hosted-create')).toBeNull();
+    cleanup();
+    await open([page('order', { serves: ['create'] })], 'order', 'view', { recordId: 'o-1' });
+    expect(screen.queryByTestId('hosted-create')).toBeNull();
   });
 });

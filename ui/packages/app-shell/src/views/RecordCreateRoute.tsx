@@ -9,7 +9,8 @@
  * does.
  */
 import { useCallback, useMemo } from 'react';
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { readRecordFormAiDraft } from '../utils/recordFormAiDraft.js';
 import { pageServesCreate } from '@objectstack/spec/ui';
 import { usePageAssignment, useMetadata } from '@object-ui/react';
 import { SkeletonDetail } from '../skeletons/index.js';
@@ -26,16 +27,21 @@ export function RecordCreateRoute({ dataSource, objects }: RecordCreateRouteProp
   const { appName, objectName } = useParams<{ appName?: string; objectName?: string }>();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
+  const location = useLocation();
   const { apps } = useMetadata();
   const routeAppName = matchAppBySegment(apps, appName)?.name;
   const { page, loading } = usePageAssignment(objectName, { app: routeAppName });
   const objectDef = useMemo(() => objects.find((o: any) => o.name === objectName), [objects, objectName]);
 
+  // The create's opening values: an AI chat draft ("Open the full form",
+  // objectstack#28104) rides in the router state, and the query string (a
+  // related list's parent link, a seed) wins per field, as in `RecordFormPage`.
   const prefill = useMemo(() => {
     const entries: Array<[string, string]> = [];
     for (const [k, v] of searchParams.entries()) if (k && v) entries.push([k, v]);
-    return entries.length > 0 ? Object.fromEntries(entries) : undefined;
-  }, [searchParams]);
+    const merged = { ...readRecordFormAiDraft(location.state), ...Object.fromEntries(entries) };
+    return Object.keys(merged).length > 0 ? merged : undefined;
+  }, [searchParams, location.state]);
 
   const base = appName ? `/apps/${appName}` : '';
   const listUrl = `${base}/${objectName}`;
