@@ -3,7 +3,7 @@
  * goes (ADR-0158 D3).
  *
  * It wraps `resolveRecordFormTarget` with the answer to "does this object's
- * record page serve create?" (`useRecordPageServesCreate`, the record route's
+ * record page declare `serves: ['create']`?" (`useRecordPageServesCreate`, the record route's
  * own page ladder). The answer is synchronous when the `page` metadata type is
  * loaded, and a promise when it is not, so a first click is never decided on an
  * empty cache. Only a create asks: an edit never waits and never changes.

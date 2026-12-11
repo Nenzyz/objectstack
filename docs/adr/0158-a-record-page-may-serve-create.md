@@ -29,11 +29,12 @@ The planner's code read lists every New entrance at the fork's pin (spike S-PA3,
 
 ### D1. A page declares `serves: ['create']`
 
-`PageSchema` gains one optional key, `serves`, an array whose only member today is `'create'`. A record page bound to an `object` that lists `'create'` is the page that object's **New** opens, in create mode. Absent, nothing changes.
+`PageSchema` gains one optional key, `serves`, an array whose only member today is `'create'` (exactly one entry). A record page bound to an `object` that lists `'create'` is the page that object's **New** opens, in create mode. Absent, nothing changes.
 
 - The key sits on the **page**, not on the object, so a package that does not own the object can declare it. An object extension cannot carry it (`ObjectExtensionSchema` is strict) and must not have to.
 - A record page always serves **view** and **edit**; those are not listed. The array exists so a later purpose can join it without a new key. The enum is closed over what has an enforcing reader (ADR-0049): a value nothing reads is refused.
-- The key is refused on a page that is not a record page bound to an object, at the doors that refuse the same placement for `isDefault` and `apps` (`checkPageDefaultPlacement`, and the registry door's sentence).
+- The key is refused on a page that is not a record page bound to an object, at the doors that refuse the same placement for `isDefault` and `apps` (`checkPageDefaultPlacement` for the parse, which `defineStack`, `os validate` and the metadata save door run, and `misplacedDefaultPageRefusal` for the registry door).
+- The key is for `kind: 'full'` pages only. A slotted page's body is synthesised by the console from the object, so there is no authored layout for New to share; `serves` on one is refused, and `pageServesCreate` answers false for it.
 
 ### D2. No second selection rule: the page New opens is the page the record route opens
 
@@ -63,15 +64,15 @@ Whether the object has such a page is read by one hook, `useRecordPageServesCrea
 
 ### D4. Create mode of the record page
 
-`RecordDetailView` gains a create mode: `/<object>/new` renders it with no `recordId`. The rules:
+A new view, `RecordCreateView`, draws the page in create mode. It is a **sibling** of `RecordDetailView`, not a mode of it: that view runs some two hundred effects keyed on a saved record's id, and a create has none. The sibling mounts no id-keyed effect at all, so "no request without an id" holds by construction rather than by a guard per effect. It shares the page's own rendering path (`SchemaRenderer` over the authored page, `RecordContext`, the record-level inline-edit session) and the same prune that already removes related lists for unregistered objects. `/<object>/new` renders it through `RecordCreateRoute`, with no `recordId`. The rules:
 
 1. **A draft, not a record.** The page's `record:details` and `record:highlights` blocks edit through the existing record-level inline-edit session (`InlineEditContext`), which starts already *editing*. Its base is `{ ...field defaults, ...prefill }`; the session's draft holds what the user changed. Default-value formulas are evaluated by the form engine's existing default resolver, not a second one.
-2. **No request without an id.** In create mode the view issues no read or write whose URL or filter would carry the record id: the record read, the page payload, feed and activity reads, history, approvals, files, presence, favorites, recent-items tracking. Blocks that need a saved id (`record:related_list`, `record:activity`, `record:history`, `record:chatter`/`record:discussion`, `record:approvals`, `record:approval_decision`, `record:attachments`, `record:reference_rail`, `record:quick_actions`, `record:path`'s stage press) are **left out of the drawn page**, by the same prune step that already removes related lists for unregistered objects. A section that held only such blocks is left out with them. The page header keeps its title (a "New <object>" title) and shows no Edit / Delete / favorite / share.
+2. **No request without an id.** In create mode the view issues no read or write whose URL or filter would carry the record id: the record read, the page payload, feed and activity reads, history, approvals, files, presence, favorites, recent-items tracking. Blocks that need a saved id (`record:related_list`, `record:activity`, `record:history`, `record:chatter`/`record:discussion`, `record:approvals`, `record:approval_decision`, `record:attachments`, `record:reference_rail`, `record:quick_actions`, `record:path`'s stage press) are **left out of the drawn page**, by the same prune step that already removes related lists for unregistered objects. A section that held only such blocks is left out with them. The page header shows no system actions (Edit, Delete, favorite, share); it draws the object's label and the record title field, which is empty on a draft.
 3. **Validation has one authority: the server.** The inline-edit surface's ruling holds (the client evaluates no rule). Required fields are marked from the field metadata, as on the form; a refused insert is the server's `VALIDATION_FAILED` envelope, shown beside the field it names.
 4. **Save is one insert.** `dataSource.create(object, draft)` through the same path as the API, so object hooks, defaults, sequences and permissions run server-side. The Save control is disabled while the insert is in flight, so a double click inserts once. On success the URL is **replaced** with `/<object>/record/<id>` (same app, same page), and the page opens as a saved record: the blocks left out are drawn and load.
 5. **Cancel and Back discard.** Cancel (and Esc) navigates back to where New was pressed (the origin kept in location state, else the object's list); no row exists to remove because nothing was written. A hosted create (E6) resolves the action empty.
-6. **Permissions.** An object the user cannot create (`create` denied for the object) never shows New, as today; reaching `/new` anyway renders the same refusal `RecordFormPage` renders. A field the user cannot edit renders read-only in the draft, as in edit.
-7. **Locales.** Labels come from the page and the object through the existing translation path; create mode adds no label of its own beyond the "New <object>" title and the Save / Cancel text, which reuse the form's keys.
+6. **Permissions.** An object the user cannot create (`create` denied for the object) never shows New, as today; reaching `/new` anyway renders a refusal (the existing `form.noPermissionToSave` line) instead of the page. A field the user cannot edit renders read-only in the draft, as in edit.
+7. **Locales.** Labels come from the page and the object through the existing translation path; create mode adds no key of its own: Save and Cancel are the inline-edit bar's `detail.save` and `detail.cancel`, which edit already uses, so New and Edit read the same words in every locale.
 
 ### D5. Objects without the page are untouched
 
@@ -87,10 +88,11 @@ Whether the object has such a page is read by one hook, `useRecordPageServesCrea
 ## Consequences
 
 - A designer edits one page and sees New, Edit and the saved record change together.
-- `RecordDetailView` takes a mode prop; every id-keyed effect it already guards on a missing id stays guarded, and the few that do not are guarded in this change (each with a test).
+- `RecordDetailView` is not touched. `InlineEditProvider` gains a `creating` flag (starts editing, never leaves it) and `InlineEditSaveBar` a `create` prop (one insert of base values plus draft, Cancel and Esc hand control to the host).
+- `@object-ui/plugin-form` exports `schemaDefaultValues`, so the draft opens on the same seeded defaults the form does instead of a second spelling.
 - The server is unchanged: create goes through the existing insert door.
 - The key is fork-only until offered upstream; a package that declares it against an upstream without the key is refused by the strict page schema, which is the intended failure.
 
 ## Verification
 
-Fork tests drive a **fixture object and page**: one object with a create-serving record page and one without. Each acceptance criterion (a–j) maps to a test, and "no page → behaviour unchanged" is pinned for every entrance. The mapping is the header of `ui/packages/app-shell/src/views/RecordDetailView.createMode.test.tsx`.
+Fork tests drive a **fixture object and page**: one object with a create-serving record page and one without. Each acceptance criterion (a–j) maps to a test, and "no page → behaviour unchanged" is pinned for every entrance. The mapping from CD-AC16 (a–j) to tests is the header of `ui/packages/app-shell/src/views/RecordCreateView.test.tsx`; the entrance tests are `AppContent.recordPageCreate-adr0158.test.tsx` (list, calendar, kanban, mobile, `?form=new`, `/new`), `RelatedRecordActionsBridge.recordPageCreate-adr0158.test.tsx` (related-list New) and `useActionModal.recordPageCreate-adr0158.test.tsx` (lookup quick create).
