@@ -38,6 +38,14 @@ import { ListFolderRefusal, type ListFolderService } from './list-folder-service
  *    the authorization is structural (the folder's owner, or a
  *    `manage_list_folders` holder), and a subtree holding someone else's folder
  *    is refused naming it.
+ *  - `GET /api/v1/list-folders/:id/members?limit&offset` — a page of a static
+ *    folder's member record ids (a reader of the folder).
+ *  - `POST /api/v1/list-folders/:id/members` — `{ record_ids: string[] }`: add
+ *    records to a static folder; idempotent (adding twice keeps one membership).
+ *    `POST .../members/remove` (same body) and `DELETE .../members/:recordId`
+ *    remove them. Membership edits need `edit` on the folder (its owner, or an
+ *    `edit` grantee): a read-only grantee is refused 403, a folder the caller
+ *    cannot read is 404, a dynamic folder 400 (FF-AC9).
  *
  * Who may ask: any signed-in caller who can read the object (the tree names
  * only folders the caller may read; a folder is no wider than the object's own
@@ -51,6 +59,9 @@ export const LIST_FOLDER_FAVORITE_ROUTE = '/api/v1/list-folders/:id/favorite';
 export const LIST_FOLDER_COPY_ROUTE = '/api/v1/list-folders/:id/copy';
 export const LIST_FOLDER_DELETE_ROUTE = '/api/v1/list-folders/:id';
 export const LIST_FOLDER_GRANT_DELETE_ROUTE = '/api/v1/list-folders/:id/grants/:grantId';
+export const LIST_FOLDER_MEMBERS_ROUTE = '/api/v1/list-folders/:id/members';
+export const LIST_FOLDER_MEMBERS_REMOVE_ROUTE = '/api/v1/list-folders/:id/members/remove';
+export const LIST_FOLDER_MEMBER_DELETE_ROUTE = '/api/v1/list-folders/:id/members/:recordId';
 
 export interface ListFolderRoutesDeps {
   getEngine(): unknown;
@@ -65,9 +76,13 @@ export function registerListFolderRoutes(http: IHttpServer, deps: ListFolderRout
   http.post(LIST_FOLDER_COPY_ROUTE, (req, res) => handle(req, res, deps, 'copy'));
   http.delete(LIST_FOLDER_DELETE_ROUTE, (req, res) => handle(req, res, deps, 'delete'));
   http.delete(LIST_FOLDER_GRANT_DELETE_ROUTE, (req, res) => handle(req, res, deps, 'delete_grant'));
+  http.get(LIST_FOLDER_MEMBERS_ROUTE, (req, res) => handle(req, res, deps, 'members_list'));
+  http.post(LIST_FOLDER_MEMBERS_ROUTE, (req, res) => handle(req, res, deps, 'members_add'));
+  http.post(LIST_FOLDER_MEMBERS_REMOVE_ROUTE, (req, res) => handle(req, res, deps, 'members_remove'));
+  http.delete(LIST_FOLDER_MEMBER_DELETE_ROUTE, (req, res) => handle(req, res, deps, 'member_delete'));
 }
 
-type Verb = 'list' | 'favorite' | 'copy' | 'delete' | 'delete_grant';
+type Verb = 'list' | 'favorite' | 'copy' | 'delete' | 'delete_grant' | 'members_list' | 'members_add' | 'members_remove' | 'member_delete';
 
 async function caller(req: IHttpRequest, res: IHttpResponse, deps: ListFolderRoutesDeps, path: string): Promise<ExecutionContext | undefined> {
   let context: ExecutionContext | undefined;
@@ -94,12 +109,16 @@ async function caller(req: IHttpRequest, res: IHttpResponse, deps: ListFolderRou
 }
 
 async function handle(req: IHttpRequest, res: IHttpResponse, deps: ListFolderRoutesDeps, verb: Verb): Promise<void> {
-  const path = verb === 'list' ? LIST_FOLDERS_ROUTE : verb === 'favorite' ? LIST_FOLDER_FAVORITE_ROUTE : verb === 'copy' ? LIST_FOLDER_COPY_ROUTE : verb === 'delete' ? LIST_FOLDER_DELETE_ROUTE : LIST_FOLDER_GRANT_DELETE_ROUTE;
+  const path = ({
+    list: LIST_FOLDERS_ROUTE, favorite: LIST_FOLDER_FAVORITE_ROUTE, copy: LIST_FOLDER_COPY_ROUTE, delete: LIST_FOLDER_DELETE_ROUTE,
+    delete_grant: LIST_FOLDER_GRANT_DELETE_ROUTE, members_list: LIST_FOLDER_MEMBERS_ROUTE, members_add: LIST_FOLDER_MEMBERS_ROUTE,
+    members_remove: LIST_FOLDER_MEMBERS_REMOVE_ROUTE, member_delete: LIST_FOLDER_MEMBER_DELETE_ROUTE,
+  } as const)[verb];
   const context = await caller(req, res, deps, path);
   if (!context) return;
 
   // The closed query set: `object` on the list, none on the POSTs.
-  const allowed = verb === 'list' ? ['object'] : [];
+  const allowed = verb === 'list' ? ['object'] : verb === 'members_list' ? ['limit', 'offset'] : [];
   const unknown = Object.keys(req.query ?? {}).filter((k) => !allowed.includes(k));
   if (unknown.length > 0) {
     sendError(res, 400, 'VALIDATION_ERROR', `This door takes ${allowed.length ? `the query parameter ${allowed.map((a) => `'${a}'`).join(', ')}` : 'no query parameter'}, and this request carries ${unknown.map((q) => `'${q}'`).join(', ')}.`);
@@ -133,6 +152,21 @@ async function handle(req: IHttpRequest, res: IHttpResponse, deps: ListFolderRou
       const grantId = String((req.params as Record<string, string> | undefined)?.grantId ?? '');
       await service.deleteGrant(id, grantId, context);
       sendOk(res, { id: grantId, deleted: true });
+      return;
+    }
+    if (verb === 'members_list') {
+      const num = (v: unknown): number | undefined => (typeof v === 'string' && /^\d+$/.test(v) ? Number(v) : undefined);
+      sendOk(res, await service.listMembers(id, { limit: num(req.query?.limit), offset: num(req.query?.offset) }, context));
+      return;
+    }
+    if (verb === 'members_add' || verb === 'members_remove') {
+      const ids = ((req.body ?? {}) as Record<string, unknown>).record_ids;
+      sendOk(res, verb === 'members_add' ? await service.addMembers(id, ids, context) : await service.removeMembers(id, ids, context));
+      return;
+    }
+    if (verb === 'member_delete') {
+      const recordId = String((req.params as Record<string, string> | undefined)?.recordId ?? '');
+      sendOk(res, await service.removeMembers(id, recordId === '' ? [] : [recordId], context));
       return;
     }
     const folder = await service.get(id, context);

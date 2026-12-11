@@ -130,6 +130,8 @@ const DECLARED_AT_BIRTH: Record<string, { name: string; operation: string; using
   sys_personal_view: { name: 'sys_personal_view_self', operation: 'all', using: 'user_id == current_user.id' },
   // [ADR-0159 D1] A folder's grants are its owner's: `owner_id` is stamped from the folder when a grant is saved.
   sys_list_folder_grant: { name: 'sys_list_folder_grant_owner', operation: 'all', using: 'owner_id == current_user.id' },
+  // [ADR-0159 D1, FF1c0] A static folder's members are its owner's, `owner_id` stamped from the folder.
+  sys_list_folder_member: { name: 'sys_list_folder_member_owner', operation: 'all', using: 'owner_id == current_user.id' },
   sys_audit_checkpoint: { name: 'sys_audit_checkpoint_none', operation: 'select', using: 'id == null' },
   sys_audit_signing_key: { name: 'sys_audit_signing_key_none', operation: 'select', using: 'id == null' },
   sys_audit_amendment: { name: 'sys_audit_amendment_none', operation: 'select', using: 'id == null' },

@@ -21,8 +21,8 @@ import type { DriverQuery, IDataDriver } from '@objectstack/spec/contracts';
 import { Logger, createLogger, compensatedSum } from '@objectstack/core';
 // [ADR-0139 D3] The walk, the rewrite and the refusal for a `ReadableIds` leaf —
 // one source for every driver.
-import { findMisplacedReadableIds, refuseReadableIdsOnce, replaceComposedReadableIds } from '@objectstack/core';
-import type { ComposedReadableIds } from '@objectstack/spec/data';
+import { findMisplacedReadableIds, refuseReadableIdsOnce, replaceComposedReadableIds, replaceFolderMemberIds } from '@objectstack/core';
+import { FOLDER_MEMBER_OBJECT, type ComposedReadableIds, type FolderMemberIds } from '@objectstack/spec/data';
 import { Aggregator } from 'mingo';
 // [ADR-0139 D3] mingo's `Query`, able to compile the member test a composed
 // `ReadableIds` leaf lowers to: its readable ids hashed once per query, not
@@ -1469,9 +1469,14 @@ export class InMemoryDriver implements IDataDriver {
       // shape gate, which then sees an ordinary `$in` list. An uncomposed leaf,
       // or a composed one outside a `$in`, is refused first: INTERNAL_ERROR /
       // 500, logged at `error` once per driver, ⛔ never read as no restriction.
-      const misplaced = findMisplacedReadableIds(filters, true);
+      // [ADR-0159 D6] A `FolderMemberIds` leaf is evaluated the same way: the
+      // folder's member ids, read in process and hashed once.
+      const misplaced = findMisplacedReadableIds(filters, true, 'where', true);
       if (misplaced) throw refuseReadableIdsOnce('driver-memory', misplaced, this.logger, this.readableIdsRefusalLog);
-      const resolved = replaceComposedReadableIds(filters, (leaf) => this.readableParentIds(leaf));
+      const resolved = replaceFolderMemberIds(
+        replaceComposedReadableIds(filters, (leaf) => this.readableParentIds(leaf)),
+        (leaf) => this.folderMemberIds(leaf),
+      );
       assertFilterConditionShape(resolved, 'filter', DRIVER_FILTER_CAPABILITIES, this.filterFieldDeclarations(object));
       // Translate non-standard operators ($contains, $notContains, etc.) to Mingo-compatible format
       return this.normalizeFilterCondition(resolved, object);
@@ -1481,6 +1486,24 @@ export class InMemoryDriver implements IDataDriver {
     // behaviour on a shape only a cast can produce; untouched by #5158, which
     // is about the array dialect.
     return {};
+  }
+
+  /**
+   * [ADR-0159 D6] The ids of the records of `leaf.object` that are members of
+   * `leaf.folder`: the semi-join's subquery, run in process over this driver's
+   * own `sys_list_folder_member` table. A row with no record id never counts.
+   * Marked, so the `$in` arm hashes the list once. No tenant wall is owed, for
+   * the reason {@link readableParentIds} states.
+   */
+  private folderMemberIds(leaf: FolderMemberIds): unknown[] {
+    const ids = new Set<unknown>();
+    for (const row of this.getTable(FOLDER_MEMBER_OBJECT)) {
+      if (row.folder !== leaf.folder || row.object_name !== leaf.object) continue;
+      const id = row.record_id;
+      if (id === null || id === undefined || id === '') continue;
+      ids.add(id);
+    }
+    return markReadableIdsList([...ids]);
   }
 
   /**

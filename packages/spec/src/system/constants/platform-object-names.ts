@@ -139,6 +139,7 @@ export const PLATFORM_OBJECTS_BY_PACKAGE: Readonly<Record<string, readonly strin
     'sys_assignment_rule',
     'sys_list_folder',
     'sys_list_folder_grant',
+    'sys_list_folder_member',
     'sys_list_folder_override',
     'sys_queue',
     'sys_queue_member',

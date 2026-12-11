@@ -91,9 +91,10 @@ import {
 import { bindRuleProvenanceStamp, unbindRuleProvenanceStamp } from './sharing-rule-provenance.js';
 import { bindPrimaryBuHooks, backfillPrimaryBu } from './primary-bu-projection.js';
 import { bindBusinessUnitTreeRecompute } from './bu-tree-recompute.js';
-import { SysListFolder, SysListFolderGrant, SysListFolderOverride } from '@objectstack/platform-objects/list-folders';
+import { SysListFolder, SysListFolderGrant, SysListFolderMember, SysListFolderOverride } from '@objectstack/platform-objects/list-folders';
 import { ListFolderGrantService } from './list-folder-grants.js';
 import { bindListFolderHooks, buildListFolderGuard } from './list-folder-hooks.js';
+import { buildFolderMemberPurgeWatcher } from './list-folder-member-cascade.js';
 import { ListFolderService, LIST_FOLDER_SERVICE_NAME } from './list-folder-service.js';
 import { registerListFolderRoutes } from './list-folder-routes.js';
 import { bindRecipientMembershipRecompute } from './recipient-membership-recompute.js';
@@ -738,6 +739,7 @@ export class SharingServicePlugin implements Plugin {
         // shared with, and an administrator's hide or relabel of a declared one.
         SysListFolder,
         SysListFolderGrant,
+        SysListFolderMember,
         SysListFolderOverride,
         SysSharingRule,
         SysBusinessUnit,
@@ -1006,6 +1008,7 @@ export class SharingServicePlugin implements Plugin {
           }
           if (typeof (engine as any).registerMiddleware === 'function') {
             (engine as any).registerMiddleware(buildListFolderGuard(engine as never), { object: '*' });
+            (engine as any).registerMiddleware(buildFolderMemberPurgeWatcher(engine as never), { object: '*' });
           }
           ctx.hook('kernel:bootstrapped', async () => {
             // Converge the folder shares with the grants, drop shares whose grant is gone, and
@@ -1013,6 +1016,7 @@ export class SharingServicePlugin implements Plugin {
             try { await this.folderGrants?.sweepOrphans(); } catch (err: any) { ctx.logger.warn('SharingServicePlugin: list-folder share sweep failed', { error: err?.message }); }
             try { await this.folderGrants?.reconcileAll(); } catch (err: any) { ctx.logger.warn('SharingServicePlugin: list-folder grant backfill failed', { error: err?.message }); }
             try { await this.folderService?.sweepOrphanOverrides(); } catch (err: any) { ctx.logger.warn('SharingServicePlugin: list-folder override sweep failed', { error: err?.message }); }
+            try { await this.folderService?.sweepOrphanMembers(); } catch (err: any) { ctx.logger.warn('SharingServicePlugin: list-folder member sweep failed', { error: err?.message }); }
           });
 
           // [#10103] Declared rules are served ONCE PER ORGANIZATION under a

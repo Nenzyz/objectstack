@@ -462,6 +462,10 @@ const baseDefaultPermissionSets: PermissionSet[] = [
       // whose authorization is structural (the owner of the folder), not a bit this set carries.
       sys_list_folder: { allowRead: true, allowCreate: true, allowEdit: true, allowDelete: false },
       sys_list_folder_grant: { allowRead: true, allowCreate: true, allowEdit: true, allowDelete: false },
+      // [ADR-0159 D1, FF1c0] A static folder's hand-picked records: the owner's by row scope
+      // (`sys_list_folder_member_owner`); an `edit` grantee writes them through the folder doors.
+      // ⛔ No `allowDelete`, as the grants above: the doors remove them.
+      sys_list_folder_member: { allowRead: true, allowCreate: true, allowEdit: true, allowDelete: false },
     },
     // `manage_mailboxes` (ruling 6116489638, Q4 → A): an organization
     // administrator reads its organization's mailboxes and their unassociated
@@ -809,6 +813,10 @@ const baseDefaultPermissionSets: PermissionSet[] = [
       // above: the owner deletes through the folder doors.
       sys_list_folder: { allowRead: true, allowCreate: true, allowEdit: true, allowDelete: false },
       sys_list_folder_grant: { allowRead: true, allowCreate: true, allowEdit: true, allowDelete: false },
+      // [ADR-0159 D1, FF1c0] A static folder's hand-picked records: the owner's by row scope
+      // (`sys_list_folder_member_owner`); an `edit` grantee writes them through the folder doors.
+      // ⛔ No `allowDelete`, as the grants above: the doors remove them.
+      sys_list_folder_member: { allowRead: true, allowCreate: true, allowEdit: true, allowDelete: false },
       // [#7344] The personal inbox, READ-ONLY. Same reasoning as the line above,
       // applied to the other pair of platform objects a platform app points every
       // authenticated member at: the Account app's `Inbox` group declares a

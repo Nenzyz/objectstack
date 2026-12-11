@@ -30,7 +30,8 @@
  * evaluation cycle. `index.ts` re-exports nothing from this module.
  */
 
-import type { ComposedReadableIds, DriverOptions } from '@objectstack/spec/data';
+import { FOLDER_MEMBER_OBJECT } from '@objectstack/spec/data';
+import type { ComposedReadableIds, DriverOptions, FolderMemberIds } from '@objectstack/spec/data';
 import { StorageNameMapping } from '@objectstack/spec/system';
 import { resolveTenancyPosture } from '@objectstack/types';
 import { postureEnforcesWall } from '@objectstack/spec/security';
@@ -138,6 +139,19 @@ export class InternalHelpersFacet {
     const sub = this.getBuilder(parent).select(this.remoteColumn(parent, 'id', 'id'));
     this.applyTenantScope(sub, parent, options);
     if (leaf.scope !== undefined) this.applyFilters(sub, leaf.scope, options);
+    return sub;
+  }
+
+  /** The body of `SqlDriver#folderMemberIdsSubquery`; the method's docblock there is its contract. */
+  static folderMemberIdsSubquery(this: Pick<InternalHelpersHost, 'applyTenantScope' | 'getBuilder' | 'remoteColumn'>, leaf: FolderMemberIds, options?: DriverOptions): Knex.QueryBuilder {
+    const member = FOLDER_MEMBER_OBJECT;
+    const recordId = this.remoteColumn(member, 'record_id', 'record_id');
+    const sub = this.getBuilder(member).select(recordId)
+      .where(this.remoteColumn(member, 'folder', 'folder'), leaf.folder)
+      .where(this.remoteColumn(member, 'object_name', 'object_name'), leaf.object)
+      .whereNotNull(recordId)
+      .where(recordId, '<>', '');
+    this.applyTenantScope(sub, member, options);
     return sub;
   }
 

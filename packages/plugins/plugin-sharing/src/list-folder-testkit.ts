@@ -9,6 +9,7 @@
  * `supervisor`), and an admin. Generic: no consuming-package name appears.
  */
 import { ObjectQL } from '@objectstack/objectql';
+import { RECYCLE_BIN_ENTRY_FIELDS, RECYCLE_BIN_OBJECT } from '@objectstack/spec/data';
 import { SqlDriver } from '@objectstack/driver-sql';
 import type { ExecutionContext } from '@objectstack/spec/kernel';
 import { SharingService } from './sharing-service.js';
@@ -16,6 +17,7 @@ import { SharingRuleService } from './sharing-rule-service.js';
 import { ListFolderGrantService } from './list-folder-grants.js';
 import { bindListFolderHooks, buildListFolderGuard } from './list-folder-hooks.js';
 import { buildSharingMiddleware } from './sharing-plugin.js';
+import { buildFolderMemberPurgeWatcher } from './list-folder-member-cascade.js';
 
 export const ORG = 'org_a';
 export const OTHER_ORG = 'org_b';
@@ -33,6 +35,9 @@ export const FIXTURE_TABLES: Array<[string, Record<string, unknown>, Record<stri
   ['ff_fixture_lead', { id, name: text('name'), account: { type: 'lookup', name: 'account', label: 'account', reference: 'ff_fixture_account' }, owner_id: text('owner_id'), ...common }, { sharingModel: 'public_read_write' }],
   ['sys_list_folder', { id, owner_id: text('owner_id'), object_name: text('object_name'), label: text('label'), description: text('description'), parent: text('parent'), kind: text('kind'), filter: json('filter'), view_config: json('view_config'), ...common }, { isSystem: true, sharingModel: 'private' }],
   ['sys_list_folder_grant', { id, folder: text('folder'), owner_id: text('owner_id'), principal_type: text('principal_type'), principal: text('principal'), access: text('access'), ...common }, { isSystem: true }],
+  ['sys_list_folder_member', { id, folder: text('folder'), owner_id: text('owner_id'), object_name: text('object_name'), record_id: text('record_id'), ...common }, { isSystem: true }],
+  // The engine's recycle bin: an ordinary delete of a business record writes an entry here, and a restore reads it back.
+  [RECYCLE_BIN_OBJECT, { ...(RECYCLE_BIN_ENTRY_FIELDS as unknown as Record<string, unknown>), ...common }, { isSystem: true }],
   ['sys_list_folder_override', { id, folder: text('folder'), hidden: bool('hidden'), label_override: text('label_override'), ...common }, { isSystem: true }],
   ['sys_record_share', { id, object_name: text('object_name'), record_id: text('record_id'), recipient_type: text('recipient_type'), recipient_id: text('recipient_id'), access_level: text('access_level'), source: text('source'), source_id: text('source_id'), reason: text('reason'), granted_by: text('granted_by'), ...common }, { isSystem: true }],
   ['sys_sharing_rule', { id, name: text('name'), label: text('label'), description: text('description'), object_name: text('object_name'), criteria_json: text('criteria_json'), recipient_type: text('recipient_type'), recipient_id: text('recipient_id'), access_level: text('access_level'), active: bool('active'), managed_by: text('managed_by'), customized: bool('customized'), ...common }, { isSystem: true }],
@@ -76,6 +81,8 @@ export async function bootFolderHarness(tables = FIXTURE_TABLES): Promise<Folder
   for (const [name, fields, extra] of tables) ql.registerObject({ name, label: name, fields, ...(extra ?? {}) } as never);
   await driver.initObjects(tables.map(([name, fields]) => ({ name, fields }) as never));
 
+  // The declared unique index of `sys_list_folder_member` (one membership per record, per organization): initObjects takes fields only.
+  await driver.execute('create unique index ff_list_folder_member_unique on sys_list_folder_member (organization_id, folder, object_name, record_id)');
   const raw = async (object: string, row: Record<string, unknown>) => {
     await driver.create(object, { organization_id: ORG, ...row } as never);
   };
@@ -114,6 +121,7 @@ export async function bootFolderHarness(tables = FIXTURE_TABLES): Promise<Folder
     ql.registerMiddleware(buildSharingMiddleware(sharing) as never, { object: '*' });
     (sharing as any).byIdWriteGateInstalled = true;
     ql.registerMiddleware(buildListFolderGuard(ql as never) as never, { object: '*' });
+    ql.registerMiddleware(buildFolderMemberPurgeWatcher(ql as never) as never, { object: '*' });
     bindListFolderHooks(ql as never, { getSchema: (n) => (ql as any).getSchema?.(n) ?? (ql as any)._registry?.getObject?.(n), grants, ...(declared ? { declared } : {}) });
   };
   const row = async (object: string, rid: string) => {

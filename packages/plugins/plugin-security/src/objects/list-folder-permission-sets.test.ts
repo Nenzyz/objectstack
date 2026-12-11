@@ -14,7 +14,7 @@
 import { describe, it, expect } from 'vitest';
 import { defaultPermissionSets } from './default-permission-sets.js';
 
-const FOLDER_OBJECTS = ['sys_list_folder', 'sys_list_folder_grant'] as const;
+const FOLDER_OBJECTS = ['sys_list_folder', 'sys_list_folder_grant', 'sys_list_folder_member'] as const;
 const byName = (name: string): any => defaultPermissionSets.find((s) => s.name === name);
 
 describe('list-folder entries of the shipped permission sets', () => {

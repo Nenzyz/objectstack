@@ -21,6 +21,8 @@
  */
 
 import { validationFailure } from '@objectstack/types';
+import { readAffectedRows, stashAffectedRows } from './bulk-recompute.js';
+import { hasMembers, reconcileMembers } from './list-folder-member-cascade.js';
 import { resolveEngineDeleteDispatch, resolveEngineUpdateDispatch } from '@objectstack/objectql';
 import { listFolderKeyOf } from '@objectstack/spec/ui';
 import { validateFolderFilter, type FolderSchemaLookup } from './list-folder-validation.js';
@@ -28,6 +30,7 @@ import { LIST_FOLDER_GRANT_OBJECT, LIST_FOLDER_OBJECT, type ListFolderGrantServi
 import type { OptionalSharingLogger } from './logger-shapes.js';
 
 export const LIST_FOLDER_OVERRIDE_OBJECT = 'sys_list_folder_override';
+export const LIST_FOLDER_MEMBER_OBJECT = 'sys_list_folder_member';
 export const LIST_FOLDER_HOOK_PACKAGE = 'plugin-sharing:list-folders';
 export const LIST_FOLDER_ADMIN_CAPABILITY = 'manage_list_folders';
 
@@ -307,6 +310,66 @@ export function bindListFolderHooks(engine: HookEngine, opts: ListFolderHookOpti
     });
   });
 
+  // ── sys_list_folder_member (FF1c0) ─────────────────────────────────────
+  reg('beforeInsert', LIST_FOLDER_MEMBER_OBJECT, async (ctx) => {
+    const data = ctx.input?.data;
+    if (!isRecord(data)) return;
+    const folderId = String(data.folder ?? '');
+    const key = listFolderKeyOf(folderId);
+    let folderObject: string | undefined;
+    let folderOrg: string | undefined;
+    if (key) {
+      // A declared folder's members: the folder is its package's, so there is no row to read.
+      const declared = opts.declared?.declared(folderId);
+      if (!declared) throw refuse(`The folder '${folderId}' is not declared by an enabled package.`, 'folder', 'not_found');
+      folderObject = declared.object;
+      data.owner_id = null;
+    } else {
+      const folder = await readFolder(engine, folderId);
+      if (!folder) throw refuse(`The folder '${folderId}' does not exist.`, 'folder', 'not_found');
+      if (folder.kind !== 'static') throw refuse('Only a static folder holds hand-picked records; a dynamic folder lists by its filter.', 'folder', 'not_static');
+      folderObject = String(folder.object_name);
+      data.owner_id = String(folder.owner_id);
+      folderOrg = folder.organization_id != null && folder.organization_id !== '' ? String(folder.organization_id) : undefined;
+    }
+    if (typeof data.object_name !== 'string' || data.object_name === '') data.object_name = folderObject;
+    if (data.object_name !== folderObject) throw refuse(`The folder lists '${folderObject}'; a member of it is a record of '${folderObject}', not '${String(data.object_name)}'.`, 'object_name', 'object_mismatch');
+    if (typeof data.record_id !== 'string' || data.record_id === '') throw refuse('A member names its record (record_id).', 'record_id', 'required');
+    // A stored folder's members belong to its organization, whatever the caller sends.
+    if (folderOrg !== undefined) {
+      if (data.organization_id != null && data.organization_id !== '' && !same(data.organization_id, folderOrg)) {
+        throw refuse('A member belongs to its folder\'s organization; organization_id cannot name another one.', 'organization_id', 'organization_mismatch');
+      }
+      data.organization_id = folderOrg;
+    }
+  });
+  reg('beforeUpdate', LIST_FOLDER_MEMBER_OBJECT, async (ctx) => {
+    const data = ctx.input?.data;
+    if (!isRecord(data)) return;
+    for (const field of ['folder', 'object_name', 'record_id']) {
+      if (has(data, field) && !same(data[field], ctx.previous?.[field])) throw refuse(`A member stays as it was saved (${field}); remove it and add the other record.`, field, 'immutable');
+    }
+    if (has(data, 'owner_id') && !isSystemSession(ctx) && !same(data.owner_id, ctx.previous?.owner_id)) throw forbidden('A member\'s owner is the folder\'s owner, stamped when the member is saved.');
+  });
+
+  // ── a purged record leaves every static folder it was in (FF-AC9) ──────
+  // One hook pair with no object filter and the cheap early-out inside, as the
+  // record-share cascade binds: an object that gains a folder an hour after boot
+  // is covered on its very next delete. A soft delete (recycle bin) is an UPDATE
+  // of the row, never a delete: the member row stays, the list's own soft-delete
+  // filter hides the record, and a restore lists it again.
+  engine.registerHook('beforeDelete', async (ctx: any) => {
+    if (isFolderObject(ctx?.object)) return;
+    await stashAffectedRows(engine as any, String(ctx.object), ctx, opts.logger as any).catch(() => undefined);
+  }, { packageId: LIST_FOLDER_HOOK_PACKAGE });
+  engine.registerHook('afterDelete', async (ctx: any) => {
+    const object = String(ctx?.object ?? '');
+    if (object === '' || isFolderObject(object)) return;
+    await purgeMembersOf(engine, object, ctx).catch((err: any) => {
+      opts.logger?.warn?.('[list-folder] removing a purged record from its static folders failed — the boot sweep reclaims the rows', { object, error: err?.message });
+    });
+  }, { packageId: LIST_FOLDER_HOOK_PACKAGE });
+
   // ── sys_list_folder_override ───────────────────────────────────────────
   reg('beforeInsert', LIST_FOLDER_OVERRIDE_OBJECT, async (ctx) => {
     const data = ctx.input?.data;
@@ -317,6 +380,24 @@ export function bindListFolderHooks(engine: HookEngine, opts: ListFolderHookOpti
     const data = ctx.input?.data;
     if (isRecord(data) && has(data, 'folder') && !same(data.folder, ctx.previous?.folder)) throw refuse('An override stays on its declared folder.', 'folder', 'immutable');
   });
+}
+
+const isFolderObject = (object: unknown): boolean =>
+  object === LIST_FOLDER_OBJECT || object === LIST_FOLDER_GRANT_OBJECT || object === LIST_FOLDER_OVERRIDE_OBJECT || object === LIST_FOLDER_MEMBER_OBJECT;
+
+/**
+ * The member rows of the records a delete took (FF-AC9). The ids come from the
+ * shared before-hook stash; a delete whose rows were not resolved ahead of time
+ * (no predicate, over the cap) asks about every member row of the object. The
+ * question itself — does the record still exist, live or in the recycle bin — is
+ * `reconcileMembers`, so an ordinary delete (which enters the bin) keeps its
+ * members for a restore. Held inside the deleted record's organization.
+ */
+async function purgeMembersOf(engine: HookEngine, object: string, ctx: any): Promise<void> {
+  const org = ctx?.session?.tenantId ?? ctx?.previous?.organization_id;
+  if (!(await hasMembers(engine as any, object, org))) return;
+  const affected = readAffectedRows(ctx);
+  await reconcileMembers(engine as any, object, affected.kind === 'rows' ? affected.ids : undefined, org);
 }
 
 /** A grant's principal: a known type, a non-empty id, and a unit that exists. */
@@ -346,6 +427,8 @@ async function removeFolderDependents(engine: HookEngine, opts: ListFolderHookOp
   const system = systemOf(isRecord(previous) ? previous.organization_id : undefined);
   await opts.grants.revokeFolder(folderId).catch(() => undefined);
   await engine.delete(LIST_FOLDER_GRANT_OBJECT, { where: { folder: folderId }, multi: true, context: system }).catch(() => undefined);
+  // A static folder's members go with it: `folder` is text, so no foreign key does it (FF-AC9).
+  await engine.delete(LIST_FOLDER_MEMBER_OBJECT, { where: { folder: folderId }, multi: true, context: system }).catch(() => undefined);
   // Page by deleting: each pass removes the page it read, so the next read starts at the rest.
   for (;;) {
     const children = (await engine.find(LIST_FOLDER_OBJECT, { where: { parent: folderId }, limit: PAGE, orderBy: [{ field: 'id', order: 'asc' }], context: system })) as any[];
@@ -356,13 +439,13 @@ async function removeFolderDependents(engine: HookEngine, opts: ListFolderHookOp
 }
 
 /**
- * The caller guard (see the module header): grants are written by the folder's
- * owner or a `manage_list_folders` holder; overrides by a holder only.
+ * The caller guard (see the module header): grants and members are written by
+ * the folder's owner or a `manage_list_folders` holder; overrides by a holder only.
  */
 export function buildListFolderGuard(engine: HookEngine): (ctx: any, next: () => Promise<void>) => Promise<void> {
   return async function listFolderGuard(ctx, next) {
     const object = ctx.object;
-    if (object !== LIST_FOLDER_GRANT_OBJECT && object !== LIST_FOLDER_OVERRIDE_OBJECT) return next();
+    if (object !== LIST_FOLDER_GRANT_OBJECT && object !== LIST_FOLDER_OVERRIDE_OBJECT && object !== LIST_FOLDER_MEMBER_OBJECT) return next();
     const op = String(ctx.operation);
     if (op === 'find' || op === 'findOne' || op === 'count' || op === 'aggregate') return next();
     const exec = ctx.context as any;
@@ -373,7 +456,7 @@ export function buildListFolderGuard(engine: HookEngine): (ctx: any, next: () =>
     if (object === LIST_FOLDER_OVERRIDE_OBJECT) {
       throw forbidden(`Hiding or relabelling a package's folder takes the ${LIST_FOLDER_ADMIN_CAPABILITY} capability.`);
     }
-    // A grant: its folder's owner.
+    // A grant or a member: its folder's owner (an `edit` grantee writes members through the folder doors).
     const userId = exec?.userId != null ? String(exec.userId) : undefined;
     let folderId: unknown = isRecord(ctx.data) ? (ctx.data as any).folder : undefined;
     if (folderId == null) {
@@ -384,7 +467,7 @@ export function buildListFolderGuard(engine: HookEngine): (ctx: any, next: () =>
         : resolveEngineUpdateDispatch((isRecord(ctx.data) ? ctx.data : {}) as Record<string, unknown>, bag);
       const where = dispatch.kind === 'by-id' ? { id: String(dispatch.id) } : (isRecord(ctx.ast?.where) ? ctx.ast.where : undefined);
       if (where) {
-        const rows = await engine.find(LIST_FOLDER_GRANT_OBJECT, { where, limit: 1, context: SYSTEM_CTX });
+        const rows = await engine.find(object, { where, limit: 1, context: SYSTEM_CTX });
         folderId = Array.isArray(rows) && rows[0] ? rows[0].folder : undefined;
       }
     }

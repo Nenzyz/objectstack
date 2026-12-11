@@ -40,9 +40,11 @@
 import {
   filterSubtreeProvenanceOf,
   isComposedReadableIds,
+  isFolderMemberIds,
   isReadableIds,
   markFilterSubtreeProvenance,
   type ComposedReadableIds,
+  type FolderMemberIds,
 } from '@objectstack/spec/data';
 
 /** Where a leaf a driver will not evaluate sits, and which one it is. */
@@ -58,6 +60,13 @@ export interface MisplacedReadableIds {
    * - `unsupported` — a composed leaf on a driver that does not compile it.
    */
   readonly kind: 'uncomposed' | 'misplaced' | 'unsupported';
+  /**
+   * [ADR-0159 D6] Which leaf this is. Absent (or `'ReadableIds'`) for the
+   * ADR-0139 leaf. For `'FolderMemberIds'`, `object` is the listed object and
+   * `kind` is `misplaced` (not an `id` `$in` comparand) or `unsupported`
+   * (the driver does not evaluate the leaf).
+   */
+  readonly leaf?: 'ReadableIds' | 'FolderMemberIds';
 }
 
 /**
@@ -76,10 +85,18 @@ export function findMisplacedReadableIds(
   where: unknown,
   compilesComposed: boolean,
   path = 'where',
+  compilesFolderMember = false,
 ): MisplacedReadableIds | null {
   const onPath = new Set<object>();
-  const visit = (value: unknown, at: string, asInComparand: boolean): MisplacedReadableIds | null => {
+  const visit = (value: unknown, at: string, asInComparand: boolean, field: string | null = null): MisplacedReadableIds | null => {
     if (value === null || typeof value !== 'object') return null;
+    // [ADR-0159 D6] The static-folder leaf: legal only as the `$in` comparand
+    // of `id`, and only on a driver that evaluates it. Anything else is
+    // refused, never read as "no restriction" and never as an empty list.
+    if (isFolderMemberIds(value)) {
+      if (!compilesFolderMember) return { at, object: value.object, kind: 'unsupported', leaf: 'FolderMemberIds' };
+      return asInComparand && field === 'id' ? null : { at, object: value.object, kind: 'misplaced', leaf: 'FolderMemberIds' };
+    }
     if (isReadableIds(value)) return { at, object: value.object, kind: 'uncomposed' };
     if (isComposedReadableIds(value)) {
       if (!compilesComposed) return { at, object: value.object, kind: 'unsupported' };
@@ -101,7 +118,9 @@ export function findMisplacedReadableIds(
         }
       } else {
         for (const key of Object.keys(value)) {
-          const found = visit((value as Record<string, unknown>)[key], `${at}.${key}`, key === '$in');
+          // `field` is the name of the key this operator map hangs under, so a
+          // `$in` knows which field it constrains.
+          const found = visit((value as Record<string, unknown>)[key], `${at}.${key}`, key === '$in', key === '$in' ? field : key);
           if (found) return found;
         }
       }
@@ -162,6 +181,49 @@ export function replaceComposedReadableIds<T>(where: T, answer: (leaf: ComposedR
   return rewrite(where) as T;
 }
 
+/**
+ * [ADR-0159 D6] `where` with the comparand of every `FolderMemberIds` `$in`
+ * leaf replaced by `answer(leaf)`, copy-on-write, for a driver that evaluates
+ * the leaf by rewriting it (`driver-memory`: the member ids, hashed once).
+ * Asked only after {@link findMisplacedReadableIds} answered `null` for the
+ * same `where`, so every leaf the walk meets sits in a `$in` of `id`.
+ */
+export function replaceFolderMemberIds<T>(where: T, answer: (leaf: FolderMemberIds) => unknown): T {
+  const onPath = new Set<object>();
+  const rewrite = (value: unknown): unknown => {
+    if (value === null || typeof value !== 'object' || isFolderMemberIds(value)) return value;
+    if (onPath.has(value)) return value;
+    const isArray = Array.isArray(value);
+    if (!isArray) {
+      const proto = Object.getPrototypeOf(value);
+      if (proto !== Object.prototype && proto !== null) return value;
+    }
+    onPath.add(value);
+    try {
+      if (isArray) {
+        let out: unknown[] | undefined;
+        (value as unknown[]).forEach((item, i) => {
+          const next = rewrite(item);
+          if (next !== item) (out ??= [...(value as unknown[])])[i] = next;
+        });
+        return out ?? value;
+      }
+      let out: Record<string, unknown> | undefined;
+      for (const key of Object.keys(value)) {
+        const item = (value as Record<string, unknown>)[key];
+        const next = key === '$in' && isFolderMemberIds(item) ? answer(item) : rewrite(item);
+        if (next !== item) (out ??= { ...(value as Record<string, unknown>) })[key] = next;
+      }
+      if (out === undefined) return value;
+      const mark = filterSubtreeProvenanceOf(value);
+      return mark === null ? out : markFilterSubtreeProvenance(out, mark);
+    } finally {
+      onPath.delete(value);
+    }
+  };
+  return rewrite(where) as T;
+}
+
 /** The ADR-0112 envelope of the refusal: a composition fault, never `INVALID_FILTER`. */
 export type ReadableIdsDriverRefusalError = Error & {
   code: 'INTERNAL_ERROR';
@@ -180,6 +242,7 @@ export function readableIdsDriverRefusal(
   // Why this driver does not compile the composed leaf — read for `unsupported` only.
   unsupportedReason = 'no pipeline form of the tenant-walled semi-join is measured for this driver yet',
 ): ReadableIdsDriverRefusalError {
+  if (site.leaf === 'FolderMemberIds') return folderMemberIdsDriverRefusal(driver, site);
   const leaf = `${site.at} holds a ReadableIds leaf, "the ids of '${site.object}' this caller may read"`;
   let message: string;
   switch (site.kind) {
@@ -204,6 +267,27 @@ export function readableIdsDriverRefusal(
         'datasource, or read this object through its bounded probe, chosen before the leaf is written.';
       break;
   }
+  const err = new Error(message) as ReadableIdsDriverRefusalError;
+  err.code = 'INTERNAL_ERROR';
+  err.status = 500;
+  err.httpStatus = 500;
+  return err;
+}
+
+/**
+ * [ADR-0159 D6] The refusal for a `FolderMemberIds` leaf: the same ADR-0139 D3
+ * envelope (`INTERNAL_ERROR` / 500, never `INVALID_FILTER`), naming the leaf.
+ * A driver that cannot evaluate it answers this, so `folder=` of a static
+ * folder never returns a wrong set; dynamic folders keep working there.
+ */
+function folderMemberIdsDriverRefusal(driver: string, site: MisplacedReadableIds): ReadableIdsDriverRefusalError {
+  const leaf = `${site.at} holds a FolderMemberIds leaf, "the ids of '${site.object}' that are members of a static list folder"`;
+  const message = site.kind === 'misplaced'
+    ? `[${driver}] ${leaf}, outside the $in comparand of id. The leaf is legal only as { id: { $in: leaf } } ` +
+      'on the object it names; the query was NOT run.'
+    : `[${driver}] ${leaf}, and ${driver} does not evaluate it: the membership semi-join is compiled by ` +
+      'the SQL-family drivers and the memory driver only. The query was NOT run, rather than answer a short ' +
+      'or an unscoped list. Static folders list on a SQL-family or memory datasource; dynamic folders list on any.';
   const err = new Error(message) as ReadableIdsDriverRefusalError;
   err.code = 'INTERNAL_ERROR';
   err.status = 500;

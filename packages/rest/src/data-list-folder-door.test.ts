@@ -12,6 +12,7 @@
  */
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { ObjectQL } from '@objectstack/objectql';
+import { FolderMemberIds } from '@objectstack/spec/data';
 import { SqlDriver } from '@objectstack/driver-sql';
 import { ObjectStackProtocolImplementation } from '@objectstack/metadata-protocol';
 import { RestServer } from './rest-server';
@@ -29,6 +30,24 @@ const FIXTURE = {
   },
 };
 
+/** [ADR-0159 D6, FF1c0] The static-folder member table, registered as the plugin's object is. */
+const MEMBER_FIXTURE = {
+  name: 'sys_list_folder_member',
+  label: 'Member',
+  fields: {
+    folder: { name: 'folder', type: 'text' as const },
+    object_name: { name: 'object_name', type: 'text' as const },
+    record_id: { name: 'record_id', type: 'text' as const },
+    owner_id: { name: 'owner_id', type: 'text' as const },
+  },
+};
+const MEMBERS = [
+  { id: 'm1', folder: 'picked', object_name: OBJECT, record_id: 'a1', owner_id: 'alice' },
+  { id: 'm2', folder: 'picked', object_name: OBJECT, record_id: 'a2', owner_id: 'alice' },
+  { id: 'm3', folder: 'picked', object_name: OBJECT, record_id: 'c1', owner_id: 'alice' },
+  { id: 'm4', folder: 'other_picked', object_name: OBJECT, record_id: 'b1', owner_id: 'alice' },
+];
+
 const ROWS = [
   { id: 'a1', name: 'Acme', type: 'a', region: 'eu', owner_id: 'alice' },
   { id: 'a2', name: 'Apex', type: 'a', region: 'na', owner_id: 'bob' },
@@ -43,6 +62,7 @@ const FOLDERS: Record<string, { object_name: string; kind: 'dynamic' | 'static';
   mine: { object_name: OBJECT, kind: 'dynamic', condition: { owner_id: '{current_user_id}' } },
   elsewhere: { object_name: 'other_object', kind: 'dynamic', condition: { x: 1 } },
   picked: { object_name: OBJECT, kind: 'static' },
+  other_picked: { object_name: OBJECT, kind: 'static' },
   nofield: { object_name: OBJECT, kind: 'dynamic', condition: { nope: 1 } },
 };
 
@@ -71,9 +91,11 @@ describe('[ADR-0159 D2] folder= on the list doors — sqlite', () => {
     engine.registerDriver(driver, true);
     await engine.init();
     engine.registry.registerObject(FIXTURE as any);
+    engine.registry.registerObject(MEMBER_FIXTURE as any);
     await engine.syncSchemas();
     await installDefaultOrganization(engine);
     for (const r of ROWS) await engine.insert(OBJECT, r as any);
+    for (const m of MEMBERS) await engine.insert('sys_list_folder_member', m as any);
     // A stand-in for the record-sharing read scope: bob reads only his own rows (RLS the folder cannot widen).
     engine.registerMiddleware(async (ctx: any, next: () => Promise<void>) => {
       if (ctx.object === OBJECT && ['find', 'count', 'findOne'].includes(ctx.operation) && ctx.context?.userId === 'bob') {
@@ -89,7 +111,8 @@ describe('[ADR-0159 D2] folder= on the list doors — sqlite', () => {
         const refusal = (code: string, status: number, message: string) => Object.assign(new Error(message), { code, status });
         if (!f || id === 'hidden') throw refusal('NOT_FOUND', 404, `The folder '${id}' was not found.`);
         if (f.object_name !== object) throw refusal('INVALID_REQUEST', 400, `The folder '${id}' lists '${f.object_name}', not '${object}'.`);
-        if (f.kind === 'static') throw refusal('NOT_IMPLEMENTED', 501, 'static folder');
+        // A static folder composes to the engine-internal membership leaf, built for the caller (the reader).
+        if (f.kind === 'static') return { condition: { id: { $in: FolderMemberIds.of({ object, folder: id, reader: String(ctx?.userId) }) } }, folder: { id } };
         return { condition: f.condition, folder: { id } };
       },
     };
@@ -166,15 +189,58 @@ describe('[ADR-0159 D2] folder= on the list doors — sqlite', () => {
     expect(r.body.total ?? r.body.count).toBe(1);
   });
 
-  it('refuses without reading: an unreadable or unknown folder is 404, another object 400, a static folder 501', async () => {
+  it('refuses without reading: an unreadable or unknown folder is 404, another object 400', async () => {
     user = 'alice';
-    for (const [folder, status, code] of [['hidden', 404, 'NOT_FOUND'], ['nope', 404, 'NOT_FOUND'], ['elsewhere', 400, 'INVALID_REQUEST'], ['picked', 501, 'NOT_IMPLEMENTED']] as const) {
+    for (const [folder, status, code] of [['hidden', 404, 'NOT_FOUND'], ['nope', 404, 'NOT_FOUND'], ['elsewhere', 400, 'INVALID_REQUEST']] as const) {
       const before = finds.length;
       const res = await list({ folder });
       expect(res.status, folder).toBe(status);
       expect(JSON.stringify(res.body), folder).toContain(code);
       expect(finds.length - before, `${folder}: the list was not read`).toBe(0);
     }
+  });
+
+  describe('a static folder (FF-AC9, FF-AC10): the membership leaf', () => {
+    it('GET lists exactly the members, and the total agrees with the page (one statement for find and count)', async () => {
+      user = 'alice';
+      const r = await list({ folder: 'picked' });
+      expect(r.status).toBe(200);
+      expect(names(r.body)).toEqual(['Acme', 'Apex', 'Cora']);
+      expect(r.body.total ?? r.body.count).toBe(3);
+    });
+
+    it('POST /query answers the same set', async () => {
+      user = 'alice';
+      const r = await post({}, { folder: 'picked' });
+      expect(r.status).toBe(200);
+      expect(names(r.body)).toEqual(['Acme', 'Apex', 'Cora']);
+    });
+
+    it('another folder lists its own members only', async () => {
+      user = 'alice';
+      const r = await list({ folder: 'other_picked' });
+      expect(names(r.body)).toEqual(['Beta']);
+    });
+
+    it('narrows, never widens: bob\'s read scope (his own rows) still applies inside the folder', async () => {
+      user = 'bob';
+      const r = await list({ folder: 'picked' });
+      expect(names(r.body)).toEqual(['Apex']);
+      expect(r.body.total ?? r.body.count).toBe(1);
+    });
+
+    it('composes with the request\'s own filter', async () => {
+      user = 'alice';
+      const r = await list({ folder: 'picked', filter: JSON.stringify({ region: 'eu' }) });
+      expect(names(r.body)).toEqual(['Acme']);
+    });
+
+    it('a client cannot spell the leaf: a copy in ?filter= is refused as a non-list comparand', async () => {
+      user = 'alice';
+      const forged = JSON.parse(JSON.stringify(FolderMemberIds.of({ object: OBJECT, folder: 'picked', reader: 'alice' })));
+      const r = await list({ filter: JSON.stringify({ id: { $in: forged } }) });
+      expect(r.status).toBe(400);
+    });
   });
 
   it('a folder condition on a field the object lacks is refused by the same filter gate as a request filter', async () => {

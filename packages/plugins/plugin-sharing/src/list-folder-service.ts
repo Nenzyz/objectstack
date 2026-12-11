@@ -30,10 +30,12 @@
  */
 
 import type { ExecutionContext } from '@objectstack/spec/kernel';
+import { FolderMemberIds } from '@objectstack/spec/data';
 import { declaredListFolderId, listFolderKeyOf, type ListFolder } from '@objectstack/spec/ui';
 import type { FolderGrantExpander } from './list-folder-grants.js';
 import { LIST_FOLDER_OBJECT, LIST_FOLDER_GRANT_OBJECT } from './list-folder-grants.js';
-import { LIST_FOLDER_OVERRIDE_OBJECT } from './list-folder-hooks.js';
+import { LIST_FOLDER_MEMBER_OBJECT, LIST_FOLDER_OVERRIDE_OBJECT } from './list-folder-hooks.js';
+import { reconcileMembers } from './list-folder-member-cascade.js';
 import { validateFolderFilter } from './list-folder-validation.js';
 import type { OptionalSharingLogger } from './logger-shapes.js';
 
@@ -395,8 +397,12 @@ export class ListFolderService {
   /**
    * The condition the list door ANDs into a request for `object` under folder
    * `id` (D2). 404 for a folder the caller cannot read (the answer of an id
-   * that does not exist), 400 for a folder of another object, 501 for a static
-   * folder until its engine leaf lands (FF1c0).
+   * that does not exist), 400 for a folder of another object. A static folder
+   * composes to the engine-internal `FolderMemberIds` leaf as the `$in`
+   * comparand of `id` (D6): one subquery over `sys_list_folder_member`, carrying
+   * the reader's organization fence, never an id list read into memory. The
+   * reader is the caller; the engine's seam refuses a leaf whose reader is
+   * anyone else.
    */
   async compose(object: string, id: string, ctx: ExecutionContext): Promise<{ condition: unknown; folder: ListFolderNode }> {
     const folder = await this.get(id, ctx);
@@ -405,7 +411,9 @@ export class ListFolderService {
       throw new ListFolderRefusal('INVALID_REQUEST', 400, `The folder '${id}' lists '${folder.object_name}', not '${object}'. A folder narrows the list of its own object.`);
     }
     if (folder.kind === 'static') {
-      throw new ListFolderRefusal('NOT_IMPLEMENTED', 501, `The folder '${id}' is a static folder; listing a static folder's records needs the membership leaf, which this server does not serve yet.`);
+      const reader = ctx?.userId != null && ctx.userId !== '' ? String(ctx.userId) : ctx?.isSystem === true ? 'system' : '';
+      if (reader === '') throw new ListFolderRefusal('INVALID_REQUEST', 400, `The folder '${id}' is a static folder, listed for a signed-in user.`);
+      return { condition: { id: { $in: FolderMemberIds.of({ object, folder: id, reader }) } }, folder };
     }
     // Only the selected folder's own condition, never its children's (D2 step 4).
     return { condition: folder.filter, folder };
@@ -455,6 +463,131 @@ export class ListFolderService {
     return { id: String(created?.id) };
   }
 
+
+  // ── static folder members (FF1c0) ───────────────────────────────────────
+
+  /**
+   * The folder a members door acts on, judged as the caller: a folder the caller
+   * cannot read is 404 (the answer of an id that does not exist), a dynamic
+   * folder holds no members (400), and a caller who may read but not edit it is
+   * refused (403): membership edits need `edit` on the folder (FF-AC9).
+   */
+  private async memberFolder(id: string, ctx: ExecutionContext, edit: boolean): Promise<ListFolderNode> {
+    const folder = await this.get(id, ctx);
+    if (!folder) throw new ListFolderRefusal('NOT_FOUND', 404, `The folder '${id}' was not found.`);
+    if (folder.kind !== 'static') {
+      throw new ListFolderRefusal('INVALID_REQUEST', 400, `The folder '${id}' is a dynamic folder: it lists the records its filter matches. Hand-picked members belong to a static folder.`);
+    }
+    if (edit && !folder.actions.includes('members')) {
+      throw new ListFolderRefusal('PERMISSION_DENIED', 403, 'Adding or removing the records of a folder takes edit access to it: only its owner, or someone it is shared with at edit level, changes its members.');
+    }
+    return folder;
+  }
+
+  /** The distinct, non-empty record ids a members request names. */
+  private recordIdsOf(ids: unknown): string[] {
+    if (!Array.isArray(ids) || ids.length === 0 || ids.some((x) => typeof x !== 'string' || x === '')) {
+      throw new ListFolderRefusal('INVALID_REQUEST', 400, 'Name the records as a non-empty list of record ids: { "record_ids": ["..."] }.');
+    }
+    return [...new Set(ids as string[])];
+  }
+
+  /**
+   * Add records to a static folder (FF-AC9). Idempotent: a record already in the
+   * folder stays one row (the unique `(folder, object_name, record_id)`), and a
+   * race that loses to the index counts as already there. Each record must be
+   * one the caller can read, so the door confirms nothing about a record it
+   * could not list. The rows are written as the folder's organization (the
+   * member baseline carries no write the edit grantee holds), credited to the
+   * caller.
+   */
+  async addMembers(id: string, recordIds: unknown, ctx: ExecutionContext): Promise<{ added: number; already: number }> {
+    const folder = await this.memberFolder(id, ctx, true);
+    const ids = this.recordIdsOf(recordIds);
+    const missing: string[] = [];
+    for (let i = 0; i < ids.length; i += this.pageSize) {
+      const chunk = ids.slice(i, i + this.pageSize);
+      const found = (await this.engine.find(folder.object_name, { where: { id: { $in: chunk } }, fields: ['id'], limit: chunk.length, context: ctx })) as any[];
+      const seen = new Set((found ?? []).map((r) => String(r.id)));
+      for (const rid of chunk) if (!seen.has(rid)) missing.push(rid);
+    }
+    if (missing.length > 0) {
+      throw new ListFolderRefusal('INVALID_REQUEST', 400, `No such record in '${folder.object_name}' for you to add: ${missing.slice(0, 5).join(', ')}${missing.length > 5 ? ` and ${missing.length - 5} more` : ''}.`);
+    }
+    const userId = ctx?.userId != null ? String(ctx.userId) : undefined;
+    const system = fencedSystem(ctx, userId);
+    const have = new Set<string>();
+    for (let i = 0; i < ids.length; i += this.pageSize) {
+      const chunk = ids.slice(i, i + this.pageSize);
+      const rows = (await this.engine.find(LIST_FOLDER_MEMBER_OBJECT, { where: { folder: id, object_name: folder.object_name, record_id: { $in: chunk } }, limit: chunk.length, context: system })) as any[];
+      for (const r of rows ?? []) have.add(String(r.record_id));
+    }
+    let added = 0;
+    for (const rid of ids) {
+      if (have.has(rid)) continue;
+      try {
+        await this.engine.insert('sys_list_folder_member', { folder: id, object_name: folder.object_name, record_id: rid, ...(ctx.tenantId ? { organization_id: String(ctx.tenantId) } : {}) }, { context: system });
+        added += 1;
+      } catch (err: any) {
+        // A concurrent add of the same record wins the unique index: that is "already there", not a failure.
+        if (!/unique|duplicate|constraint/i.test(String(err?.message))) throw err;
+      }
+    }
+    return { added, already: ids.length - added };
+  }
+
+  /** Remove records from a static folder: edit access, and removing a record that is not a member is a no-op. */
+  async removeMembers(id: string, recordIds: unknown, ctx: ExecutionContext): Promise<{ removed: number }> {
+    const folder = await this.memberFolder(id, ctx, true);
+    const ids = this.recordIdsOf(recordIds);
+    const system = fencedSystem(ctx, ctx?.userId != null ? String(ctx.userId) : undefined);
+    let removed = 0;
+    for (let i = 0; i < ids.length; i += this.pageSize) {
+      const chunk = ids.slice(i, i + this.pageSize);
+      const where = { folder: id, object_name: folder.object_name, record_id: { $in: chunk } };
+      const rows = (await this.engine.find(LIST_FOLDER_MEMBER_OBJECT, { where, limit: chunk.length, context: system })) as any[];
+      if (!rows?.length) continue;
+      await this.engine.delete(LIST_FOLDER_MEMBER_OBJECT, { where, multi: true, context: system });
+      removed += rows.length;
+    }
+    return { removed };
+  }
+
+  /** One page of a static folder's member record ids, in id order, for a reader of the folder. */
+  async listMembers(id: string, page: { limit?: number; offset?: number }, ctx: ExecutionContext): Promise<{ record_ids: string[]; limit: number; offset: number }> {
+    const folder = await this.memberFolder(id, ctx, false);
+    const limit = Math.min(Math.max(Math.trunc(page.limit ?? this.pageSize), 1), this.pageSize);
+    const offset = Math.max(Math.trunc(page.offset ?? 0), 0);
+    const rows = (await this.engine.find(LIST_FOLDER_MEMBER_OBJECT, {
+      where: { folder: id, object_name: folder.object_name }, limit, offset, orderBy: [{ field: 'record_id', order: 'asc' }], context: fencedSystem(ctx),
+    })) as any[];
+    return { record_ids: (rows ?? []).map((r) => String(r.record_id)), limit, offset };
+  }
+
+  /**
+   * Boot: drop member rows of a folder that no longer exists — a declared folder
+   * its package stopped shipping, or a stored folder deleted past its hook (the
+   * member's `folder` is text, so no foreign key does it; D1, D5).
+   */
+  async sweepOrphanMembers(): Promise<number> {
+    const known = this.declaredIds();
+    const folders = new Set<string>();
+    const rows = (await this.findAll(LIST_FOLDER_OBJECT, {}, SYSTEM_CTX)) as any[];
+    for (const r of rows) folders.add(String(r.id));
+    const members = (await this.findAll(LIST_FOLDER_MEMBER_OBJECT, {}, SYSTEM_CTX)) as any[];
+    let swept = 0;
+    for (const m of members) {
+      const f = String(m.folder);
+      if (listFolderKeyOf(f) ? known.has(f) : folders.has(f)) continue;
+      await this.engine.delete(LIST_FOLDER_MEMBER_OBJECT, { where: { id: String(m.id) }, context: SYSTEM_CTX });
+      swept += 1;
+    }
+    // A record the engine no longer holds (live or in the bin) leaves its folders too: the retention reaper and a crash leave such rows.
+    const objects = [...new Set(members.map((m) => String(m.object_name)))];
+    for (const object of objects) swept += await reconcileMembers(this.engine as never, object).catch(() => 0);
+    if (swept) this.logger?.info?.('[list-folder] swept member rows naming no existing folder or record', { swept });
+    return swept;
+  }
 
   // ── deletes: the owner's doors (ADR-0159 D1, D7) ────────────────────────
 

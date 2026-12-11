@@ -226,7 +226,7 @@ import {
 // evaluate, and the one refusal every driver answers it with — shared with
 // Turso's remote transport, `driver-memory` and `driver-mongodb`.
 import { findMisplacedReadableIds, refuseReadableIdsOnce } from '@objectstack/core';
-import { isComposedReadableIds, type ComposedReadableIds } from '@objectstack/spec/data';
+import { isComposedReadableIds, type ComposedReadableIds, type FolderMemberIds } from '@objectstack/spec/data';
 // [#29520 codemod] The top-level declarations that moved whole to `sql-driver-top-level.ts`, as this file still reads them.
 import { AUTONUMBER_COLLISION_RETRIES, SEQUENCES_TABLE } from './sql-driver-top-level.js';
 import type { DateFieldsOnInstantColumn } from './date-on-instant-column.js';
@@ -6520,6 +6520,22 @@ export class SqlDriver implements IDataDriver {
   }
 
   /**
+   * [ADR-0159 D6] The subquery a `FolderMemberIds` leaf compiles to:
+   * `SELECT record_id FROM sys_list_folder_member WHERE folder = :f AND
+   * object_name = :o AND record_id IS NOT NULL AND record_id <> '' AND TENANT`,
+   * which the `$in` arm of {@link applyFilterCondition} embeds as `id IN (…)`.
+   *
+   * TENANT is {@link applyTenantScope} on the MEMBER table with the OUTER
+   * read's options (operator ruling Q1): a membership row of another
+   * organization is never read through the leaf. One statement, so `find`,
+   * `count` and `aggregate` agree, binding a fixed handful of parameters
+   * whatever the membership size.
+   */
+  protected folderMemberIdsSubquery(leaf: FolderMemberIds, options?: DriverOptions): Knex.QueryBuilder {
+    return InternalHelpersFacet.folderMemberIdsSubquery.call(internalHelpersHost.of(this), leaf, options);
+  }
+
+  /**
    * Auto-inject the tenant column on insert rows when:
    *   1. `options.tenantId` is provided, AND
    *   2. the object has a tenant-isolation field, AND
@@ -9730,6 +9746,7 @@ export class SqlDriver implements IDataDriver {
       get readableIdsDriverName() { return driver.readableIdsDriverName; },
       get readableIdsRefusalLog() { return driver.readableIdsRefusalLog; },
       readableIdsSubquery: (...a) => driver.readableIdsSubquery(...a),
+      folderMemberIdsSubquery: (...a) => driver.folderMemberIdsSubquery(...a),
       remoteColumn: (...a) => driver.remoteColumn(...a),
       resolveWithheldFilterRefusal: (...a) => driver.resolveWithheldFilterRefusal(...a),
       sqliteCanonicalDatetimeSql: (...a) => driver.sqliteCanonicalDatetimeSql(...a),

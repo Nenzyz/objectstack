@@ -55,6 +55,8 @@ export * from './filter-subtree-provenance';
 // the composed leaf `{ object, scope }` (`ReadableIds.compose`,
 // `isComposedReadableIds`, D2 step 3).
 export * from './readable-ids';
+export * from './folder-member-ids';
+export * from './folder-member-ids-conformance';
 // [ADR-0139 D3] Canonical conformance cases for the composed `ReadableIds` leaf
 // — the per-driver case-set a driver compiles (measured) or refuses (recorded).
 export * from './readable-ids-conformance';

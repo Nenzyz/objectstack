@@ -39,6 +39,7 @@
  */
 
 import { StandardErrorCode } from '@objectstack/spec/api';
+import { collectFolderMemberIds } from './folder-member-ids-seam.js';
 import {
   assertListComparandShapes as assertListComparandShapesAt,
   isVirtualSearchField,
@@ -120,10 +121,12 @@ export function assertListComparandShapes(
   node: unknown,
   path = 'where',
 ): void {
-  assertListComparandShapesAt(node, `${operation}('${object}')`, path, { admitReadableIds: true });
+  assertListComparandShapesAt(node, `${operation}('${object}')`, path, { admitReadableIds: true, admitFolderMemberIds: true });
   // The sites it returns are composed at the executor boundary, on the final
   // AST; here only its refusals are wanted.
   collectComposableReadableIds(object, operation, node, path);
+  // [ADR-0159 D6] The static-folder leaf: position and verb judged on the same walk.
+  collectFolderMemberIds(object, operation, node, path);
 }
 
 /** The read verbs whose `where` may carry a `ReadableIds` leaf (ADR-0139 D1). */

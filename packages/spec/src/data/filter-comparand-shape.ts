@@ -476,6 +476,7 @@ import {
 } from './filter-comparand-refusal-text';
 import { SCALAR_COMPARAND_OPERATORS } from './filter-comparand-operators';
 import { isReadableIds } from './readable-ids';
+import { isFolderMemberIds } from './folder-member-ids';
 import { REFUSAL_HEAD_MAX, headFieldName } from '../shared/refusal-head';
 
 /**
@@ -501,6 +502,12 @@ export interface ListComparandShapeOptions {
    * object in a list slot, and is refused exactly as before.
    */
   readonly admitReadableIds?: boolean;
+  /**
+   * [ADR-0159 D6] Admit a branded `FolderMemberIds` leaf as a `$in` comparand.
+   * Named by brand, beside `admitReadableIds`; the engine's filter seam, which
+   * judges its position and reader, is the one caller that passes it.
+   */
+  readonly admitFolderMemberIds?: boolean;
 }
 
 /**
@@ -1039,7 +1046,7 @@ export function assertListComparandShapes(
     // Any other `$` key at node level is a logical operator this gate does not
     // judge — an unknown one is already refused downstream, by name.
     if (key.startsWith('$')) continue;
-    assertFieldListComparands(context, key, value, here, options?.admitReadableIds === true);
+    assertFieldListComparands(context, key, value, here, options?.admitReadableIds === true, options?.admitFolderMemberIds === true);
   }
 }
 
@@ -1050,6 +1057,7 @@ function assertFieldListComparands(
   spec: unknown,
   path: string,
   admitReadableIds: boolean,
+  admitFolderMemberIds = false,
 ): void {
   // A spec that is not a plain object is a comparand (implicit equality) and
   // carries no operator to check — unless it is a LIST, which the equality
@@ -1147,6 +1155,7 @@ function assertFieldListComparands(
       // reaches the refusal below, unchanged. `$nin` admits nothing: the leaf
       // is declared as `$in`'s comparand only.
       if (op === '$in' && admitReadableIds && isReadableIds(comparand)) continue;
+      if (op === '$in' && admitFolderMemberIds && isFolderMemberIds(comparand)) continue;
       throw nonListComparandError(context, op, field, comparand, `${path}.${op}`);
     }
     // The null-member carve-out (2026-08-31 ruling, #13357). `indexOf` is the

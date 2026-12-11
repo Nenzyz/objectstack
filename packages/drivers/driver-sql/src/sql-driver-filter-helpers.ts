@@ -39,7 +39,7 @@
  * evaluation cycle. `index.ts` re-exports nothing from this module.
  */
 
-import { isComposedReadableIds, resolveFilterSubtreeProvenance } from '@objectstack/spec/data';
+import { isComposedReadableIds, isFolderMemberIds, resolveFilterSubtreeProvenance } from '@objectstack/spec/data';
 import type { DriverOptions, ValueShapeFieldDef } from '@objectstack/spec/data';
 import { JSON_COLUMN_INCOMPATIBLE_OPERATORS, findMisplacedReadableIds, presentAsNumber, refuseReadableIdsOnce, temporalStorageForm } from '@objectstack/core';
 import type { JsonColumnFieldClass } from '@objectstack/core';
@@ -125,6 +125,7 @@ export interface FilterHelpersHost {
   readonly readableIdsDriverName: SqlDriver['readableIdsDriverName'];
   readonly readableIdsRefusalLog: SqlDriver['readableIdsRefusalLog'];
   readableIdsSubquery: SqlDriver['readableIdsSubquery'];
+  folderMemberIdsSubquery: SqlDriver['folderMemberIdsSubquery'];
   remoteColumn: SqlDriver['remoteColumn'];
   resolveWithheldFilterRefusal: SqlDriver['resolveWithheldFilterRefusal'];
   sqliteCanonicalDatetimeSql: SqlDriver['sqliteCanonicalDatetimeSql'];
@@ -518,7 +519,8 @@ export class FilterHelpersFacet {
     // UNCOMPOSED one anywhere, a composed one outside a `$in` comparand — is
     // refused before anything compiles: INTERNAL_ERROR / 500, logged at
     // `error` once per driver. ⛔ Never evaluated as "no restriction".
-    const misplaced = findMisplacedReadableIds(filters, true);
+    // [ADR-0159 D6] `FolderMemberIds` is evaluated here, as the `$in` comparand of `id` only.
+    const misplaced = findMisplacedReadableIds(filters, true, 'where', true);
     if (misplaced) throw refuseReadableIdsOnce(this.readableIdsDriverName, misplaced, this.logger, this.readableIdsRefusalLog);
     try {
       this.compileFilters(builder, filters, options);
@@ -686,7 +688,7 @@ export class FilterHelpersFacet {
   }
 
   /** The body of `SqlDriver#applyFilterCondition`; the method's docblock there is its contract. */
-  static applyFilterCondition(this: Pick<FilterHelpersHost, 'applyContainsLike' | 'applyCrossFieldComparison' | 'applyEmptyOperator' | 'applyFalseConstant' | 'applyFilterCondition' | 'applyJsonMembership' | 'applyLike' | 'applyLikePattern' | 'applyNormalizedComparison' | 'applyNowAnchorComparison' | 'applyNullSafeNegative' | 'applyTextOperatorOverNonTextColumn' | 'assertOperatorAppliesToColumn' | 'coerceFilterValue' | 'coercionKey' | 'filterColumnExpr' | 'isJsonColumn' | 'isMssql' | 'isNonTextColumn' | 'isOracle' | 'mapSortField' | 'mssqlGuidColumnsByObject' | 'oracleRawUuidFieldsByObject' | 'readableIdsSubquery' | 'remoteColumn' | 'withWithheldFilterLog'>,
+  static applyFilterCondition(this: Pick<FilterHelpersHost, 'applyContainsLike' | 'applyCrossFieldComparison' | 'applyEmptyOperator' | 'applyFalseConstant' | 'applyFilterCondition' | 'applyJsonMembership' | 'applyLike' | 'applyLikePattern' | 'applyNormalizedComparison' | 'applyNowAnchorComparison' | 'applyNullSafeNegative' | 'applyTextOperatorOverNonTextColumn' | 'assertOperatorAppliesToColumn' | 'coerceFilterValue' | 'coercionKey' | 'filterColumnExpr' | 'isJsonColumn' | 'isMssql' | 'isNonTextColumn' | 'isOracle' | 'mapSortField' | 'mssqlGuidColumnsByObject' | 'oracleRawUuidFieldsByObject' | 'readableIdsSubquery' | 'folderMemberIdsSubquery' | 'remoteColumn' | 'withWithheldFilterLog'>,
     builder: Knex.QueryBuilder,
     condition: any,
     logicalOp: 'and' | 'or' = 'and',
@@ -832,6 +834,14 @@ export class FilterHelpersFacet {
           if (rawOp === '$in' && isComposedReadableIds(opValue)) {
             const mIn = logicalOp === 'or' ? 'orWhereIn' : 'whereIn';
             (builder as any)[mIn](field, this.readableIdsSubquery(opValue, options));
+            continue;
+          }
+          // [ADR-0159 D6] The static-folder membership leaf compiles to a
+          // tenant-walled semi-join over `sys_list_folder_member`. `applyFilters`
+          // refused it at every position but the `$in` comparand of `id`.
+          if (rawOp === '$in' && isFolderMemberIds(opValue)) {
+            const mIn = logicalOp === 'or' ? 'orWhereIn' : 'whereIn';
+            (builder as any)[mIn](field, this.folderMemberIdsSubquery(opValue, options));
             continue;
           }
           // #5222 — a `{ $field }` that is the WHOLE comparand of a scalar

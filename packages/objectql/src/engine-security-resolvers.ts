@@ -39,6 +39,7 @@ import { isPlannedRelationLeaf } from './relation-semi-join.js';
 import { referenceTargetOf } from '@objectstack/spec/data';
 import type { EngineQueryOptions, QueryAST } from '@objectstack/spec/data';
 import { collectComposableReadableIds, describeReadableIdsLeaf, readableIdsRefusalError } from './filter-comparand-shape.js';
+import { assertFolderMemberIdsAdmitted, collectFolderMemberIds } from './folder-member-ids-seam.js';
 import type { ComposableReadableIdsSite } from './filter-comparand-shape.js';
 import { isStoredMetadataBodyObject } from '@objectstack/spec/kernel';
 import type { ExecutionContext } from '@objectstack/spec/kernel';
@@ -221,7 +222,18 @@ export class SecurityResolversFacet {
    * aggregations' own filters are judged here too, so a leaf a middleware
    * wrote there is refused rather than evaluated in memory.
    */
-  static async composeReadableIdsAtBoundary<A extends QueryAST>(this: Pick<SecurityResolversHost, 'composeReadableIdsChain' | 'logger' | 'readableIdsSecurityReported' | 'resolveReadableIdsSecurity'>, object: string, operation: 'find' | 'findOne' | 'count' | 'aggregate', ast: A, context: ExecutionContext | undefined, driverOptions?: unknown): Promise<A> {
+  static async composeReadableIdsAtBoundary<A extends QueryAST>(this: Pick<SecurityResolversHost, 'composeReadableIdsChain' | 'logger' | 'readableIdsSecurityReported' | 'resolveDatasourceBinding' | 'resolveReadableIdsSecurity'>, object: string, operation: 'find' | 'findOne' | 'count' | 'aggregate', ast: A, context: ExecutionContext | undefined, driverOptions?: unknown): Promise<A> {
+    // [ADR-0159 D6] The static-folder leaf passes through (nothing to compose):
+    // judged here on the FINAL ast, after the middleware chain and the hooks,
+    // so a leaf a middleware wrote meets the rule a caller's meets. Position
+    // and verb first, then the reader and the datasource.
+    const folderSites = collectFolderMemberIds(object, operation, ast.where, 'where');
+    if (operation === 'aggregate') {
+      collectFolderMemberIds(object, operation, ast.having, 'having');
+      const aggs = Array.isArray(ast.aggregations) ? ast.aggregations : [];
+      aggs.forEach((agg, i) => collectFolderMemberIds(object, operation, (agg as { filter?: unknown } | undefined)?.filter, `aggregations[${i}].filter`));
+    }
+    assertFolderMemberIdsAdmitted(object, operation, folderSites, context, (name) => this.resolveDatasourceBinding(name)?.datasource);
     if (operation === 'aggregate') {
       collectComposableReadableIds(object, operation, ast.having, 'having');
       const aggregations = Array.isArray(ast.aggregations) ? ast.aggregations : [];

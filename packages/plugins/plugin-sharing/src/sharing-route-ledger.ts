@@ -63,4 +63,13 @@ export const SHARING_ROUTE_LEDGER: readonly SharingRouteLedgerEntry[] = [
     note: "the owner's delete door for a folder and its subtree (the member baseline carries no delete bit); a subtree holding another user's folder is refused naming it" },
   { route: 'DELETE /api/v1/list-folders/:id/grants/:grantId', family: 'sharing-list-folders', disposition: 'server-only',
     note: "the owner's door to withdraw one grant of a folder; its shares are withdrawn with it" },
+  // [ADR-0159 D1, D6; FF1c0] A static folder's members, written through these doors (the baseline carries no delete bit; an edit grantee has no row scope).
+  { route: 'GET /api/v1/list-folders/:id/members', family: 'sharing-list-folders', disposition: 'server-only',
+    note: "a page of a static folder's member record ids, for a reader of the folder; read-only" },
+  { route: 'POST /api/v1/list-folders/:id/members', family: 'sharing-list-folders', disposition: 'server-only',
+    note: "add records to a static folder (idempotent); edit access to the folder, and the records must be ones the caller can read" },
+  { route: 'POST /api/v1/list-folders/:id/members/remove', family: 'sharing-list-folders', disposition: 'server-only',
+    note: "remove records from a static folder in one request; edit access to the folder" },
+  { route: 'DELETE /api/v1/list-folders/:id/members/:recordId', family: 'sharing-list-folders', disposition: 'server-only',
+    note: "remove one record from a static folder; edit access to the folder" },
 ];

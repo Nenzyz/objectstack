@@ -192,7 +192,7 @@ describe('compose (D2, FF-AC1, FF-AC4)', () => {
     expect((await svc.compose(OBJ, id('mine'), ctxOf('bob'))).condition).toEqual({ owner_id: '{current_user_id}' });
   });
 
-  it('refuses: unreadable and unknown alike 404; another object 400; a static folder 501', async () => {
+  it('refuses: unreadable and unknown alike 404; another object 400', async () => {
     const { save } = await boot();
     const f = await save('alice', {});
     const unreadable = await svc.compose(OBJ, f.id, ctxOf('bob')).catch((e) => e);
@@ -200,7 +200,6 @@ describe('compose (D2, FF-AC1, FF-AC4)', () => {
     expect(unreadable).toBeInstanceOf(ListFolderRefusal);
     expect([unreadable.code, unreadable.status, unreadable.message.replace(f.id, 'X')]).toEqual([unknown.code, unknown.status, unknown.message.replace('nope', 'X')]);
     await expect(svc.compose('ff_fixture_lead', id('by_type'), ctxOf('alice'))).rejects.toMatchObject({ code: 'INVALID_REQUEST', status: 400 });
-    await expect(svc.compose(OBJ, id('picked'), ctxOf('alice'))).rejects.toMatchObject({ code: 'NOT_IMPLEMENTED', status: 501 });
   });
 
   it('a declared folder the caller\'s access list does not reach answers 404 (sales_only for carol)', async () => {
