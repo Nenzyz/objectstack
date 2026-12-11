@@ -10,11 +10,13 @@
  * unknown field in a stored filter would silently narrow to nothing, the
  * failure the engine's own filter admission refuses at read time.
  *
- * A related-column path (`account.type`) resolves when every segment but the
- * last is a lookup the object declares and the last is a field of the object it
- * references — the same hops the engine's nested-relation lowering takes
- * (`engine-query-lowering.ts`). A path that cannot be resolved is refused here,
- * by name, rather than at the first read.
+ * A condition on a related column is written the way the engine serves it, nested
+ * beneath the lookup: `{ account: { type: 'a' } }`. The dotted form (`account.type`) is
+ * REFUSED at save with the engine's own advice, because the engine refuses it at every
+ * read (`INVALID_FIELD`, "nest the condition beneath the relation field"): a folder that
+ * saves and can never be opened is the silent failure this check exists to prevent. The
+ * nested form is walked through the related object's schema, to any depth, so an unknown
+ * inner field is refused here, by name, rather than at the first read.
  */
 
 import { FilterConditionSchema } from '@objectstack/spec/data';
@@ -57,23 +59,41 @@ export function validateFolderFilter(filter: unknown, objectName: string, getSch
   const root = getSchema(objectName);
   if (!root) return [{ field: '(object)', message: `The object '${objectName}' is not registered, so a filter on it cannot be checked.` }];
   const issues: FolderFilterIssue[] = [];
-  const walk = (node: unknown): void => {
+  const walk = (node: unknown, object: string, prefix: string): void => {
     if (Array.isArray(node)) {
-      for (const n of node) walk(n);
+      for (const n of node) walk(n, object, prefix);
       return;
     }
     if (!isRecord(node)) return;
     for (const [key, value] of Object.entries(node)) {
       if (GROUP_KEYS.has(key)) {
-        walk(value);
+        walk(value, object, prefix);
         continue;
       }
       if (key.startsWith('$')) continue; // an operator at this level is the engine's to judge
-      const problem = resolvePath(key, objectName, getSchema);
-      if (problem) issues.push({ field: key, message: problem });
+      const written = `${prefix}${key}`;
+      const problem = resolvePath(key, object, getSchema);
+      if (problem) {
+        issues.push({ field: written, message: problem });
+        continue;
+      }
+      if (key.includes('.')) {
+        const [relation, ...rest] = key.split('.');
+        issues.push({
+          field: written,
+          message: `'${key}' follows the relationship '${relation}' into another object as a dotted path, which the engine refuses at every read. Nest the condition beneath the relation field: { "${relation}": { "${rest.join('.')}": VALUE } }.`,
+        });
+        continue;
+      }
+      // A lookup holding a plain condition object (not an operator) is a nested relation: walk it in the related object.
+      const field = getSchema(object)?.fields?.[key];
+      const target = referenceOf(field);
+      if ((field?.type === 'lookup' || field?.type === 'master_detail') && target && isRecord(value) && Object.keys(value).some((k) => !k.startsWith('$') || GROUP_KEYS.has(k))) {
+        walk(value, target, `${written}.`);
+      }
     }
   };
-  walk(filter);
+  walk(filter, objectName, '');
   return issues;
 }
 

@@ -56,9 +56,20 @@ describe('saving a folder (FF-AC1, FF-AC2)', () => {
     expect(JSON.parse((await h.row('sys_list_folder', f.id)).filter)).toEqual(filter);
   });
 
-  it('resolves a related-column path through a lookup, and refuses one it cannot resolve, by name', async () => {
+  it('refuses a dotted related path with the engine\'s own message, and walks the nested-relation form', async () => {
     const { save } = await boot();
-    await expect(save('alice', { object_name: 'ff_fixture_lead', filter: { 'account.type': 'a' } })).resolves.toBeTruthy();
+    // The engine serves { account: { type } } and refuses the dotted 'account.type' at every read, so a save refuses it too.
+    await expect(save('alice', { object_name: 'ff_fixture_lead', filter: { 'account.type': 'a' } })).rejects.toMatchObject({
+      code: 'VALIDATION_FAILED',
+      fields: [expect.objectContaining({ field: 'filter.account.type', message: expect.stringContaining('Nest the condition beneath the relation field') })],
+    });
+    await expect(save('alice', { object_name: 'ff_fixture_lead', filter: { account: { type: 'a' } } })).resolves.toBeTruthy();
+    await expect(save('alice', { object_name: 'ff_fixture_lead', filter: { $or: [{ name: 'x' }, { account: { $and: [{ type: 'a' }, { region: 'eu' }] } }] } })).resolves.toBeTruthy();
+    // an unknown inner field fails at save, by name
+    await expect(save('alice', { object_name: 'ff_fixture_lead', filter: { account: { nope: 'a' } } })).rejects.toMatchObject({ fields: [expect.objectContaining({ field: 'filter.account.nope' })] });
+    // an operator on the lookup itself is not a nested relation
+    await expect(save('alice', { object_name: 'ff_fixture_lead', filter: { account: { $ne: null } } })).resolves.toBeTruthy();
+    // a dotted path that cannot resolve keeps its by-name refusal
     await expect(save('alice', { object_name: 'ff_fixture_lead', filter: { 'account.nope': 'a' } })).rejects.toMatchObject({ fields: [expect.objectContaining({ field: 'filter.account.nope' })] });
     await expect(save('alice', { object_name: 'ff_fixture_lead', filter: { 'name.x': 'a' } })).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
   });
