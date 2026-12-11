@@ -69,3 +69,18 @@ describe('pageServesCreate (ADR-0158 D1)', () => {
     expect(pageServesCreate(null)).toBe(false);
   });
 });
+
+describe('serves is for authored (kind: full) record pages (ADR-0158 D1)', () => {
+  it('control: a slotted record page parses without serves', () => {
+    expect(issuesOf(record({ kind: 'slotted', regions: undefined, slots: {} }))).toEqual([]);
+  });
+  it('a slotted record page may not serve create: its body is synthesised, not authored', () => {
+    const issues = issuesOf(record({ kind: 'slotted', regions: undefined, slots: {}, serves: ['create'] }));
+    expect(issues.map((i) => i.path)).toContain('serves');
+  });
+  it('pageServesCreate answers false for a slotted page', async () => {
+    const { pageServesCreate } = await import('./default-record-page');
+    expect(pageServesCreate(record({ kind: 'slotted', serves: ['create'] }))).toBe(false);
+    expect(pageServesCreate(record({ kind: 'full', serves: ['create'] }))).toBe(true);
+  });
+});

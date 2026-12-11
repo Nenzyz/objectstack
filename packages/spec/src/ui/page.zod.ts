@@ -1636,15 +1636,15 @@ export const PageTemplateSchema = lazySchema(() => enumWithRetiredValues(
  * attached by identifier — pinned in `object-refinement-check-exports.test.ts`.
  */
 export function checkPageDefaultPlacement(
-  page: { isDefault?: unknown; apps?: unknown; serves?: unknown; type?: unknown; object?: unknown },
+  page: { isDefault?: unknown; apps?: unknown; serves?: unknown; kind?: unknown; type?: unknown; object?: unknown },
   ctx: z.RefinementCtx,
 ): void {
   // Each key is judged on its own, so a page carrying both misplaced keys is
   // told about both, each at its own path, in the one sentence per key the
   // registry door prints too.
-  const isDefaultRefusal = misplacedDefaultPageRefusal({ ...page, apps: undefined });
+  const isDefaultRefusal = misplacedDefaultPageRefusal({ ...page, apps: undefined, serves: undefined });
   if (isDefaultRefusal !== undefined) ctx.addIssue({ code: 'custom', path: ['isDefault'], message: isDefaultRefusal });
-  const appsRefusal = misplacedDefaultPageRefusal({ ...page, isDefault: undefined });
+  const appsRefusal = misplacedDefaultPageRefusal({ ...page, isDefault: undefined, serves: undefined });
   if (appsRefusal !== undefined) ctx.addIssue({ code: 'custom', path: ['apps'], message: appsRefusal });
   const servesRefusal = misplacedDefaultPageRefusal({ ...page, isDefault: undefined, apps: undefined });
   if (servesRefusal !== undefined) ctx.addIssue({ code: 'custom', path: ['serves'], message: servesRefusal });
