@@ -53,4 +53,10 @@ describe('resolveRecordFormTarget with a create-serving record page', () => {
     expect(resolveRecordFormTarget({ objectDef: { name: 'order' }, baseUrl: '', record: null, createPage: true }))
       .toEqual({ kind: 'page', url: '/order/new' });
   });
+
+  it('control: a parent link without the create page is the modal (a child task), even for editMode: page', () => {
+    expect(resolveRecordFormTarget({
+      objectDef: { name: 'contract', editMode: 'page' }, baseUrl, record: null, link: { field: 'account', parentId: 'a1' },
+    })).toEqual({ kind: 'modal' });
+  });
 });

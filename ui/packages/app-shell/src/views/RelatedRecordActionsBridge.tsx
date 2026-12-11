@@ -99,7 +99,7 @@ import { servesRecordRead, type RecordReadPrincipal } from '../utils/recordReadS
 import { RECORD_FORM_PARAM, RECORD_FORM_OBJECT_PARAM, RECORD_FORM_LINK_PARAM, RECORD_TRAIL_PARAM, appendRecordTrail } from '../urlParams.js';
 import { documentHref } from './documentHref.js';
 import { exactRecordListFilter, recordListPath } from './useOpenRecordList.js';
-import { resolveRecordFormTarget } from '../utils/recordFormNavigation.js';
+import { useRecordFormTarget, whenTarget } from '../hooks/useRecordFormTarget.js';
 import { opensInRecordDrawer, useRecordDrawer } from './recordDrawerContext.js';
 import { recordPagePushState } from './recordPagePush.js';
 import { usePhoneViewport } from '../hooks/usePhoneViewport.js';
@@ -459,27 +459,43 @@ export function RelatedRecordActionsBridge({
   // takes the object list's create semantics. For an `editMode: 'page'`
   // object that is the full-page create route `AppContent`'s `handleEdit`
   // navigates to (`resolveRecordFormTarget`), not the overlay.
+  const resolveFormTarget = useRecordFormTarget(appName);
   const openChildForm = useCallback(
     (opts: { objectName: string; recordId?: string; link?: { field: string; parentId: string | number } }) => {
-      if (opts.recordId == null && !opts.link) {
-        const target = resolveRecordFormTarget({
-          objectDef: objects.find((o: any) => o?.name === opts.objectName),
-          baseUrl: base,
-          record: null,
-        });
-        if (target.kind === 'page') {
-          navigate(target.url);
+      const openOverlay = () => {
+        const sp = new URLSearchParams(window.location.search);
+        sp.set(RECORD_FORM_PARAM, opts.recordId ?? 'new');
+        sp.set(RECORD_FORM_OBJECT_PARAM, opts.objectName);
+        if (opts.link) sp.set(RECORD_FORM_LINK_PARAM, `${opts.link.field}:${opts.link.parentId}`);
+        else sp.delete(RECORD_FORM_LINK_PARAM);
+        setSearchParams(sp); // push → Back closes the overlay
+      };
+      if (opts.recordId != null) {
+        openOverlay();
+        return;
+      }
+      // A create. ADR-0158 D3 (E5): an object whose record page serves create
+      // opens that page, the parent link as its prefill. Otherwise a create
+      // linked to a parent is a child TASK over the parent's detail (the
+      // overlay), and one linked to NO parent is the object's own create
+      // (objectui#13089: a page `list-view` node's Add button), which takes the
+      // object list's semantics, for an `editMode: 'page'` object the full-page
+      // create route `AppContent`'s `handleEdit` navigates to.
+      const target = resolveFormTarget({
+        objectDef: objects.find((o: any) => o?.name === opts.objectName),
+        baseUrl: base,
+        record: null,
+        link: opts.link,
+      });
+      void whenTarget(target, (resolved) => {
+        if (resolved.kind === 'page') {
+          navigate(resolved.url);
           return;
         }
-      }
-      const sp = new URLSearchParams(window.location.search);
-      sp.set(RECORD_FORM_PARAM, opts.recordId ?? 'new');
-      sp.set(RECORD_FORM_OBJECT_PARAM, opts.objectName);
-      if (opts.link) sp.set(RECORD_FORM_LINK_PARAM, `${opts.link.field}:${opts.link.parentId}`);
-      else sp.delete(RECORD_FORM_LINK_PARAM);
-      setSearchParams(sp); // push → Back closes the overlay
+        openOverlay();
+      });
     },
-    [setSearchParams, objects, base, navigate],
+    [setSearchParams, objects, base, navigate, resolveFormTarget],
   );
 
   // Execute a child object's row action against the clicked record. Reuses the

@@ -14,7 +14,7 @@ import { useAssistant } from '../assistant/assistantBus.js';
 import { LazyModalForm } from '../views/lazyFormSurfaces.js';
 import { Empty, EmptyTitle, EmptyDescription, Button, DataErrorState } from '@object-ui/components';
 import { toast } from 'sonner';
-import { useActionRunner, useGlobalUndo, useMutationInvalidationBridge, notifyDataChanged, FilterScopeProvider, resolveApprovalLock, claimAnswerWarnings, toastRecordSave, type AnswerWarningClaim, type AnsweredLoadFailure, type RecordSaveFeedback } from '@object-ui/react';
+import { useRecordPageServesCreate, useActionRunner, useGlobalUndo, useMutationInvalidationBridge, notifyDataChanged, FilterScopeProvider, resolveApprovalLock, claimAnswerWarnings, toastRecordSave, type AnswerWarningClaim, type AnsweredLoadFailure, type RecordSaveFeedback } from '@object-ui/react';
 import { useRecordApprovals, openApprovalOf } from '../hooks/useRecordApprovals.js';
 import { useObjectTranslation, useObjectLabel, recordSaveMessage as buildRecordSaveMessage } from '@object-ui/i18n';
 import type { AppAccessVerdict, ConnectionState } from '@object-ui/data-objectstack';
@@ -35,6 +35,7 @@ import {
 import { buildExpressionUser } from '../providers/expressionUser.js';
 import { useTrackRouteAsRecent } from '../hooks/useTrackRouteAsRecent.js';
 import { useHomePath } from '../hooks/useHomePath.js';
+import { useRecordFormTarget, whenTarget } from '../hooks/useRecordFormTarget.js';
 import { readItemPreferLocal, useReadItemsByName } from '../hooks/useObjectPresence.js';
 import { useLauncherApps } from '../hooks/useLauncherApps.js';
 import { resolveRecordFormTarget, resolveRecordFormModalLayout, resolveFormViewChrome, selectRecordFormView, resolveNavigateCreateUrl, resolveNavigateEditUrl, resolvePostCreateTarget, recordFormCreateValues, readRecordFormCreateValues, RECORD_FORM_CREATE_VALUES_STATE } from '../utils/recordFormNavigation.js';
@@ -142,6 +143,8 @@ const ReportView = routeChunk.lazy(() => import('../views/ReportView.js').then(m
 const AppReportIndexView = routeChunk.lazy(() => import('../views/AppReportIndexView.js').then(m => m.AppReportIndexView));
 const SearchResultsPage = routeChunk.lazy(() => import('../views/SearchResultsPage.js').then(m => m.SearchResultsPage));
 const RecordFormPage = routeChunk.lazy(() => import('../views/RecordFormPage.js').then(m => m.RecordFormPage));
+// ADR-0158 — `/:objectName/new`: the record page in create mode when the object's page serves create, else the form.
+const RecordCreateRoute = routeChunk.lazy(() => import('../views/RecordCreateRoute.js').then(m => m.RecordCreateRoute));
 const ComponentNavView = routeChunk.lazy(() => import('../views/ComponentNavView.js').then(m => m.ComponentNavView));
 const ObjectDataPage = routeChunk.lazy(() => import('../views/ObjectDataPage.js').then(m => m.ObjectDataPage));
 // The object list (the default list and a saved list view): a route element
@@ -177,7 +180,7 @@ const MarketplacePackagePage = routeChunk.lazy(() => import('./marketplace/Marke
 const APP_ROUTE_CHUNKS: ReadonlyArray<{ path: string; chunk: { preload: () => Promise<unknown> } }> = [
   { path: ':objectName', chunk: ObjectView },
   { path: ':objectName/view/:viewId', chunk: ObjectView },
-  { path: ':objectName/new', chunk: RecordFormPage },
+  { path: ':objectName/new', chunk: RecordCreateRoute },
   { path: ':objectName/data', chunk: ObjectDataPage },
   { path: ':objectName/record/:recordId', chunk: RecordDetailView },
   { path: ':objectName/record/:recordId/edit', chunk: RecordFormPage },
@@ -985,8 +988,41 @@ export function AppContent({ extraRoutes, extraRoutesNoApp }: AppContentProps = 
     ? allObjects.find((o: any) => o.name === formObjectParam)
     : currentObjectDef;
   const isChildFormTask = !!formObjectParam && formObjectParam !== currentObjectDef?.name;
+  // ADR-0158 D3 (E2) — a `?form=new` URL (bookmarked, shared, or pushed by an
+  // older client) for an object whose record page serves create is the create
+  // PAGE: the URL is replaced with `/new`, carrying the history entry's seed
+  // values and the child task's parent link as the page's prefill. Any other
+  // object opens the overlay exactly as before.
+  const servesCreate = useRecordPageServesCreate();
+  const createSeed = readRecordFormCreateValues(location.state);
+  // Known now (page type loaded) that this `?form=new` becomes the page: the
+  // overlay is not drawn for the frame before the replace lands.
+  const redirectingToCreatePage =
+    recordFormParam === 'new' && !!formObjectDef?.name && servesCreate(formObjectDef.name, activeApp?.name) === true;
+  useEffect(() => {
+    if (recordFormParam !== 'new' || !formObjectDef?.name) return;
+    let live = true;
+    const link = formLinkParam && formLinkParam.indexOf(':') > 0
+      ? { field: formLinkParam.slice(0, formLinkParam.indexOf(':')), parentId: formLinkParam.slice(formLinkParam.indexOf(':') + 1) }
+      : undefined;
+    const go = (yes: boolean) => {
+      if (!live || !yes) return;
+      const target = resolveRecordFormTarget({
+        objectDef: formObjectDef as any,
+        baseUrl: appSegment ? `/apps/${appSegment}` : '',
+        record: createSeed ?? null,
+        createPage: true,
+        link,
+      });
+      if (target.kind === 'page') navigate(target.url, { replace: true });
+    };
+    const answer = servesCreate(formObjectDef.name, activeApp?.name);
+    if (typeof answer === 'boolean') go(answer);
+    else void answer.then(go);
+    return () => { live = false; };
+  }, [recordFormParam, formObjectDef, formLinkParam, createSeed, appSegment, activeApp?.name, servesCreate, navigate]);
   const recordFormShown = useRecordFormOpensOverDrawers(
-    isDialogOpen && !!formObjectDef && routeReadsSettled && routeSlotShown,
+    isDialogOpen && !redirectingToCreatePage && !!formObjectDef && routeReadsSettled && routeSlotShown,
     recordDrawersOpening,
   );
 
@@ -1117,6 +1153,7 @@ export function AppContent({ extraRoutes, extraRoutesNoApp }: AppContentProps = 
     objects: allObjects,
   });
 
+  const resolveFormTarget = useRecordFormTarget(appSegment);
   const handleEdit = (record: any, objectName?: string) => {
     // objectstack#33111 — a record drawer level edits a record of ITS object,
     // which is not always the route's: the level names it, and the form is
@@ -1133,37 +1170,41 @@ export function AppContent({ extraRoutes, extraRoutesNoApp }: AppContentProps = 
     // Page-mode opt-in: when the object metadata declares
     // `editMode: 'page'`, route to the full-screen create/edit page instead
     // of opening the global ModalForm. Default behavior (modal) is
-    // preserved for any object without the flag.
-    const target = resolveRecordFormTarget({
+    // preserved for any object without the flag. A CREATE of an object whose
+    // record page serves create goes to that page whatever `editMode` says
+    // (ADR-0158 D3): the one resolver every New entrance asks.
+    const target = resolveFormTarget({
       objectDef: editObjectDef as any,
       baseUrl: appSegment ? `/apps/${appSegment}` : '',
       record,
     });
-    if (target.kind === 'page') {
-      navigate(target.url);
-      return;
-    }
-    // Open the overlay via the URL (pushes one history entry → Back closes
-    // the overlay, origin intact). `new` = create; a record id = edit.
-    const rawId = record?.id ?? record?._id;
-    const sp = new URLSearchParams(window.location.search);
-    sp.set(RECORD_FORM_PARAM, rawId != null && rawId !== '' ? String(rawId) : 'new');
-    // A level's object names the form's; a top-level task on the route's own
-    // object drops any stale child-task overrides (see the record-form URL
-    // contract above).
-    if (childObjectName) sp.set(RECORD_FORM_OBJECT_PARAM, childObjectName);
-    else sp.delete(RECORD_FORM_OBJECT_PARAM);
-    sp.delete(RECORD_FORM_LINK_PARAM);
-    // objectui#12291 — a new record that arrives carrying values (the
-    // calendar's empty-day hand-off sends the day clicked) opens the create
-    // form with them, riding the history entry this push makes
-    // (`RECORD_FORM_CREATE_VALUES_STATE`). Page mode carries them in its URL,
-    // above (`resolveRecordFormTarget`).
-    const createValues = recordFormCreateValues(record);
-    setSearchParams(
-      sp,
-      createValues ? { state: { [RECORD_FORM_CREATE_VALUES_STATE]: createValues } } : undefined,
-    );
+    void whenTarget(target, (resolved) => {
+      if (resolved.kind === 'page') {
+        navigate(resolved.url);
+        return;
+      }
+      // Open the overlay via the URL (pushes one history entry → Back closes
+      // the overlay, origin intact). `new` = create; a record id = edit.
+      const rawId = record?.id ?? record?._id;
+      const sp = new URLSearchParams(window.location.search);
+      sp.set(RECORD_FORM_PARAM, rawId != null && rawId !== '' ? String(rawId) : 'new');
+      // A level's object names the form's; a top-level task on the route's own
+      // object drops any stale child-task overrides (see the record-form URL
+      // contract above).
+      if (childObjectName) sp.set(RECORD_FORM_OBJECT_PARAM, childObjectName);
+      else sp.delete(RECORD_FORM_OBJECT_PARAM);
+      sp.delete(RECORD_FORM_LINK_PARAM);
+      // objectui#12291 — a new record that arrives carrying values (the
+      // calendar's empty-day hand-off sends the day clicked) opens the create
+      // form with them, riding the history entry this push makes
+      // (`RECORD_FORM_CREATE_VALUES_STATE`). Page mode carries them in its URL,
+      // above (`resolveRecordFormTarget`).
+      const createValues = recordFormCreateValues(record);
+      setSearchParams(
+        sp,
+        createValues ? { state: { [RECORD_FORM_CREATE_VALUES_STATE]: createValues } } : undefined,
+      );
+    });
   };
 
   const handleAppChange = (newAppName: string) => {
@@ -1643,7 +1684,7 @@ export function AppContent({ extraRoutes, extraRoutesNoApp }: AppContentProps = 
                   <ObjectView dataSource={dataSource} objects={allObjects} onEdit={handleEdit} externalRefreshKey={refreshKey} />
                 } />
                 <Route path=":objectName/new" element={
-                  <RecordFormPage mode="create" />
+                  <RecordCreateRoute dataSource={dataSource} objects={allObjects} />
                 } />
                 <Route path=":objectName/view/:viewId" element={
                   <ObjectView dataSource={dataSource} objects={allObjects} onEdit={handleEdit} externalRefreshKey={refreshKey} />

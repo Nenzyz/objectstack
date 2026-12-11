@@ -122,8 +122,9 @@ export function resolveRecordFormTarget(opts: {
   createPage?: boolean;
   /**
    * A child create's parent link (a related list's New): the field and the
-   * parent's id, which the create page reads as a prefill. Only a create-serving
-   * object turns it into the URL; the modal path carries it as `formLink`.
+   * parent's id. Only a create-serving object turns it into a page URL (the
+   * parent is the page's prefill); any other object answers the modal, where
+   * the caller carries it as `formLink`.
    */
   link?: { field: string; parentId: string | number };
 }): RecordFormTarget {
@@ -135,6 +136,10 @@ export function resolveRecordFormTarget(opts: {
   if (!objectDef?.name || (objectDef.editMode !== 'page' && !servesCreate)) {
     return { kind: 'modal' };
   }
+  // A create linked to a parent is a child task over the parent's detail (the
+  // overlay), unless the object's record page serves create: that page takes
+  // the link as its prefill.
+  if (opts.link && !servesCreate) return { kind: 'modal' };
 
   const rawId = record?.id ?? record?._id;
   if (record && rawId != null && rawId !== '') {
