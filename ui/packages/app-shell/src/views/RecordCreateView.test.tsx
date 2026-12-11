@@ -431,4 +431,13 @@ describe('review R1/N13: the client check judges only what the page draws; prefi
     a.remove();
     delete (window as any).confirm;
   });
+
+  it('N14 a bare record:details does not make an undrawn, hook-filled required field block the save', async () => {
+    const { ds } = dataSourceOf();
+    mount({ ds, pages: [page('order_record', 'order', { serves: ['create'], regions: [{ name: 'main', components: [{ type: 'record:details' }] }] })] });
+    await screen.findByTestId('details');
+    fireEvent.click(screen.getByRole('button', { name: /save/i }));
+    await screen.findByTestId('saved');
+    expect(ds.create).toHaveBeenCalledTimes(1);
+  });
 });

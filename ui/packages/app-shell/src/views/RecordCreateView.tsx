@@ -118,7 +118,7 @@ export function RecordCreateView({ dataSource, objectName, page, objectDef, pref
 
   // Client check before Save (CD-AC16 e, ADR-0158 D4.3): only a required field the
   // page draws and the user can fill; the server's refusal is the backstop.
-  const drawn = useMemo(() => drawnFieldNames(page), [page]);
+  const drawn = useMemo(() => drawnFieldNames(page, objectDef), [page, objectDef]);
   const validate = (draft: Record<string, unknown>) =>
     requiredFieldErrors({
       objectDef,

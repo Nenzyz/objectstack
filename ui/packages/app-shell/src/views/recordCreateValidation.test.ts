@@ -9,7 +9,7 @@ import { drawnFieldNames, requiredFieldErrors } from './recordCreateValidation';
 const label = (n: string) => n;
 const field = (extra: Record<string, unknown> = {}) => ({ type: 'text', required: true, ...extra });
 const objectDef = (fields: Record<string, unknown>) => ({ name: 'o', fields });
-const errorsFor = (fields: Record<string, any>, draft: Record<string, unknown> = {}, drawn: ReadonlySet<string> | 'all' = 'all') =>
+const errorsFor = (fields: Record<string, any>, draft: Record<string, unknown> = {}, drawn: ReadonlySet<string> = new Set(Object.keys(fields))) =>
   requiredFieldErrors({ objectDef: objectDef(fields), draft, drawn, message: (f) => `${f} is required` });
 
 describe('requiredFieldErrors', () => {
@@ -62,17 +62,35 @@ describe('drawnFieldNames', () => {
       { type: 'record:highlights', properties: { fields: ['h1'] } },
       { type: 'record:details', properties: { sections: [{ label: 'A', fields: ['a1', { name: 'a2' }] }, { label: 'B', fields: [{ field: 'b1' }] }] } },
     ]);
-    expect([...(drawnFieldNames(p) as Set<string>)].sort()).toEqual(['a1', 'a2', 'b1', 'h1']);
+    expect([...(drawnFieldNames(p))].sort()).toEqual(['a1', 'a2', 'b1', 'h1']);
   });
   it('reads a details block that lists flat fields, at any depth', () => {
     const p = page([{ type: 'page:tabs', properties: { tabs: [{ label: 't', children: [{ type: 'record:details', properties: { fields: ['x', 'y'] } }] }] } }]);
-    expect([...(drawnFieldNames(p) as Set<string>)].sort()).toEqual(['x', 'y']);
+    expect([...(drawnFieldNames(p))].sort()).toEqual(['x', 'y']);
   });
-  it('a details block that names none draws the object\'s default layout: all fields', () => {
-    expect(drawnFieldNames(page([{ type: 'record:details' }]))).toBe('all');
+  it('N14 a bare details block draws only the object\'s highlightFields, never every field', () => {
+    const def = { highlightFields: ['h1', 'h2'] };
+    expect([...drawnFieldNames(page([{ type: 'record:details' }]), def)].sort()).toEqual(['h1', 'h2']);
+  });
+  it('N14 a bare details block on an object with no highlightFields draws nothing', () => {
+    expect([...drawnFieldNames(page([{ type: 'record:details' }]), {})]).toEqual([]);
+  });
+  it('N14 a details block of only group sections adds no field of its own: highlightFields only', () => {
+    const p = page([{ type: 'record:details', properties: { sections: [{ group: 'parties' }] } }]);
+    expect([...drawnFieldNames(p, { highlightFields: ['h1'] })]).toEqual(['h1']);
+  });
+  it('N14 control: explicit fields are the body; highlightFields are not added to them', () => {
+    const p = page([{ type: 'record:details', properties: { fields: ['x'] } }]);
+    expect([...drawnFieldNames(p, { highlightFields: ['h1'] })]).toEqual(['x']);
+  });
+  it('N15 a section field entry carrying its own visibleWhen is not judged; a plain sibling is', () => {
+    const p = page([{ type: 'record:details', properties: { sections: [{ label: 'S', fields: [
+      'plain', { name: 'gated', visibleWhen: "record.k == 'x'" }, { field: 'gated2', visibleWhen: 'false' }, { name: 'objectform' },
+    ] }] } }]);
+    expect([...drawnFieldNames(p, {})].sort()).toEqual(['objectform', 'plain']);
   });
   it('a page with no details block draws no field', () => {
-    expect([...(drawnFieldNames(page([{ type: 'record:highlights', properties: { fields: ['h'] } }])) as Set<string>)]).toEqual(['h']);
-    expect([...(drawnFieldNames(page([])) as Set<string>)]).toEqual([]);
+    expect([...drawnFieldNames(page([{ type: 'record:highlights', properties: { fields: ['h'] } }]))]).toEqual(['h']);
+    expect([...drawnFieldNames(page([]))]).toEqual([]);
   });
 });
