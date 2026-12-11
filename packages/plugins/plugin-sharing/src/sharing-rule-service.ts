@@ -502,6 +502,26 @@ interface DesiredGrantSet {
   expandedUsers: number;
 }
 
+/** [ADR-0159 D3] The principal of a list-folder grant, as the expanders read it. */
+export interface FolderGrantPrincipal {
+  principal_type: 'user' | 'team' | 'business_unit' | 'unit_and_subordinates' | 'position';
+  principal: string;
+  organization_id?: string | null;
+}
+
+function transientRuleFor(principal: FolderGrantPrincipal): SharingRuleRow {
+  return {
+    id: 'list_folder_grant',
+    name: 'list_folder_grant',
+    object_name: '',
+    recipient_type: principal.principal_type,
+    recipient_id: principal.principal,
+    organization_id: principal.organization_id ?? null,
+    access_level: 'read',
+    active: true,
+  } as unknown as SharingRuleRow;
+}
+
 /**
  * Default {@link ISharingRuleService} implementation.
  *
@@ -1815,6 +1835,26 @@ export class SharingRuleService implements ISharingRuleService {
   }
 
   // ── internals ─────────────────────────────────────────────────────
+
+  /**
+   * [ADR-0159 D3] The users a list-folder grant's principal expands to — the
+   * ONE expander, so a folder grant reaches exactly the people a sharing rule
+   * naming the same recipient would (the same position activation gate, the
+   * same business-unit and team graphs).
+   *
+   * A folder grant is not a rule and is never stored as one (the rule carrier
+   * has a 1000-row read, an O(rules) write cost and an orphan sweep that would
+   * take a disguised row); it borrows only the recipient expansion, through a
+   * transient row that names no object and is never persisted.
+   */
+  async expandFolderPrincipal(principal: FolderGrantPrincipal): Promise<string[]> {
+    return this.expandRecipient(transientRuleFor(principal));
+  }
+
+  /** [ADR-0159 D3] The user-scoped twin of {@link expandFolderPrincipal}. */
+  async folderPrincipalReachesUser(principal: FolderGrantPrincipal, userId: string): Promise<boolean> {
+    return this.ruleReachesUser(transientRuleFor(principal), userId, {});
+  }
 
   /**
    * Is `userId` among the users `rule` expands to? The user-scoped twin of

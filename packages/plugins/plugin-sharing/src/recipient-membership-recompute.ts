@@ -92,6 +92,7 @@
 
 import type { SharingRuleRow, SharingRuleRecipientType } from '@objectstack/spec/contracts';
 import type { OptionalSharingLogger } from './logger-shapes.js';
+import type { FolderGrantRow, FolderReconcileResult } from './list-folder-grants.js';
 import type { SharingRuleReconcilePassResult } from './sharing-rule-service.js';
 
 const SYSTEM_CTX = { isSystem: true, positions: [], permissions: [] } as const;
@@ -186,6 +187,16 @@ export interface RecipientMembershipRuleService {
 }
 
 /**
+ * [ADR-0159 D3] The second input of this recompute: the list-folder grants
+ * that name the written recipient. A folder grant is not a rule, so
+ * `listRules()` never sees it; the same user-scoped pass runs for it.
+ */
+export interface FolderGrantMembershipRecompute {
+  grantsNaming(principalType: FolderGrantRow['principal_type'], recipients: ReadonlySet<string>): Promise<FolderGrantRow[]>;
+  reconcileGrantForUser(grant: FolderGrantRow, userId: string): Promise<FolderReconcileResult>;
+}
+
+/**
  * Could this write have changed who holds a recipient?
  *
  * Inserts and deletes always could. An update is judged on the columns its
@@ -258,6 +269,7 @@ export function bindRecipientMembershipRecompute(
   service: RecipientMembershipRuleService,
   logger?: OptionalSharingLogger,
   queues?: QueueLookThrough,
+  folderGrants?: FolderGrantMembershipRecompute,
 ): void {
   if (typeof engine.registerHook !== 'function') return;
   if (typeof engine.unregisterHooksByPackage === 'function') {
@@ -321,6 +333,31 @@ export function bindRecipientMembershipRecompute(
               { rule: rule.name ?? rule.id, object: source.object, event, user: userId, error: err?.message },
             );
           }
+        }
+      }
+      // [ADR-0159 D3] …and the folder grants naming the written recipient, for
+      // the same user(s): scoped to the grants that name this recipient, never
+      // to every folder's grants.
+      if (folderGrants && (source.recipientType === 'position' || source.recipientType === 'team')) {
+        try {
+          const grants = await folderGrants.grantsNaming(source.recipientType, recipients);
+          for (const grant of grants) {
+            for (const userId of users) {
+              try {
+                await folderGrants.reconcileGrantForUser(grant, userId);
+              } catch (err: any) {
+                logger?.warn?.(
+                  '[list-folder] recipient membership re-evaluation failed — this user\'s folder shares may not match '
+                    + 'their membership until the grant is saved again (or a restart)',
+                  { grant: grant.id, object: source.object, event, user: userId, error: err?.message },
+                );
+              }
+            }
+          }
+        } catch (err: any) {
+          logger?.warn?.('[list-folder] reading the folder grants naming the written recipient failed', {
+            object: source.object, event, error: err?.message,
+          });
         }
       }
     } catch (err: any) {

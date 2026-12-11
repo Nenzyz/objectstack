@@ -19,6 +19,7 @@
  */
 
 export * from './identity/index.js';
+export * from './list-folders/index.js';
 export * from './security/index.js';
 export * from './audit/index.js';
 export * from './integration/index.js';

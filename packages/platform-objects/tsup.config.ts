@@ -8,6 +8,7 @@ export default defineConfig({
   entry: {
     index: 'src/index.ts',
     'identity/index': 'src/identity/index.ts',
+    'list-folders/index': 'src/list-folders/index.ts',
     'security/index': 'src/security/index.ts',
     'audit/index': 'src/audit/index.ts',
     'integration/index': 'src/integration/index.ts',

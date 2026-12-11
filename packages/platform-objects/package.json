@@ -28,6 +28,16 @@
         "default": "./dist/identity/index.js"
       }
     },
+    "./list-folders": {
+      "import": {
+        "types": "./dist/list-folders/index.d.mts",
+        "default": "./dist/list-folders/index.mjs"
+      },
+      "require": {
+        "types": "./dist/list-folders/index.d.ts",
+        "default": "./dist/list-folders/index.js"
+      }
+    },
     "./security": {
       "import": {
         "types": "./dist/security/index.d.mts",

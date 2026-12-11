@@ -95,6 +95,7 @@
 import type { SharingRuleRow, SharingRuleRecipientType } from '@objectstack/spec/contracts';
 import { ruleRegrantQueue } from './rule-hooks.js';
 import type { OptionalSharingLogger } from './logger-shapes.js';
+import type { FolderGrantRow } from './list-folder-grants.js';
 
 const SYSTEM_CTX = { isSystem: true, positions: [], permissions: [] } as const;
 
@@ -175,6 +176,26 @@ export interface BuTreeRecomputeRuleService {
 }
 
 /**
+ * [ADR-0159 D3] The second input of this recompute: the list-folder grants
+ * whose principal reads the business-unit graph (`business_unit`,
+ * `unit_and_subordinates`). The split is the rules': the revoke is synchronous
+ * and complete, the re-grant is queued and coalesced per grant.
+ */
+export interface FolderGrantBuTreeRecompute {
+  grantsOfTypes(types: readonly FolderGrantRow['principal_type'][]): Promise<FolderGrantRow[]>;
+  revokeRetired(grant: FolderGrantRow): Promise<number>;
+  reconcileGrant(grantId: string): Promise<unknown>;
+}
+
+/** Folder grants with a re-grant queued and not yet started (the rules' coalescing, for grants). */
+const pendingFolderRegrants = new Set<string>();
+
+/** Test seam: are any coalesced folder re-grants outstanding? */
+export function pendingFolderTreeRegrants(): number {
+  return pendingFolderRegrants.size;
+}
+
+/**
  * Rules with a re-grant queued and not yet started.
  *
  * Module-scoped for the reason {@link ruleRegrantQueue} is: the binding can be
@@ -234,6 +255,7 @@ export function bindBusinessUnitTreeRecompute(
   service: BuTreeRecomputeRuleService,
   logger?: OptionalSharingLogger,
   queueReadsBusinessUnits?: QueueReadsBusinessUnits,
+  folderGrants?: FolderGrantBuTreeRecompute,
 ): void {
   if (typeof engine.registerHook !== 'function') return;
   if (typeof engine.unregisterHooksByPackage === 'function') {
@@ -269,9 +291,48 @@ export function bindBusinessUnitTreeRecompute(
     );
   };
 
+  const queueFolderRegrant = (grant: FolderGrantRow): void => {
+    if (!folderGrants || pendingFolderRegrants.has(grant.id)) return;
+    pendingFolderRegrants.add(grant.id);
+    ruleRegrantQueue.enqueue(
+      async () => {
+        pendingFolderRegrants.delete(grant.id);
+        await folderGrants.reconcileGrant(grant.id);
+      },
+      (err: any) => {
+        pendingFolderRegrants.delete(grant.id);
+        logger?.warn?.(
+          '[list-folder] business-unit re-grant failed — users who moved INTO a shared subtree stay without '
+            + 'access to the folder until the grant is saved again (or a restart); shares withdrawn stay withdrawn',
+          { grant: grant.id, error: err?.message },
+        );
+      },
+    );
+  };
+
   const onGraphWrite = (objectName: string, event: string) => async (hookCtx: any): Promise<void> => {
     try {
       if (!writeCanChangeExpansion(objectName, event, hookCtx)) return;
+      // [ADR-0159 D3] Folder grants whose principal reads the BU graph: the
+      // safety half now, the restoration queued — the rules' own split.
+      if (folderGrants) {
+        try {
+          for (const grant of await folderGrants.grantsOfTypes(['business_unit', 'unit_and_subordinates'])) {
+            try {
+              await folderGrants.revokeRetired(grant);
+            } catch (err: any) {
+              logger?.warn?.(
+                '[list-folder] business-unit revocation failed — this folder grant may still share with users it no '
+                  + 'longer reaches until the next reconcile',
+                { grant: grant.id, object: objectName, error: err?.message },
+              );
+            }
+            queueFolderRegrant(grant);
+          }
+        } catch (err: any) {
+          logger?.warn?.('[list-folder] reading the business-unit folder grants failed', { object: objectName, error: err?.message });
+        }
+      }
       const rules = await service.listRules({ activeOnly: true }, SYSTEM_CTX as any);
       const affected = (rules ?? []).filter((r) => BU_TREE_RECIPIENT_TYPES.has(r.recipient_type));
       // [ADR-0142 D2] A queue recipient reads the BU tree exactly when its
