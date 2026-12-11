@@ -65,7 +65,7 @@ import type { ProtocolHost } from './protocol-host.js';
 
 export class ProtocolDataCrudFacet {
     /** The body of `ObjectStackProtocolImplementation#findData`; the method's docblock there is its contract. */
-    static async findData(host: Pick<ProtocolHost, 'assertAggregationFieldsExist' | 'assertExpandTargetsExist' | 'assertFilterFieldsExist' | 'assertGroupByFieldsExist' | 'assertNoInternalFieldEvaluated' | 'assertObjectRegistered' | 'assertProjectionFieldsExist' | 'assertQueryParamsAreFields' | 'assertSearchFieldsAreSearchable' | 'assertSortFieldsExist' | 'engine' | 'servedExpand' | 'storedHashDigest'>, request: { object: string, query?: any, context?: any }): Promise<{
+    static async findData(host: Pick<ProtocolHost, 'assertAggregationFieldsExist' | 'assertExpandTargetsExist' | 'assertFilterFieldsExist' | 'assertGroupByFieldsExist' | 'assertNoInternalFieldEvaluated' | 'assertObjectRegistered' | 'assertProjectionFieldsExist' | 'assertQueryParamsAreFields' | 'assertSearchFieldsAreSearchable' | 'assertSortFieldsExist' | 'engine' | 'servedExpand' | 'storedHashDigest'>, request: { object: string, query?: any, context?: any, folderScope?: unknown }): Promise<{
             hasMore: boolean;
             total?: number | undefined;
             object: string;
@@ -425,6 +425,23 @@ export class ProtocolDataCrudFacet {
         // covers all three. Placed here, and not earlier, on purpose: see
         // `assertFilterFieldsExist` for why it runs after the param gate above
         // and before the #4164 merge below.
+        // [ADR-0159 D2] The list door's folder condition. It is produced ONLY by
+        // the REST door, from a folder the caller can read, and travels on the
+        // request wrapper — never in `query` or the body, so a client cannot
+        // spell it. It joins the caller's explicit filter here, BEFORE the field
+        // gate below and the implicit-filter merge after it, so the folder's
+        // condition meets every gate the caller's own filter meets (unknown
+        // field, internal field, field-level security) and `find`, `count` and
+        // `aggregate` agree: all three read this one `options.where`. It
+        // narrows (AND) and never widens: the engine still ANDs the object's
+        // RLS and sharing scope into the read.
+        if (request.folderScope !== undefined && request.folderScope !== null && typeof request.folderScope === 'object') {
+            const scope = request.folderScope as Record<string, unknown>;
+            if (Object.keys(scope).length > 0) {
+                const explicit = options.where;
+                options.where = !explicit || Object.keys(explicit).length === 0 ? scope : { $and: [explicit, scope] };
+            }
+        }
         host.assertFilterFieldsExist(request.object, options.where, filterKey);
 
         // Flat field filters: REST-style query params like ?id=abc&status=open

@@ -174,7 +174,7 @@ async function handleShareableObjects(
  * no locale, bearer or OAuth token is carried — the list is the same in every
  * language, and nothing downstream acts as the caller.
  */
-async function resolveCaller(req: IHttpRequest, deps: ShareableObjectsRoutesDeps): Promise<ExecutionContext | undefined> {
+export async function resolveCaller(req: IHttpRequest, deps: Pick<ShareableObjectsRoutesDeps, 'getEngine' | 'getAuth' | 'tenancy'>): Promise<ExecutionContext | undefined> {
   const headers = new Headers();
   for (const [name, value] of Object.entries(req.headers ?? {})) {
     if (value == null) continue;

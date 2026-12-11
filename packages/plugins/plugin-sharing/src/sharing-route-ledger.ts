@@ -52,4 +52,11 @@ export interface SharingRouteLedgerEntry {
 export const SHARING_ROUTE_LEDGER: readonly SharingRouteLedgerEntry[] = [
   { route: 'GET /api/v1/sharing/shareable-objects', family: 'sharing-shareable-objects', disposition: 'server-only',
     note: "the objects a sharing rule can take effect on, for the console's sharing-rule object picker; sharing-rule administrators only, read-only" },
+  // [ADR-0159] The list-folder doors. The folders themselves are written through the generic data door.
+  { route: 'GET /api/v1/list-folders', family: 'sharing-list-folders', disposition: 'server-only',
+    note: "the caller's folder tree of one object (declared and stored folders with the caller's access and allowed actions), for the console's folder tree; read-only" },
+  { route: 'POST /api/v1/list-folders/:id/favorite', family: 'sharing-list-folders', disposition: 'server-only',
+    note: "star or unstar a folder for the caller (a per-user preference kept server-side), for the console's folder tree" },
+  { route: 'POST /api/v1/list-folders/:id/copy', family: 'sharing-list-folders', disposition: 'server-only',
+    note: "copy a folder the caller can read into a private folder the caller owns, for the console's folder context menu" },
 ];

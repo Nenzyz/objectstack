@@ -479,6 +479,21 @@ export async function handleDataRequest(deps: DomainHandlerDeps, path: string, m
             } catch (e: any) {
                 return { handled: true, response: deps.error(e.message, 400, { code: e.code }) };
             }
+            // [ADR-0159 D2] `folder=<id>` is `RestServer`'s door (it composes the folder's
+            // condition as the caller and hands it to the protocol beside the query). This
+            // transport has no folder service: it refuses the parameter by name instead of
+            // reading it as a filter on a field called `folder`, which narrows to nothing
+            // and looks like an empty folder.
+            if (listQuery.folder !== undefined) {
+                return {
+                    handled: true,
+                    response: deps.error(
+                        "The 'folder' query parameter is served by the REST data door (GET /api/v1/data/:object?folder=<id>); this dispatcher route does not narrow a list to a folder.",
+                        501,
+                        { code: 'NOT_IMPLEMENTED' },
+                    ),
+                };
+            }
             // Spec: returns FindDataResponse = { object, records, total?, hasMore? }
             const result = await actionExec.callData(deps, _context, 'query', { object: objectName, query: listQuery }, _context.dataDriver, _context.environmentId, _context.executionContext);
             return { handled: true, response: deps.success(result) };

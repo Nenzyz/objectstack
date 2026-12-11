@@ -2,8 +2,8 @@
 
 /**
  * Sharing route-ledger conformance — the package-local guard every
- * `*-route-ledger.ts` pairs with. `registerShareableObjectsRoutes` is a
- * standalone, synchronous function that calls `http.get` and touches neither
+ * `*-route-ledger.ts` pairs with. `registerShareableObjectsRoutes` and
+ * `registerListFolderRoutes` (ADR-0159) are standalone, synchronous functions that calls `http.get` and touches neither
  * argument before a request arrives, so a capturing mock `IHttpServer`
  * enumerates its real surface (the seam the messaging, print, storage and
  * settings ledgers use), and the two directions fail here by name on every
@@ -12,6 +12,7 @@
 
 import { describe, it, expect, vi } from 'vitest';
 import { registerShareableObjectsRoutes } from './shareable-objects-routes.js';
+import { registerListFolderRoutes } from './list-folder-routes.js';
 import { SHARING_ROUTE_LEDGER } from './sharing-route-ledger.js';
 
 function createMockServer() {
@@ -30,6 +31,7 @@ function createMockServer() {
 function enumerateRoutes(): Set<string> {
   const server = createMockServer();
   registerShareableObjectsRoutes(server as any, {} as any);
+  registerListFolderRoutes(server as any, {} as any);
   const keys = new Set<string>();
   for (const verb of ['get', 'post', 'put', 'patch', 'delete'] as const) {
     for (const call of server[verb].mock.calls) keys.add(`${verb.toUpperCase()} ${call[0]}`);
@@ -39,7 +41,7 @@ function enumerateRoutes(): Set<string> {
 
 const ledgerKeys = (): Set<string> => new Set(SHARING_ROUTE_LEDGER.map((e) => e.route));
 
-describe('sharing route ledger ↔ registerShareableObjectsRoutes enumeration', () => {
+describe('sharing route ledger ↔ registrar enumeration (shareable objects, list folders)', () => {
   it('every mounted route has a ledger entry', () => {
     const ledger = ledgerKeys();
     const missing = [...enumerateRoutes()].filter((k) => !ledger.has(k));

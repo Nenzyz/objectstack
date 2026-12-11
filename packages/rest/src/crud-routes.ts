@@ -97,6 +97,44 @@ export interface CrudRouteHost {
     resolveExecCtx: RestServer['resolveExecCtx'];
     enforceAuth: RestServer['enforceAuth'];
     enforceApiAccess: RestServer['enforceApiAccess'];
+    /** [ADR-0159] The by-name kernel service lookup the `folder=` door reads `list-folders` through. */
+    resolveListFolderService: (environmentId?: string) => Promise<ListFolderDoorService | undefined>;
+}
+
+/**
+ * [ADR-0159 D2] What the list door asks the folder service: the condition a
+ * folder composes to for `object`, or a refusal carrying its own `status` and
+ * `code` (404 for a folder the caller cannot read, 400 for another object's).
+ */
+export interface ListFolderDoorService {
+    compose(object: string, folderId: string, context: unknown): Promise<{ condition: unknown }>;
+}
+
+/**
+ * [ADR-0159 D2] Take `folder` off the querystring and turn it into the one
+ * condition the door adds. Absent: nothing is read and nothing changes (FF-AC12).
+ * A repeated `?folder=` is refused rather than resolved, as every single-valued
+ * slot is. The composed condition goes to the protocol on the request wrapper,
+ * never back into `query`, so a client has no spelling for it.
+ */
+async function applyFolderDoor(
+    host: CrudRouteHost,
+    environmentId: string | undefined,
+    object: string,
+    query: Record<string, unknown>,
+    context: unknown,
+): Promise<{ query: Record<string, unknown>; folderScope?: unknown }> {
+    if (!query || query.folder === undefined) return { query };
+    const { folder, ...rest } = query;
+    if (Array.isArray(folder) || typeof folder !== 'string' || folder === '') {
+        throw Object.assign(new Error("The 'folder' query parameter is one folder id: ?folder=<id>."), { status: 400, code: 'INVALID_REQUEST' });
+    }
+    const service = await host.resolveListFolderService(environmentId);
+    if (!service) {
+        throw Object.assign(new Error('List folders are not running on this deployment (record sharing is not enabled), so a request cannot be narrowed to a folder.'), { status: 501, code: 'NOT_IMPLEMENTED' });
+    }
+    const { condition } = await service.compose(object, folder, context);
+    return { query: rest, ...(condition !== undefined ? { folderScope: condition } : {}) };
 }
 
 /**
@@ -156,9 +194,12 @@ export function registerCrudEndpoints(this: CrudRouteHost, basePath: string): vo
                     // the envelope this route's other filter refusals already
                     // use; see the helper for why.
                     assertFilterParamSuppliedOnce(req.query);
-                    const listRequest: ServerScopedDataRequest<FindDataRequest> = {
+                    // [ADR-0159 D2] `folder=<id>`: resolved by the server, as the caller.
+                    const folderDoor = await applyFolderDoor(this, environmentId, req.params.object, req.query, context);
+                    const listRequest: ServerScopedDataRequest<FindDataRequest> & { folderScope?: unknown } = {
                         object: req.params.object,
-                        query: req.query,
+                        query: folderDoor.query,
+                        ...(folderDoor.folderScope !== undefined ? { folderScope: folderDoor.folderScope } : {}),
                         ...(environmentId ? { environmentId } : {}),
                         ...(context ? { context } : {}),
                     };
@@ -378,9 +419,13 @@ export function registerCrudEndpoints(this: CrudRouteHost, basePath: string): vo
                         });
                         return;
                     }
-                    const queryRequest: ServerScopedDataRequest<FindDataRequest> = {
+                    // [ADR-0159 D2] The QueryAST body has no `folder` slot: the folder rides the
+                    // querystring, `POST /data/:object/query?folder=<id>`, and ANDs with the body.
+                    const folderDoor = await applyFolderDoor(this, environmentId, req.params.object, req.query?.folder !== undefined ? { folder: req.query.folder } : {}, context);
+                    const queryRequest: ServerScopedDataRequest<FindDataRequest> & { folderScope?: unknown } = {
                         object: req.params.object,
                         query,
+                        ...(folderDoor.folderScope !== undefined ? { folderScope: folderDoor.folderScope } : {}),
                         ...(environmentId ? { environmentId } : {}),
                         ...(context ? { context } : {}),
                     };

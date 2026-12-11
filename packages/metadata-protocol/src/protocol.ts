@@ -5201,7 +5201,7 @@ export class ObjectStackProtocolImplementation implements
         return servesExpansionTarget.call(host, target);
     }
 
-    async findData(request: { object: string, query?: any, context?: any }): Promise<{
+    async findData(request: { object: string, query?: any, context?: any, folderScope?: unknown }): Promise<{
         hasMore: boolean;
         total?: number | undefined;
         object: string;

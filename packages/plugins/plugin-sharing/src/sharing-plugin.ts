@@ -91,6 +91,11 @@ import {
 import { bindRuleProvenanceStamp, unbindRuleProvenanceStamp } from './sharing-rule-provenance.js';
 import { bindPrimaryBuHooks, backfillPrimaryBu } from './primary-bu-projection.js';
 import { bindBusinessUnitTreeRecompute } from './bu-tree-recompute.js';
+import { SysListFolder, SysListFolderGrant, SysListFolderOverride } from '@objectstack/platform-objects/list-folders';
+import { ListFolderGrantService } from './list-folder-grants.js';
+import { bindListFolderHooks, buildListFolderGuard } from './list-folder-hooks.js';
+import { ListFolderService, LIST_FOLDER_SERVICE_NAME } from './list-folder-service.js';
+import { registerListFolderRoutes } from './list-folder-routes.js';
 import { bindRecipientMembershipRecompute } from './recipient-membership-recompute.js';
 import { bindRecordShareCascade } from './record-share-cascade.js';
 import { createDeclaredSharingRuleSource } from './declared-sharing-rules.js';
@@ -415,6 +420,9 @@ export class SharingServicePlugin implements Plugin {
   private readonly options: SharingPluginOptions;
   private service?: SharingService;
   private ruleService?: SharingRuleService;
+  /** [ADR-0159] The list-folder grant materialiser and the folder service; built with the rule service. */
+  private folderGrants?: ListFolderGrantService;
+  private folderService?: ListFolderService;
   private linkService?: ShareLinkService;
   /** Resolved once in `kernel:ready`; reused by the `kernel:bootstrapped` backfills. */
   private engine?: SharingEngine;
@@ -689,6 +697,31 @@ export class SharingServicePlugin implements Plugin {
     ctx.logger.info(`SharingServicePlugin: shareable objects list mounted at GET ${SHAREABLE_OBJECTS_ROUTE}`);
   }
 
+  /**
+   * [ADR-0159 D2, D10] Mount the list-folder doors (`list-folder-routes.ts`,
+   * ledger `sharing-route-ledger.ts`): the union tree, favourites and copy.
+   */
+  private mountListFolderRoutes(ctx: PluginContext): void {
+    const readServer = (name: string): IHttpServer | null => {
+      try { return ctx.getService<IHttpServer>(name); } catch { return null; }
+    };
+    const http: IHttpServer | null = readServer('http.server') ?? readServer('http-server');
+    if (!http) return;
+    const optional = <T>(name: string): T | undefined => {
+      try { return ctx.getService<T>(name); } catch { return undefined; }
+    };
+    const kernel = ctx.getKernel?.() as { getServiceAsync?: <T>(name: string) => Promise<T> } | undefined;
+    registerListFolderRoutes(http, {
+      getEngine: () => optional<unknown>('objectql'),
+      getAuth: () => optional<RequestAuthService>('auth'),
+      tenancy: kernel && typeof kernel.getServiceAsync === 'function'
+        ? () => kernel.getServiceAsync!<TenancyPostureSource>('tenancy')
+        : undefined,
+      getService: () => this.folderService,
+    });
+    ctx.logger.info('SharingServicePlugin: list-folder doors mounted at /api/v1/list-folders');
+  }
+
   async init(ctx: PluginContext): Promise<void> {
     // Register sys_record_share via the manifest service.
     ctx.getService<{ register(m: any): void }>('manifest').register({
@@ -701,6 +734,11 @@ export class SharingServicePlugin implements Plugin {
       namespace: 'sys',
       objects: [
         SysRecordShare,
+        // [ADR-0159 D1, D5] List folders: a user's saved folders, who they are
+        // shared with, and an administrator's hide or relabel of a declared one.
+        SysListFolder,
+        SysListFolderGrant,
+        SysListFolderOverride,
         SysSharingRule,
         SysBusinessUnit,
         SysBusinessUnitMember,
@@ -943,6 +981,50 @@ export class SharingServicePlugin implements Plugin {
           });
           ctx.registerService('sharingRules', this.ruleService);
 
+          // [ADR-0159] List folders: the grant materialiser (its own `list_folder`
+          // share source, expanders borrowed from the rule service), the folder
+          // service the REST `folder=` door reads, and the row rules.
+          this.folderGrants = new ListFolderGrantService({
+            engine: engine as never,
+            sharing: this.service as never,
+            expander: this.ruleService,
+            logger: ctx.logger as any,
+          });
+          this.folderService = new ListFolderService({
+            engine: engine as never,
+            expander: this.ruleService,
+            translate: () => {
+              try {
+                const i18n = ctx.getService<{ t?: (key: string, locale?: string) => string }>('i18n');
+                if (!i18n || typeof i18n.t !== 'function') return undefined;
+                return (key, locale) => {
+                  const v = i18n.t!(key, locale);
+                  return typeof v === 'string' && v !== key ? v : undefined;
+                };
+              } catch { return undefined; }
+            },
+            logger: ctx.logger as any,
+          });
+          ctx.registerService(LIST_FOLDER_SERVICE_NAME, this.folderService);
+          if (typeof (engine as any).registerHook === 'function') {
+            bindListFolderHooks(engine as never, {
+              getSchema: (name) => (engine as any).getSchema?.(name),
+              grants: this.folderGrants,
+              declared: this.folderService,
+              logger: ctx.logger as any,
+            });
+          }
+          if (typeof (engine as any).registerMiddleware === 'function') {
+            (engine as any).registerMiddleware(buildListFolderGuard(engine as never), { object: '*' });
+          }
+          ctx.hook('kernel:bootstrapped', async () => {
+            // Converge the folder shares with the grants, drop shares whose grant is gone, and
+            // drop overrides naming a folder no enabled package declares.
+            try { await this.folderGrants?.sweepOrphans(); } catch (err: any) { ctx.logger.warn('SharingServicePlugin: list-folder share sweep failed', { error: err?.message }); }
+            try { await this.folderGrants?.reconcileAll(); } catch (err: any) { ctx.logger.warn('SharingServicePlugin: list-folder grant backfill failed', { error: err?.message }); }
+            try { await this.folderService?.sweepOrphanOverrides(); } catch (err: any) { ctx.logger.warn('SharingServicePlugin: list-folder override sweep failed', { error: err?.message }); }
+          });
+
           // [#10103] Declared rules are served ONCE PER ORGANIZATION under a
           // walled posture and organization-less under `single` — the passes
           // the retired seeder made. A rule served organization-less on a
@@ -1023,7 +1105,7 @@ export class SharingServicePlugin implements Plugin {
                 callerPackageId ? { callerPackageId } : undefined,
               );
               return queue ? specsReadBusinessUnits(queue.members) : false;
-            });
+            }, this.folderGrants);
 
             // …and a rule whose recipient is a POSITION or a TEAM changes
             // audience when a membership row (`sys_user_position`,
@@ -1032,7 +1114,7 @@ export class SharingServicePlugin implements Plugin {
             // the rule's grants and a former holder loses them before the write
             // returns. Bound outside the rebind seam for the same reason as the
             // BU recompute above: it reads `listRules()` live on every write.
-            bindRecipientMembershipRecompute(engine, this.ruleService, ctx.logger as any, this.queues);
+            bindRecipientMembershipRecompute(engine, this.ruleService, ctx.logger as any, this.queues, this.folderGrants);
 
             // [ADR-0142 D7] …and a rule whose recipient is a QUEUE changes
             // audience when the queue's own rows move: a member specification
@@ -1248,6 +1330,7 @@ export class SharingServicePlugin implements Plugin {
       // present; with no rule service running it answers 501 rather than an
       // unmounted path (see `shareable-objects-routes.ts`).
       this.mountShareableObjectsRoute(ctx);
+      this.mountListFolderRoutes(ctx);
     });
 
     // [#2926 ③] Materialize sharing grants for rows already present at boot.

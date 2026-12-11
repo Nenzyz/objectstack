@@ -5889,6 +5889,12 @@ export class RestServer {
             resolveExecCtx: (...a) => this.resolveExecCtx(...a),
             enforceAuth: (...a) => this.enforceAuth(...a),
             enforceApiAccess: (...a) => this.enforceApiAccess(...a),
+            // [ADR-0159 D2] The folder service, by name, for the `folder=` door; asked only when a request carries `folder`.
+            resolveListFolderService: async (environmentId) => {
+                try {
+                    return (await this.kernelServiceProvider?.('list-folders', environmentId)) as any;
+                } catch { return undefined; }
+            },
         };
         registerCrudEndpoints.call(host, basePath);
     }
