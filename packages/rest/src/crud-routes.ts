@@ -121,9 +121,9 @@ async function applyFolderDoor(
     host: CrudRouteHost,
     environmentId: string | undefined,
     object: string,
-    query: Record<string, unknown>,
+    query: any,
     context: unknown,
-): Promise<{ query: Record<string, unknown>; folderScope?: unknown }> {
+): Promise<{ query: any; folderScope?: unknown }> {
     if (!query || query.folder === undefined) return { query };
     const { folder, ...rest } = query;
     if (Array.isArray(folder) || typeof folder !== 'string' || folder === '') {

@@ -446,6 +446,17 @@ const baseDefaultPermissionSets: PermissionSet[] = [
       // nothing, and an admin-only delete would be the admin management the
       // ruling leaves out.
       sys_personal_view: { allowRead: true, allowCreate: true, allowEdit: true, allowDelete: false },
+      // [ADR-0159 D1] List folders, WITHOUT the superuser bits, for the reason the
+      // personal views above are: the sharing scope of a private folder (its owner,
+      // plus the `list_folder` shares that name the reader) must apply to an
+      // organization administrator too, or the wildcard's `viewAllRecords` hands
+      // them every member's private folders (FF-AC2). They keep their own, and the
+      // folders shared with them. A folder is deleted by its owner; the grants of a
+      // folder are its owner's (row scope), and `manage_list_folders` lets an
+      // administrator write them. The override object is reached through the
+      // wildcard: its writes are gated on the capability.
+      sys_list_folder: { allowRead: true, allowCreate: true, allowEdit: true, allowDelete: true },
+      sys_list_folder_grant: { allowRead: true, allowCreate: true, allowEdit: true, allowDelete: true },
     },
     // `manage_mailboxes` (ruling 6116489638, Q4 → A): an organization
     // administrator reads its organization's mailboxes and their unassociated
@@ -458,7 +469,7 @@ const baseDefaultPermissionSets: PermissionSet[] = [
     // capability is `org`-scoped and this set is granted per organization, so
     // the holder connects their own organization's instances only. The no-bypass
     // variant inherits it through `deriveWallLessOrgAdmin`: never copy it there.
-    systemPermissions: ['manage_org_users', 'setup.access', 'setup.write', 'manage_mailboxes', 'manage_connector_connections'],
+    systemPermissions: ['manage_org_users', 'setup.access', 'setup.write', 'manage_mailboxes', 'manage_connector_connections', 'manage_list_folders'],
     // [#21237] Keeps the identity object's `Admin` group for an org admin, who
     // resolves `member_default` too; the derived no-bypass variant carries it
     // over. See `identityAdminFieldSecurity`.
@@ -784,6 +795,14 @@ const baseDefaultPermissionSets: PermissionSet[] = [
       // #29443), whose authorization is structural (owner == caller), not a
       // bit this set carries.
       sys_personal_view: { allowRead: true, allowCreate: true, allowEdit: true, allowDelete: false },
+      // [ADR-0159 D1] A member saves their own list folders and shares them. The
+      // folder's sharing model (`private`) decides WHICH rows: the owner's, and the
+      // ones a `list_folder` share names them for. A share widens read and edit,
+      // never delete (ADR-0111 D3), so `allowDelete` here is the owner's delete,
+      // judged by the same sharing write gate. The grants are the owner's by row
+      // scope (`sys_list_folder_grant_owner`).
+      sys_list_folder: { allowRead: true, allowCreate: true, allowEdit: true, allowDelete: true },
+      sys_list_folder_grant: { allowRead: true, allowCreate: true, allowEdit: true, allowDelete: true },
       // [#7344] The personal inbox, READ-ONLY. Same reasoning as the line above,
       // applied to the other pair of platform objects a platform app points every
       // authenticated member at: the Account app's `Inbox` group declares a

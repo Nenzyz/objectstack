@@ -1,0 +1,7 @@
+{
+  "file": "packages/rest/src/crud-routes.ts",
+  "adrs": [
+    "ADR-0159"
+  ],
+  "invariant": "`folder=<id>` is resolved by the server, as the caller, and the composed condition travels to the protocol on the request wrapper (`folderScope`), never in `query` or the body: a client has no spelling for it. It joins the caller's filter BEFORE the field gates, so a folder meets every gate a request filter meets, and it narrows (AND); it never widens. A request without `folder` reads nothing extra and is unchanged (FF-AC12)."
+}

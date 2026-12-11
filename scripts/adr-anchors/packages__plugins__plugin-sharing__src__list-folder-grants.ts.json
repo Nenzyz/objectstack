@@ -1,0 +1,7 @@
+{
+  "file": "packages/plugins/plugin-sharing/src/list-folder-grants.ts",
+  "adrs": [
+    "ADR-0159"
+  ],
+  "invariant": "A list-folder grant is NEVER carried as a sharing rule. It has its own share source (`list_folder`, source_id = the grant id) and its own materialiser, and the position/team and business-unit recompute modules take the grants naming the written recipient as a second input. A rule would be read at limit 1000, evaluated per write across every rule on the object, rebound on every rule write, and swept by the `source: 'rule'` orphan sweep. Do not re-home folder grants onto `sys_sharing_rule`."
+}

@@ -87,8 +87,6 @@ interface ServiceEngine {
 export interface ListFolderServiceOptions {
   engine: ServiceEngine;
   expander: FolderGrantExpander;
-  /** The caller's locale resolver for inline label maps and bundle keys; absent: `en`, then the first. */
-  translate?: () => ((key: string, locale: string | undefined) => string | undefined) | undefined;
   logger?: OptionalSharingLogger;
 }
 
@@ -119,13 +117,11 @@ function resolveLabel(label: unknown, locale: string | undefined): string {
 export class ListFolderService {
   private readonly engine: ServiceEngine;
   private readonly expander: FolderGrantExpander;
-  private readonly translate?: ListFolderServiceOptions['translate'];
   private readonly logger?: OptionalSharingLogger;
 
   constructor(opts: ListFolderServiceOptions) {
     this.engine = opts.engine;
     this.expander = opts.expander;
-    this.translate = opts.translate;
     this.logger = opts.logger;
   }
 
@@ -195,8 +191,9 @@ export class ListFolderService {
     override: { hidden: boolean; label_override?: string } | undefined,
     ctx: ExecutionContext,
   ): ListFolderNode {
-    const translated = this.translate?.()?.(`objects.${d.object}._folders.${d.key}.label`, (ctx as any)?.locale);
-    const label = override?.label_override ?? translated ?? resolveLabel(d.def.label, (ctx as any)?.locale);
+    // The label is the declared one resolved for the caller's locale (an inline locale map: en, uk, ru, …),
+    // unless an administrator relabelled the folder. A translation-bundle group for folders is a later addition.
+    const label = override?.label_override ?? resolveLabel(d.def.label, (ctx as any)?.locale);
     const admin = Array.isArray((ctx as any)?.systemPermissions) && (ctx as any).systemPermissions.includes('manage_list_folders');
     return {
       id: d.id,
@@ -389,7 +386,7 @@ export class ListFolderService {
     const folder = await this.get(id, ctx);
     if (!folder) throw new ListFolderRefusal('NOT_FOUND', 404, `The folder '${id}' was not found.`);
     const created = (await this.engine.insert(
-      LIST_FOLDER_OBJECT,
+      'sys_list_folder',
       {
         object_name: folder.object_name,
         label: label ?? `${folder.label} (copy)`,

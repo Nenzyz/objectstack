@@ -241,7 +241,7 @@ export function bindListFolderHooks(engine: HookEngine, opts: ListFolderHookOpti
     }
   });
 
-  const reconcile = (ctx: any, id: unknown) => {
+  const reconcile = (_ctx: any, id: unknown) => {
     if (id == null) return Promise.resolve();
     return opts.grants.reconcileGrant(String(id)).then(() => undefined).catch((err: any) => {
       // A hook must not fail the operator's write, but the shares are then stale: say so.

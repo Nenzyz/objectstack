@@ -1,0 +1,7 @@
+{
+  "file": "packages/plugins/plugin-sharing/src/list-folder-service.ts",
+  "adrs": [
+    "ADR-0159"
+  ],
+  "invariant": "The folder service serves the UNION of a package's declared folders (read from the registry, never stored as rows, access judged at read time) and the caller's readable `sys_list_folder` rows. `compose` answers a folder the caller cannot read exactly as an id that does not exist (404), applies only the selected folder's own condition (a tree is a grouping, not an OR of its subtree), and returns the condition UNRESOLVED so the engine resolves tokens for the reader, never the owner."
+}

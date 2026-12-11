@@ -449,6 +449,8 @@ describe('admin_full_access imports the kernel capability declaration unchanged 
         'manage_metadata',
         'manage_platform_settings',
         'manage_sharing',
+        // [ADR-0159 D1] Appended with the list-folder objects: a capability the platform administrator holds by default.
+        'manage_list_folders',
         'setup.access',
         'setup.write',
         'studio.access',

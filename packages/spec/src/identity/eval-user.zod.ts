@@ -152,6 +152,8 @@ export const ADMIN_FULL_ACCESS_CAPABILITIES: Pick<PermissionSet, 'objects' | 'sy
     // [ADR-0111 D9] Sharing administration — gates the sharing-rule surface
     // and (in the DEPTH extension) non-owner share management.
     'manage_sharing',
+    // [ADR-0159 D1] List-folder administration: grants on, and hides of, folders one does not own.
+    'manage_list_folders',
     'setup.access',
     'setup.write',
     'studio.access',

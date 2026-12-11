@@ -993,16 +993,6 @@ export class SharingServicePlugin implements Plugin {
           this.folderService = new ListFolderService({
             engine: engine as never,
             expander: this.ruleService,
-            translate: () => {
-              try {
-                const i18n = ctx.getService<{ t?: (key: string, locale?: string) => string }>('i18n');
-                if (!i18n || typeof i18n.t !== 'function') return undefined;
-                return (key, locale) => {
-                  const v = i18n.t!(key, locale);
-                  return typeof v === 'string' && v !== key ? v : undefined;
-                };
-              } catch { return undefined; }
-            },
             logger: ctx.logger as any,
           });
           ctx.registerService(LIST_FOLDER_SERVICE_NAME, this.folderService);

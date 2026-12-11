@@ -7,7 +7,7 @@
  * declares a two-level set, a nested folder and a static folder.
  */
 import { describe, it, expect, afterEach } from 'vitest';
-import { bootFolderHarness, member, SYSTEM, ORG, type FolderHarness } from './list-folder-testkit.js';
+import { bootFolderHarness, member, ORG, type FolderHarness } from './list-folder-testkit.js';
 import { ListFolderService, ListFolderRefusal } from './list-folder-service.js';
 import { declaredListFolderId } from '@objectstack/spec/ui';
 
