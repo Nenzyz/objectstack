@@ -61,6 +61,8 @@ export const PLATFORM_CAPABILITIES: readonly PlatformCapability[] = [
   // admin flows are unchanged; `manage_platform_settings` is honoured as a
   // legacy equivalent by the enforcement seams that predate this capability.
   { name: 'manage_sharing', label: 'Manage Sharing', description: 'Administer record sharing: author and evaluate sharing rules, and manage per-record shares beyond one’s own records.', scope: 'org' },
+  // [ADR-0159 D1] List-folder administration beside `manage_sharing`: delete, grant and hide folders one does not own.
+  { name: 'manage_list_folders', label: 'Manage List Folders', description: 'Administer list folders: grant, hide, relabel and delete folders beyond one’s own.', scope: 'org' },
   // [#21260, ruling B on #21175] The compliance ledger's audit capability. A
   // read of `sys_audit_log` takes the parent-record read gate (a row about a
   // record is served only to a caller who can read that record), so without

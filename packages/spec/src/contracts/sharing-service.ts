@@ -121,7 +121,8 @@ export type RecordShareRecipientType =
 export type ShareAccessLevel = 'read' | 'edit';
 
 /** Why a share row exists (used by the rule evaluator to reconcile). */
-export type ShareSource = 'manual' | 'rule' | 'team' | 'inherited';
+// [ADR-0159 D3] `list_folder`: a row materialised from a `sys_list_folder_grant`, source_id = the grant id.
+export type ShareSource = 'manual' | 'rule' | 'team' | 'inherited' | 'list_folder';
 
 /** Single row from `sys_record_share` projected for cross-package callers. */
 export interface RecordShare {

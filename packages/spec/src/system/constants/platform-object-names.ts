@@ -137,6 +137,9 @@ export const PLATFORM_OBJECTS_BY_PACKAGE: Readonly<Record<string, readonly strin
   'plugin-sharing': [
     'sys_assignment_cursor',
     'sys_assignment_rule',
+    'sys_list_folder',
+    'sys_list_folder_grant',
+    'sys_list_folder_override',
     'sys_queue',
     'sys_queue_member',
     'sys_record_share',

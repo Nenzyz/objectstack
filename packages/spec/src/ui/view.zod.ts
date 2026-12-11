@@ -61,6 +61,7 @@ import { SELECT_OPTION_EDITABILITY_GUIDANCE, VISIBILITY_ONLY_STRICT_OPTIONS } fr
 // [#13855] The section → field-group reference form, shared with the
 // `record:details` section shape (component.zod.ts) so one mixing rule serves
 // both layout escape hatches.
+import { ListFoldersSchema } from './list-folder.zod';
 import { SectionGroupKeySchema, sectionGroupReferenceRefinement } from '../shared/section-group-reference';
 import { I18nLabelSchema, AriaPropsSchema } from './i18n.zod';
 import { ChartTypeSchema } from './chart.zod';
@@ -5814,6 +5815,8 @@ export const ViewSchema = lazySchema(() => strictObject({
     form: FormViewSchema.optional(), // Default form view
     listViews: z.record(z.string(), ObjectListViewSchema).optional().describe('Additional named list views (views mode — dropdown userFilters allowed, no tabs; ADR-0047)'),
     formViews: z.record(z.string(), FormViewSchema).optional().describe('Additional named form views'),
+    // [ADR-0159 D4] The object's predefined list folders, read at request time, never stored as rows (D5).
+    listFolders: ListFoldersSchema.optional().describe('Predefined list folders of this object (ADR-0159): a record keyed by folder key; each folder is a saved filter (dynamic) or a hand-picked list (static), shared by `access`, never written as a row.'),
   /**
    * ADR-0010 §3.7 — Package-level protection envelope. Package
    * authors declare lock policy here, in a code package's source;
@@ -5862,6 +5865,7 @@ export function defineView(config: z.input<typeof ViewSchema>): ViewParsed {
     (parsed.list ? 1 : 0) +
     (parsed.form ? 1 : 0) +
     Object.keys(parsed.listViews ?? {}).length +
+    Object.keys(parsed.listFolders ?? {}).length +
     Object.keys(parsed.formViews ?? {}).length;
   if (viewCount === 0) {
     throw new Error(
