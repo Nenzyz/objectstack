@@ -185,3 +185,37 @@ describe('F4: declared folders are validated against their object at load (ADR-0
     await expect(svc.compose(OBJ, declaredListFolderId(PKG, OBJ, 'bad_field'), ctxOf('bob'))).rejects.toMatchObject({ code: 'NOT_FOUND' });
   });
 });
+
+describe('F6: the mutation survivors, pinned', () => {
+  it('M7: only a manage_list_folders holder hides or relabels a declared folder', async () => {
+    await boot();
+    const row = { folder: DECLARED, hidden: true, organization_id: ORG };
+    await expect(h.ql.insert('sys_list_folder_override', row, { context: ctxOf('bob') } as never)).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
+    await expect(h.ql.insert('sys_list_folder_override', { ...row, hidden: false, label_override: 'X' }, { context: ctxOf('bob', { systemPermissions: ['other'] }) } as never)).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
+    const ok = (await h.ql.insert('sys_list_folder_override', row, { context: ctxOf('admin_a', { systemPermissions: ADMIN }) } as never)) as any;
+    await expect(h.ql.update('sys_list_folder_override', { label_override: 'Y' }, { where: { id: ok.id }, context: ctxOf('bob') } as never)).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
+    await expect(h.ql.delete('sys_list_folder_override', { where: { id: ok.id }, context: ctxOf('bob') } as never)).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
+    expect(await h.row('sys_list_folder_override', ok.id)).toBeTruthy();
+  });
+
+  it('M10: repointing a grant to another principal revokes the old principal\'s share', async () => {
+    const { save } = await boot();
+    const f = await save('alice');
+    const g = (await h.ql.insert('sys_list_folder_grant', { organization_id: ORG, folder: f.id, principal_type: 'team', principal: 'team_sales', access: 'read' }, { context: ctxOf('alice') } as never)) as any;
+    expect(await h.sharesOn(f.id)).toEqual(['bob:read']);
+    await h.ql.update('sys_list_folder_grant', { principal: 'team_ops' }, { where: { id: g.id }, context: ctxOf('alice') } as never);
+    expect(await h.sharesOn(f.id)).toEqual(['carol:read']);
+    expect(await h.readableFolders('bob')).toEqual([]);
+    expect(await h.readableFolders('carol')).toEqual([f.id]);
+    // and the boot backfill converges to the same set
+    await h.grants.reconcileAll();
+    expect(await h.sharesOn(f.id)).toEqual(['carol:read']);
+  });
+
+  it('M25: a stored grant on a declared folder is refused', async () => {
+    await boot();
+    await expect(
+      h.ql.insert('sys_list_folder_grant', { organization_id: ORG, folder: DECLARED, principal_type: 'user', principal: 'bob', access: 'read' }, { context: ctxOf('admin_a', { systemPermissions: ADMIN }) } as never),
+    ).rejects.toMatchObject({ code: 'VALIDATION_FAILED', fields: [expect.objectContaining({ code: 'declared_folder' })] });
+  });
+});

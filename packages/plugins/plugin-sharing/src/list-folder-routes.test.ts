@@ -118,3 +118,26 @@ describe('the owner\'s delete doors', () => {
     expect(await h.row('sys_list_folder', f.id)).toBeUndefined();
   });
 });
+
+describe('F6: the door\'s own gates', () => {
+  it('M5: a resolved context with no userId is anonymous, on every verb (401)', async () => {
+    (resolveCaller as any).mockResolvedValue({ tenantId: ORG, positions: [], permissions: [] });
+    expect((await call('GET /api/v1/list-folders', { query: { object: OBJ } }))._status).toBe(401);
+    expect((await call('POST /api/v1/list-folders/:id/favorite', { params: { id: ID }, body: { starred: true } }))._status).toBe(401);
+    expect((await call('POST /api/v1/list-folders/:id/copy', { params: { id: ID }, body: {} }))._status).toBe(401);
+    expect((await call('DELETE /api/v1/list-folders/:id', { params: { id: ID } }))._status).toBe(401);
+    expect((await call('DELETE /api/v1/list-folders/:id/grants/:grantId', { params: { id: ID, grantId: 'g' } }))._status).toBe(401);
+  });
+
+  it('M32: a caller who cannot read the object gets the object\'s refusal, not its declared folders', async () => {
+    as('bob');
+    const refusal = Object.assign(new Error('PERMISSION_DENIED: no read on the object'), { code: 'PERMISSION_DENIED' });
+    const listSpy = vi.spyOn(svc!, 'list');
+    const server: any = { get: (p: string, fn: Handler) => { routes[`GET ${p}`] = fn; }, post() {}, delete() {} };
+    registerListFolderRoutes(server, { getEngine: () => ({ count: async () => { throw refusal; } }) as any, getAuth: () => undefined, tenancy: undefined, getService: () => svc });
+    const res = await call('GET /api/v1/list-folders', { query: { object: OBJ } });
+    expect(res._status).toBe(403);
+    expect(listSpy).not.toHaveBeenCalled();
+    expect(JSON.stringify(res._body)).not.toContain('Open');
+  });
+});

@@ -118,6 +118,18 @@ describe('[ADR-0159 D2] folder= on the list doors — sqlite', () => {
 
   const names = (b: any) => (b?.records ?? []).map((r: any) => r.name);
 
+  it('M29: both doors compose the folder as the caller, never as a system context', async () => {
+    for (const who of ['alice', 'bob', 'carol']) {
+      user = who;
+      compose.mockClear();
+      await list({ folder: 'type_a' });
+      await post({}, { folder: 'type_a' });
+      expect(compose.mock.calls.length).toBeGreaterThanOrEqual(2);
+      for (const call of compose.mock.calls) expect(call[2]).toBe(who);
+    }
+    user = 'alice';
+  });
+
   it('FF-AC1: the folder lists exactly the records its condition returns', async () => {
     user = 'alice';
     expect(names((await list({ folder: 'type_a' })).body)).toEqual(['Acme', 'Apex']);
