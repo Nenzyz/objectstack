@@ -61,7 +61,7 @@ type Json = Record<string, unknown>;
 
 const json = (status: number, body: Json): Response =>
     new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
-const fail = (status: number, code: string, message: string): Response => json(status, { ok: false, code, message });
+const fail = (status: number, code: string, message: string): Response => json(status, { ok: false, code, message, error: { code, message } });
 const stale = (path: string): Response =>
     fail(409, 'STALE_SOURCE', `${path} changed since the editor read it; nothing was written`);
 const noCodec = (what: string): Response => fail(404, 'NO_CODEC', `${what} has no design codec`);

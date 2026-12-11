@@ -103,6 +103,22 @@ describe('design-source doors: admin only', () => {
   });
 });
 
+describe('anonymous requests (ADR-0138 D2): 401 with an error envelope, auth before every other check', () => {
+  it('every door answers 401 { error } and serves nothing, whatever the method, Origin or content type', async () => {
+    const s = setup({ auth: 'unauthenticated' });
+    const hostile = { origin: 'http://evil.example', 'sec-fetch-site': 'cross-site', 'content-type': 'text/plain' };
+    for (const [verb, path] of [['GET', 'typings'], ['GET', 'source'], ['POST', 'evaluate'], ['POST', 'apply'], ['PUT', 'write']] as const) {
+      for (const headers of [undefined, hostile]) {
+        const r = await s.call(verb, path, { body: verb === 'GET' ? undefined : {}, headers });
+        expect(r.status, `${verb} ${path}`).toBe(401);
+        expect(r.json.error, `${verb} ${path} envelope`).toMatchObject({ code: 'UNAUTHENTICATED' });
+        expect(r.json.success).not.toBe(true);
+        expect('data' in r.json).toBe(false);
+      }
+    }
+  });
+});
+
 describe('source (CD-AC1)', () => {
   it('answers the file of an item whose holder registered a codec', async () => {
     const r = await setup().call('GET', 'source', { query: '?type=page&name=p1' });
