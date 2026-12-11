@@ -100,7 +100,7 @@ export function ListFolderEditorDialog({ open, onOpenChange, mode, title, initia
           )}
           <div className="grid gap-1">
             <Label>{t('console.listFolders.conditions')}</Label>
-            <FilterBuilder fields={fields} value={group} onChange={setGroup} />
+            <FilterBuilder allowGroups fields={fields} value={group} onChange={setGroup} />
             {!lowered.ok && (
               <p className="text-xs text-muted-foreground" data-testid="list-folder-editor-hint">
                 {lowered.reason === 'nested_group' ? t('console.objectView.filterNestedNotSavable') : t('console.listFolders.needsCondition')}

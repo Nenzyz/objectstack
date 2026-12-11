@@ -37,10 +37,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { createAuthenticatedFetch } from '@object-ui/auth';
 import type { FilterBuilderRowGroup } from '@object-ui/components';
-import { toFilterNode } from '@object-ui/core';
-import { parseFilterAST } from '@objectstack/spec/data';
 import type { DataSource, QueryParams } from '@object-ui/types';
 import { foldFilterGroupToSpecRules, type FilterFoldRefusal } from './viewFilterFold.js';
+import { conditionToNestedGroup, hasNestedGroups, nestedGroupToCondition, specRulesToCondition } from './listFolderCondition.js';
 
 /** The objects a folder, its grants and the admin's hide are rows of. */
 export const LIST_FOLDER_OBJECT = 'sys_list_folder';
@@ -234,114 +233,25 @@ export type FolderConditionRefusal = FilterFoldRefusal | 'empty' | 'unsupported'
 export function builderGroupToCondition(
   group: unknown,
 ): { ok: true; condition: Record<string, unknown> } | { ok: false; reason: FolderConditionRefusal } {
+  // A group with a nested group or a NOT (or one opened from a stored folder) goes through the lossless fold.
+  if (hasNestedGroups(group)) return nestedGroupToCondition(group);
   const folded = foldFilterGroupToSpecRules(group);
   if (!folded.ok) return { ok: false, reason: folded.reason };
   return specRulesToCondition(folded.rules);
 }
 
 /** A view's `filter` (spec rules) as a folder's `FilterCondition`, through the same lowering. */
-export function specRulesToCondition(
-  rules: unknown,
-): { ok: true; condition: Record<string, unknown> } | { ok: false; reason: FolderConditionRefusal } {
-  if (!Array.isArray(rules) || rules.length === 0) return { ok: false, reason: 'empty' };
-  try {
-    const condition = parseFilterAST(toFilterNode(rules) as never);
-    if (!isRecord(condition) || Object.keys(condition).length === 0) return { ok: false, reason: 'empty' };
-    return { ok: true, condition };
-  } catch {
-    return { ok: false, reason: 'unsupported' };
-  }
-}
-
-/** The `$` operators the flat builder holds, by the canonical row operator they are written from. */
-const OPERATOR_OF_CONDITION: Record<string, string> = {
-  $ne: 'not_equals',
-  $gt: 'greater_than',
-  $gte: 'greater_than_or_equal',
-  $lt: 'less_than',
-  $lte: 'less_than_or_equal',
-  $in: 'in',
-  $nin: 'not_in',
-  $contains: 'contains',
-  $notContains: 'not_contains',
-  $icontains: 'icontains',
-  $startsWith: 'starts_with',
-  $endsWith: 'ends_with',
-  $between: 'between',
-};
-
-interface FlatRule {
-  field: string;
-  operator: string;
-  value?: unknown;
-}
-
-/** One field's entry of a condition as builder rows; `null` when the flat builder cannot hold it. */
-function rulesOfField(field: string, spec: unknown): FlatRule[] | null {
-  if (spec === null || spec === undefined) return null;
-  if (Array.isArray(spec)) return null;
-  if (!isRecord(spec)) return [{ field, operator: 'equals', value: spec }];
-  const keys = Object.keys(spec);
-  if (keys.length === 0 || !keys.every((k) => k.startsWith('$'))) return null;
-  const rules: FlatRule[] = [];
-  for (const key of keys) {
-    const value = spec[key];
-    if (key === '$eq') rules.push({ field, operator: 'equals', value });
-    else if (key === '$empty' && typeof value === 'boolean') rules.push({ field, operator: value ? 'is_empty' : 'is_not_empty' });
-    else if (key === '$null' && typeof value === 'boolean') rules.push({ field, operator: value ? 'is_null' : 'is_not_null' });
-    else if (OPERATOR_OF_CONDITION[key]) rules.push({ field, operator: OPERATOR_OF_CONDITION[key], value });
-    else return null;
-  }
-  return rules;
-}
-
-function rulesOfFieldMap(map: Record<string, unknown>): FlatRule[] | null {
-  const rules: FlatRule[] = [];
-  for (const [field, spec] of Object.entries(map)) {
-    if (field.startsWith('$')) return null;
-    const own = rulesOfField(field, spec);
-    if (!own) return null;
-    rules.push(...own);
-  }
-  return rules;
-}
+export { specRulesToCondition };
 
 /**
- * A stored condition as rows of the flat Filter builder, the inverse of
- * {@link builderGroupToCondition}: field entries AND-ed, one `$and` of them, or
- * one `$or` of single entries. `null` for what the flat builder cannot hold (a
- * group inside a group, `$not`, a related-column path, an operator the builder
- * lacks): the folder is then read-only (ADR-0159 D8), never flattened.
+ * A stored condition as a nested Filter builder group, the inverse of
+ * {@link builderGroupToCondition}: `$and` / `$or` / `$not` groups at any depth
+ * (ADR-0159 D8, FF1d), field entries as rows. `null` for what the builder
+ * cannot hold (a related-column path, an operator the builder lacks, `$nor`):
+ * the folder is then read-only, never flattened.
  */
 export function conditionToBuilderGroup(condition: unknown): FilterBuilderRowGroup | null {
-  if (!isRecord(condition)) return null;
-  const keys = Object.keys(condition);
-  let logic: 'and' | 'or' = 'and';
-  let rules: FlatRule[] | null;
-  if (keys.length === 1 && keys[0] === '$and' && Array.isArray(condition.$and)) {
-    rules = [];
-    for (const part of condition.$and) {
-      const own = isRecord(part) ? rulesOfFieldMap(part) : null;
-      if (!own) return null;
-      rules.push(...own);
-    }
-  } else if (keys.length === 1 && keys[0] === '$or' && Array.isArray(condition.$or)) {
-    logic = 'or';
-    rules = [];
-    for (const part of condition.$or) {
-      const own = isRecord(part) ? rulesOfFieldMap(part) : null;
-      if (!own || own.length !== 1) return null;
-      rules.push(...own);
-    }
-  } else {
-    rules = rulesOfFieldMap(condition);
-  }
-  if (!rules || rules.length === 0) return null;
-  return {
-    id: 'root',
-    logic,
-    conditions: rules.map((r, i) => ({ id: `folder-${i}`, field: r.field, operator: r.operator, value: r.value }) as never),
-  } as FilterBuilderRowGroup;
+  return conditionToNestedGroup(condition);
 }
 
 const SYMBOL_OF_CONDITION: Record<string, string> = {

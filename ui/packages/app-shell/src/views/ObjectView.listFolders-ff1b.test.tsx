@@ -130,6 +130,7 @@ const LEAD = {
     name: { type: 'text', label: 'Name' },
     status: { type: 'text', label: 'Status' },
     city: { type: 'text', label: 'City' },
+    lead_count: { type: 'summary', label: 'Lead count' },
   },
   listViews: {
     v1: { name: 'v1', label: 'View 1', type: 'grid', columns: ['name', 'status', 'city'] },
@@ -149,7 +150,7 @@ const DECLARED = base({
   favorite: true, owner_id: undefined, filter: { status: 'open' },
 });
 const NESTED = base({
-  id: 'f_nested', label: 'Complex', filter: { $and: [{ city: 'Paris' }, { $or: [{ status: 'a' }, { status: 'b' }] }] },
+  id: 'f_nested', label: 'Complex', filter: { $and: [{ city: 'Paris' }, { account: { type: 'a' } }] },
 });
 const SHARED = base({ id: 'f_shared', label: 'Team folder', access: 'read', actions: ['copy'], owner_id: 'u2', filter: { status: 'new' } });
 
@@ -453,6 +454,43 @@ describe('ADR-0159 Q3 / D8 — a filter the builder cannot hold is read-only, ne
     fireEvent.change(within(dialog).getByTestId('personal-view-name-input'), { target: { value: 'Renamed' } });
     fireEvent.click(within(dialog).getByTestId('personal-view-name-submit'));
     await waitFor(() => expect(dataSource.update).toHaveBeenCalledWith('sys_list_folder', 'f_nested', { label: 'Renamed' }));
+  });
+});
+
+describe('FF1d / FF-AC11 — a nested folder filter opens in the builder and is written back unchanged', () => {
+  const STORED = {
+    $and: [{ $and: [{ city: 'Paris' }, { $or: [{ status: 'open' }, { status: 'new' }] }] }, { $not: { lead_count: { $gt: 3 } } }],
+  };
+  const NEST = base({ id: 'f_deep', label: 'Deep', filter: STORED });
+
+  it('Edit filter is enabled, shows the groups, and saving untouched writes the same condition', async () => {
+    server.folders = [NEST];
+    const { dataSource } = mountLeads('/apps/crm/crm_lead/view/v1');
+    await openPanel();
+    expect(screen.queryByTestId('list-folder-readonly-f_deep')).toBeNull();
+    const menu = await menuOf('f_deep');
+    const edit = within(menu).getByTestId('list-folder-action-refilter');
+    expect(edit.getAttribute('aria-disabled')).not.toBe('true');
+    fireEvent.click(edit);
+    const dialog = await screen.findByTestId('list-folder-editor-dialog');
+    expect(within(dialog).getAllByTestId(/^filter-group-(?!not|remove)/).length).toBe(3);
+    fireEvent.click(within(dialog).getByTestId('list-folder-editor-submit'));
+    await waitFor(() => expect(dataSource.update).toHaveBeenCalledWith('sys_list_folder', 'f_deep', { filter: STORED }));
+  });
+
+  it('a NOT toggled on a group is written to that group only', async () => {
+    server.folders = [NEST];
+    const { dataSource } = mountLeads('/apps/crm/crm_lead/view/v1');
+    await openPanel();
+    fireEvent.click(within(await menuOf('f_deep')).getByTestId('list-folder-action-refilter'));
+    const dialog = await screen.findByTestId('list-folder-editor-dialog');
+    const nots = within(dialog).getAllByTestId(/^filter-group-not-/);
+    // The any-of group is the second card in document order: [and, or, not-group].
+    fireEvent.click(nots[1]!);
+    fireEvent.click(within(dialog).getByTestId('list-folder-editor-submit'));
+    await waitFor(() => expect(dataSource.update).toHaveBeenCalledWith('sys_list_folder', 'f_deep', {
+      filter: { $and: [{ $and: [{ city: 'Paris' }, { $not: { $or: [{ status: 'open' }, { status: 'new' }] } }] }, { $not: { lead_count: { $gt: 3 } } }] },
+    }));
   });
 });
 

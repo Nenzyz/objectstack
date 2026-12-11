@@ -12,10 +12,10 @@
  *  - Search keeps a folder that matches and the ancestors that lead to it.
  *  - Favourites are the starred folders, flat, in label order.
  *  - A Filter panel group becomes a `FilterCondition` through the one spec
- *    lowering (never a hand-written operator table); a group the fold refuses
- *    (a nested group) is refused by name.
+ *    lowering (never a hand-written operator table); a nested group lowers
+ *    through the lossless fold (FF1d, listFolderCondition.test.ts).
  *  - A stored condition the flat builder can hold opens as builder rows; one
- *    it cannot (nested groups, `$not`, an unknown operator) is `null`, shown
+ *    it cannot (a related-column path, `$nor`, an unknown operator) is `null`, shown
  *    read-only with a readable summary and never flattened (ADR D8, Q3).
  *  - `withFolder` adds `folder=<id>` to the reads of the listed object only.
  */
@@ -116,9 +116,9 @@ describe('builderGroupToCondition', () => {
     expect(two).toEqual({ ok: true, condition: { $and: [{ city: 'Paris' }, { n: { $gt: 3 } }] } });
   });
 
-  it('refuses an empty panel and a nested group by name', () => {
+  it('refuses an empty panel by name, and lowers a nested group losslessly (FF1d)', () => {
     expect(builderGroupToCondition({ id: 'root', logic: 'and', conditions: [] } as never)).toEqual({ ok: false, reason: 'empty' });
-    expect(builderGroupToCondition({ id: 'root', logic: 'and', conditions: [{ id: 'g', logic: 'or', conditions: [row('a', 'equals', 1)] }] } as never)).toEqual({ ok: false, reason: 'nested_group' });
+    expect(builderGroupToCondition({ id: 'root', logic: 'and', conditions: [{ id: 'g', logic: 'or', conditions: [row('a', 'equals', 1)] }] } as never)).toEqual({ ok: true, condition: { a: 1 } });
   });
 });
 
@@ -142,8 +142,8 @@ describe('conditionToBuilderGroup / describeCondition', () => {
   });
 
   it('returns null for what the flat builder cannot hold, and never flattens it', () => {
-    expect(conditionToBuilderGroup({ $and: [{ a: 1 }, { $or: [{ b: 2 }, { c: 3 }] }] })).toBeNull();
-    expect(conditionToBuilderGroup({ $not: { a: 1 } })).toBeNull();
+    expect(conditionToBuilderGroup({ $and: [{ a: 1 }, { $or: [{ b: 2 }, { account: { type: 'a' } }] }] })).toBeNull();
+    expect(conditionToBuilderGroup({ $nor: [{ a: 1 }] })).toBeNull();
     expect(conditionToBuilderGroup({ a: { $weird: 1 } })).toBeNull();
     expect(conditionToBuilderGroup({ account: { type: 'a' } })).toBeNull();
   });

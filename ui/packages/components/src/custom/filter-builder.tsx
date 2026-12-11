@@ -145,6 +145,23 @@ export interface FilterBuilderRowGroup extends Omit<AuthoredFilterGroup, "condit
   conditions: FilterBuilderRow[]
 }
 
+/**
+ * A group as `allowGroups` draws it (FF1d): the flat group, plus `not` — the
+ * group is negated, `NOT (…)`. Kept off {@link FilterBuilderRowGroup} so that
+ * type stays the authority's group with only `conditions` restated; a flat
+ * host never sees the key, and the builder carries it through untouched.
+ */
+export type FilterBuilderGroupNode = FilterBuilderRowGroup & { not?: boolean }
+
+/**
+ * A group held inside another group's `conditions` (FF1d, `allowGroups`). The
+ * public `conditions` type stays the flat row so every other surface reads the
+ * group unchanged; a nested group is told from a row by its own `conditions`.
+ */
+function isNestedGroup(entry: unknown): entry is FilterBuilderGroupNode {
+  return typeof entry === "object" && entry !== null && Array.isArray((entry as { conditions?: unknown }).conditions)
+}
+
 export interface FilterBuilderProps {
   fields?: Array<{ 
     value: string
@@ -169,6 +186,14 @@ export interface FilterBuilderProps {
   onChange?: (value: FilterBuilderRowGroup) => void
   className?: string
   showClearAll?: boolean
+  /**
+   * Draw nested groups (ADR-0159 D8, FF1d): an Add group control, and for each
+   * group in `conditions` a card of its own with its AND / OR toggle, a NOT
+   * toggle and a remove control, to any depth. Off by default: a host that does
+   * not opt in draws the flat builder it always drew (a group it is handed is
+   * then carried through, not drawn).
+   */
+  allowGroups?: boolean
   /**
    * Opt-in operator ids ({@link OPT_IN_OPERATORS}) this instance may offer, on
    * top of the ones every FilterBuilder draws.
@@ -1194,6 +1219,10 @@ const useSafeFilterTranslation = createSafeTranslation(
     'filterBuilder.selectValue': 'Select value',
     'filterBuilder.value': 'Value',
     'filterBuilder.addFilter': 'Add filter',
+    'filterBuilder.addGroup': 'Add group',
+    'filterBuilder.removeGroup': 'Remove group',
+    'filterBuilder.not': 'NOT',
+    'filterBuilder.notHint': 'Match the records that do NOT satisfy this group',
     'filterBuilder.removeCondition': 'Remove condition',
     'filterBuilder.trueLabel': 'True',
     'filterBuilder.falseLabel': 'False',
@@ -1525,6 +1554,7 @@ function FilterBuilder({
   onChange,
   className,
   showClearAll = true,
+  allowGroups = false,
   extraOperators,
 }: FilterBuilderProps) {
   const { t } = useSafeFilterTranslation()
@@ -1567,7 +1597,11 @@ function FilterBuilder({
   }
 
   // The rows drawn: a companion is drawn as its amount row's picker.
-  const visibleConditions = filterGroup.conditions.filter((c) => !isCurrencyCompanion(c, filterGroup))
+  // Rows and (with `allowGroups`) nested groups, in stored order. A group the
+  // host did not opt to draw is held in the state and written back, not drawn.
+  const visibleConditions = filterGroup.conditions.filter(
+    (c) => (isNestedGroup(c) ? allowGroups : !isCurrencyCompanion(c, filterGroup)),
+  )
   const pairsCurrency = filterGroup.conditions.some((c) => pairedCurrencyField(c, fields, needsValueInput))
 
   const addCondition = () => {
@@ -1580,6 +1614,23 @@ function FilterBuilder({
     handleChange({
       ...filterGroup,
       conditions: [...filterGroup.conditions, newCondition],
+    })
+  }
+
+  const addGroup = () => {
+    // A group starts with one row, so it is a thing to fill, not an empty box.
+    const seed: FilterBuilderRow = { id: crypto.randomUUID(), field: fields[0]?.value || "", operator: "equals", value: "" }
+    const group: FilterBuilderRowGroup = { id: crypto.randomUUID(), logic: "and", conditions: [seed] }
+    handleChange({ ...filterGroup, conditions: [...filterGroup.conditions, group as unknown as FilterBuilderRow] })
+  }
+
+  /** Replace the nested group `groupId` with what its own builder handed back, keeping what the card owns (`not`). */
+  const updateGroup = (groupId: string, updates: Partial<FilterBuilderGroupNode>) => {
+    handleChange({
+      ...filterGroup,
+      conditions: filterGroup.conditions.map((c) =>
+        c.id === groupId && isNestedGroup(c) ? ({ ...c, ...updates } as unknown as FilterBuilderRow) : c,
+      ),
     })
   }
 
@@ -2316,6 +2367,50 @@ function FilterBuilder({
 
       <div className="space-y-2">
         {visibleConditions.map((condition) => {
+          if (isNestedGroup(condition)) {
+            const node: FilterBuilderGroupNode = condition
+            return (
+              <div
+                key={node.id}
+                className="space-y-2 rounded-md border border-dashed p-2"
+                data-testid={`filter-group-${node.id}`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <Button
+                    type="button"
+                    variant={node.not ? "default" : "outline"}
+                    size="sm"
+                    className="h-7 text-xs max-sm:h-11"
+                    aria-pressed={node.not === true}
+                    title={t('filterBuilder.notHint')}
+                    data-testid={`filter-group-not-${node.id}`}
+                    onClick={() => updateGroup(node.id as string, { not: node.not !== true })}
+                  >
+                    {t('filterBuilder.not')}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="h-7 w-7 shrink-0 max-sm:h-11 max-sm:w-11"
+                    data-testid={`filter-group-remove-${node.id}`}
+                    onClick={() => removeCondition(node.id as string)}
+                  >
+                    <X className="h-4 w-4" />
+                    <span className="sr-only">{t('filterBuilder.removeGroup')}</span>
+                  </Button>
+                </div>
+                <FilterBuilder
+                  allowGroups
+                  fields={fields}
+                  value={node}
+                  showClearAll={false}
+                  extraOperators={extraOperators}
+                  onChange={(next) => updateGroup(node.id as string, next)}
+                />
+              </div>
+            )
+          }
           const pairsWith = pairedCurrencyField(condition, fields, needsValueInput)
           // Four controls on a paired row, three on every other. Below `sm` the
           // field takes the row's whole width, so its label is not cut, and the
@@ -2435,6 +2530,20 @@ function FilterBuilder({
         <Plus className="h-3 w-3" />
         {t('filterBuilder.addFilter')}
       </Button>
+      {allowGroups && (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={addGroup}
+          className="ml-2 h-8 max-sm:h-11"
+          disabled={fields.length === 0}
+          data-testid="filter-add-group"
+        >
+          <Plus className="h-3 w-3" />
+          {t('filterBuilder.addGroup')}
+        </Button>
+      )}
     </div>
   )
 }
