@@ -2,7 +2,7 @@
 
 **Status**: Proposed (2026-12-11). Fork-only for now (operator decision D4); written so it can be offered upstream later.
 - **Date**: 2026-12-11
-- **Builds on**: [ADR-0048](./0048-cross-package-metadata-collision.md) (a name is claimed by one package; the winner is the item every reader sees), [ADR-0049](./0049-no-unenforced-security-properties.md) (a declaration needs an enforcing reader), [ADR-0017](./0017-form-views.md)-style form views (the surfaces this record leaves untouched).
+- **Builds on**: [ADR-0048](./0048-cross-package-metadata-collision.md) (a name is claimed by one package; the winner is the item every reader sees), [ADR-0049](./0049-no-unenforced-security-properties.md) (a declaration needs an enforcing reader), [ADR-0017](./0017-object-has-many-view.md) (form views: the surfaces this record leaves untouched).
 - **Supersedes**: nothing.
 
 ## Context
