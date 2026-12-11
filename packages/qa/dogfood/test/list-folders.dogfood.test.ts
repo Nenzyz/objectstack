@@ -16,18 +16,24 @@
  *  - `[declared]` the declared set is served to every member by
  *    `GET /list-folders?object=`, listed through `folder=pkg:…`, and a
  *    non-admin has no action on it but copy (FF-AC8)
+ *  - `[fls]` a folder whose filter names a field the reader cannot read is refused
+ *    403 by the existing predicate guard, never applied: no membership oracle (D2 step 5)
  *  - `[favorite]` a star is per user (FF-AC7)
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import showcaseStack from '@objectstack/example-showcase';
 import { type VerifyStack } from '@objectstack/verify';
 import { bootShowcase } from './showcase-boot.js';
+import { catalogPermissionSet } from './catalog-permission-set.js';
 
 const OBJ = 'showcase_account';
 const SYS = { isSystem: true } as const;
 const ALICE = 'ff.alice@verify.test';
 const BOB = 'ff.bob@verify.test';
 const CAROL = 'ff.carol@verify.test';
+const DAVE = 'ff.dave.fls@verify.test';
+const FLS_SET = 'list_folder_scratch_fls_read_deny';
+const DENIED = 'annual_revenue';
 
 const recordOf = (b: any) => b?.record ?? b?.data ?? b;
 const rowsOf = (b: any) => b?.records ?? b?.data ?? (Array.isArray(b) ? b : []);
@@ -54,6 +60,8 @@ describe('list folders over REST (ADR-0159 FF1a): three users, real stack', () =
   let aliceTok: string;
   let bobTok: string;
   let carolTok: string;
+  let daveTok: string;
+  let adminTok: string;
   let folderId: string;
   const names: string[] = [];
 
@@ -64,12 +72,23 @@ describe('list folders over REST (ADR-0159 FF1a): three users, real stack', () =
     aliceTok = await stack.signUp(ALICE);
     bobTok = await stack.signUp(BOB);
     carolTok = await stack.signUp(CAROL);
+    adminTok = await stack.signIn();
+    daveTok = await stack.signUp(DAVE);
     ql = await stack.kernel.getServiceAsync('objectql');
     const team = await ql.insert('sys_team', { name: 'ff-team' }, { context: SYS });
     for (const email of [ALICE, BOB]) {
       await ql.insert('sys_team_member', { team_id: team.id, user_id: await userIdOf(email) }, { context: SYS });
     }
     (globalThis as any).__ffTeam = team.id;
+    // DAVE is the field-security persona: a scratch set hides showcase_account.annual_revenue from him.
+    const authored = await stack.apiAs(adminTok, 'PUT', `/meta/permission/${FLS_SET}`, {
+      name: FLS_SET, label: 'Scratch: FLS read deny on showcase_account.annual_revenue (list folders)',
+      description: 'Test-authored: a field the folder persona cannot read.', objects: {},
+      fields: { [`${OBJ}.${DENIED}`]: { readable: false, editable: false } },
+    });
+    expect(authored.status, 'scratch set authored through the metadata door').toBeLessThan(300);
+    expect(await catalogPermissionSet(ql, FLS_SET)).toBeTruthy();
+    await ql.insert('sys_user_permission_set', { user_id: await userIdOf(DAVE), permission_set: FLS_SET }, { context: SYS });
     for (const [name, industry] of [['Rita Retail', 'retail'], ['Rob Retail', 'retail'], ['Tom Tech', 'technology']] as const) {
       await ql.insert(OBJ, { name, industry }, { context: SYS });
       names.push(name);
@@ -146,6 +165,20 @@ describe('list folders over REST (ADR-0159 FF1a): three users, real stack', () =
     expect(asAlice.status, await asAlice.clone().text()).toBe(200);
     expect((await stack.apiAs(bobTok, 'GET', `/data/sys_list_folder/${folderId}`)).status).toBe(404);
     expect(await ql.find('sys_record_share', { where: { object_name: 'sys_list_folder', record_id: folderId }, context: SYS })).toEqual([]);
+  });
+
+  it('[fls] a folder filtering on a field the reader cannot read is refused by the predicate guard, never applied', async () => {
+    const saved = await stack.apiAs(daveTok, 'POST', '/data/sys_list_folder', { object_name: OBJ, label: 'Big revenue', kind: 'dynamic', filter: { [DENIED]: { $gt: 0 } } });
+    expect(saved.status, 'a save does not judge field security: ' + await saved.clone().text()).toBe(201);
+    const id = String(recordOf(await saved.json()).id);
+    const q = await stack.apiAs(daveTok, 'GET', `/data/${OBJ}?folder=${encodeURIComponent(id)}`);
+    expect(q.status, await q.clone().text()).toBe(403);
+    expect(errorCodeOf(await q.json())).toBe('PERMISSION_DENIED');
+    // The same folder shared to a reader who CAN read the field narrows normally.
+    const grant = await stack.apiAs(daveTok, 'POST', '/data/sys_list_folder_grant', { folder: id, principal_type: 'user', principal: await userIdOf(ALICE), access: 'read' });
+    expect(grant.status, await grant.clone().text()).toBe(201);
+    const ok = await stack.apiAs(aliceTok, 'GET', `/data/${OBJ}?folder=${encodeURIComponent(id)}`);
+    expect(ok.status, await ok.clone().text()).toBe(200);
   });
 
   it('[favorite] unstarring a declared default is per user', async () => {
