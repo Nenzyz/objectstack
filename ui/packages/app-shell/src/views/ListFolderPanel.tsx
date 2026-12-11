@@ -18,7 +18,7 @@
 import { useMemo, useState } from 'react';
 import { Button, Input, Popover, PopoverContent, PopoverTrigger, cn } from '@object-ui/components';
 import { useObjectTranslation } from '@object-ui/i18n';
-import { ChevronDown, ChevronRight, Folder, FolderPlus, MoreHorizontal, PanelLeftClose, Star } from 'lucide-react';
+import { ChevronDown, ChevronRight, Folder, FolderCheck, FolderPlus, MoreHorizontal, PanelLeftClose, Star } from 'lucide-react';
 import {
   buildFolderTree,
   conditionToBuilderGroup,
@@ -34,6 +34,7 @@ import {
 /** What a menu item asks the host to do. */
 export type FolderMenuAction =
   | 'new'
+  | 'newStatic'
   | 'rename'
   | 'refilter'
   | 'move'
@@ -53,10 +54,12 @@ export interface ListFolderPanelProps {
   /** Whether the reader may create folders: Add and "New folder here" are drawn only then. */
   canCreate: boolean;
   onAdd: () => void;
+  /** Create a static folder (hand-picked records); drawn with Add, when the reader may create folders. */
+  onAddStatic?: () => void;
   onAction: (action: FolderMenuAction, folder: ListFolder) => void;
 }
 
-export function ListFolderPanel({ folders, selectedId, onSelect, onHide, canCreate, onAdd, onAction }: ListFolderPanelProps) {
+export function ListFolderPanel({ folders, selectedId, onSelect, onHide, canCreate, onAdd, onAddStatic, onAction }: ListFolderPanelProps) {
   const { t } = useObjectTranslation();
   const [term, setTerm] = useState('');
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
@@ -78,6 +81,7 @@ export function ListFolderPanel({ folders, selectedId, onSelect, onHide, canCrea
   const menuItems = (folder: ListFolder): Array<{ action: FolderMenuAction; label: string; disabled?: boolean }> => {
     const items: Array<{ action: FolderMenuAction; label: string; disabled?: boolean }> = [];
     if (canCreate && folderMayParent(folder)) items.push({ action: 'new', label: t('console.listFolders.menu.new') });
+    if (canCreate && onAddStatic && folderMayParent(folder)) items.push({ action: 'newStatic', label: t('console.listFolders.menu.newStatic') });
     if (folderMayDo(folder, 'rename')) items.push({ action: 'rename', label: t('console.listFolders.menu.rename') });
     if (folderMayDo(folder, 'refilter') && folder.kind === 'dynamic' && !folder.declared) {
       items.push({ action: 'refilter', label: t('console.listFolders.menu.refilter'), disabled: conditionToBuilderGroup(folder.filter) === null });
@@ -210,6 +214,20 @@ export function ListFolderPanel({ folders, selectedId, onSelect, onHide, canCrea
             onClick={onAdd}
           >
             <FolderPlus className="h-4 w-4" />
+          </Button>
+        )}
+        {canCreate && onAddStatic && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="h-7 w-7"
+            data-testid="list-folder-add-static"
+            aria-label={t('console.listFolders.addStatic')}
+            title={t('console.listFolders.addStatic')}
+            onClick={onAddStatic}
+          >
+            <FolderCheck className="h-4 w-4" />
           </Button>
         )}
         <Button

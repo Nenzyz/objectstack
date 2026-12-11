@@ -2588,6 +2588,7 @@ const fr = {
       all: "Tous",
       favourites: "Favoris",
       add: "Ajouter un dossier",
+      addStatic: "Nouveau dossier statique",
       hide: "Masquer les dossiers",
       search: "Rechercher des dossiers",
       noMatch: "Aucun dossier ne correspond",
@@ -2609,6 +2610,7 @@ const fr = {
       menu: {
         open: "Actions pour {{name}}",
         new: "Nouveau dossier ici",
+        newStatic: "Nouveau dossier statique ici",
         rename: "Renommer",
         refilter: "Modifier le filtre",
         move: "Déplacer vers…",
@@ -2618,6 +2620,19 @@ const fr = {
         star: "Ajouter aux favoris",
         unstar: "Retirer des favoris",
         delete: "Supprimer",
+      },
+      members: {
+        addTo: "Ajouter au dossier",
+        include: "Inclure les enregistrements sélectionnés",
+        remove: "Retirer du dossier",
+        pickTitle: "Ajouter {{total}} sélectionnés à un dossier",
+        added: "{{total}} ajoutés à « {{name}} »",
+        alreadyIn: "{{total}} déjà dans le dossier",
+        removed: "{{total}} retirés de « {{name}} »",
+      },
+      selection: {
+        region: "Enregistrements sélectionnés",
+        count: "{{total}} sélectionnés",
       },
       move: {
         title: "Déplacer « {{name}} »",

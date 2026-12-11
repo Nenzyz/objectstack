@@ -2592,6 +2592,7 @@ const es = {
       all: "Todas",
       favourites: "Favoritas",
       add: "Añadir carpeta",
+      addStatic: "Nueva carpeta estática",
       hide: "Ocultar carpetas",
       search: "Buscar carpetas",
       noMatch: "Ninguna carpeta coincide",
@@ -2613,6 +2614,7 @@ const es = {
       menu: {
         open: "Acciones de {{name}}",
         new: "Nueva carpeta aquí",
+        newStatic: "Nueva carpeta estática aquí",
         rename: "Renombrar",
         refilter: "Editar filtro",
         move: "Mover a…",
@@ -2622,6 +2624,19 @@ const es = {
         star: "Añadir a favoritas",
         unstar: "Quitar de favoritas",
         delete: "Eliminar",
+      },
+      members: {
+        addTo: "Añadir a carpeta",
+        include: "Incluir registros seleccionados",
+        remove: "Quitar de la carpeta",
+        pickTitle: "Añadir {{total}} seleccionados a una carpeta",
+        added: "{{total}} añadidos a «{{name}}»",
+        alreadyIn: "{{total}} ya estaban en la carpeta",
+        removed: "{{total}} quitados de «{{name}}»",
+      },
+      selection: {
+        region: "Registros seleccionados",
+        count: "{{total}} seleccionados",
       },
       move: {
         title: "Mover «{{name}}»",

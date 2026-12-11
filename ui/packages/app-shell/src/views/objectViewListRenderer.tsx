@@ -108,6 +108,7 @@ export function useObjectViewListRenderer({
     handleUserFilterSelectionsChange,
     viewPanelFilters,
     onSaveAsFolder,
+    selectionActions,
 }: {
     objectName: string | undefined;
     inSetup: ReturnType<typeof isSetupAppSegment>;
@@ -166,6 +167,7 @@ export function useObjectViewListRenderer({
      * reader may not create folders or the server serves none: no control.
      */
     onSaveAsFolder?: (filters: FilterBuilderRowGroup) => void;
+    selectionActions?: ReadonlyArray<{ id: string; label: string; onRun: (records: any[]) => void }>;
 }) {
     // objectui#10694 — does the active view, as AUTHORED, declare a non-empty
     // `columns`? Booleans, so the relay keys on values and not on the memo's
@@ -1079,6 +1081,7 @@ export function useObjectViewListRenderer({
                 // a personal view's panel opens on the view's own conditions.
                 initialFilters={listSeed?.filters ?? viewPanelFilters}
                 onSaveAsFolder={onSaveAsFolder}
+                selectionActions={selectionActions}
                 initialSearchTerm={listSeed?.search}
                 // objectui#12606 — Setup's list opens without row numbers in
                 // the leading cell. A host prop, not a view key: a console
@@ -1110,7 +1113,7 @@ export function useObjectViewListRenderer({
                 dataSource={ds}
             />
         );
-    }, [inSetup, activeView, activeViewDeclaresColumns, activeViewIsSaved, objectDef, objectName, refreshKey, createRecord, urlFilters, initialUfSelections, handleUserFilterSelectionsChange, writeListUrlState, listPage, user?.id, pageOffersCreate, listAddRecordOpensCreate, listIdentityKey, listPrefs.ready, listPrefs.preference, listPrefs.patchView, managedUsers, managedUserMarker, recordOpen, openAsPage, rowOpensRecord, handleListRowsChange, phoneTitle, handleListPersonalizationChange, workspaceTimeZone, viewPanelFilters, onSaveAsFolder, previewDrafts, previewDataSource, unpublishedObjects]);
+    }, [inSetup, activeView, activeViewDeclaresColumns, activeViewIsSaved, objectDef, objectName, refreshKey, createRecord, urlFilters, initialUfSelections, handleUserFilterSelectionsChange, writeListUrlState, listPage, user?.id, pageOffersCreate, listAddRecordOpensCreate, listIdentityKey, listPrefs.ready, listPrefs.preference, listPrefs.patchView, managedUsers, managedUserMarker, recordOpen, openAsPage, rowOpensRecord, handleListRowsChange, phoneTitle, handleListPersonalizationChange, workspaceTimeZone, viewPanelFilters, onSaveAsFolder, selectionActions, previewDrafts, previewDataSource, unpublishedObjects]);
 
     return { renderListView };
 }

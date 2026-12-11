@@ -2524,6 +2524,7 @@ const ko = {
       all: "전체",
       favourites: "즐겨찾기",
       add: "폴더 추가",
+      addStatic: "새 정적 폴더",
       hide: "폴더 숨기기",
       search: "폴더 검색",
       noMatch: "일치하는 폴더가 없습니다",
@@ -2545,6 +2546,7 @@ const ko = {
       menu: {
         open: "{{name}} 작업",
         new: "여기에 새 폴더",
+        newStatic: "여기에 새 정적 폴더",
         rename: "이름 바꾸기",
         refilter: "필터 편집",
         move: "이동…",
@@ -2554,6 +2556,19 @@ const ko = {
         star: "즐겨찾기에 추가",
         unstar: "즐겨찾기에서 제거",
         delete: "삭제",
+      },
+      members: {
+        addTo: "폴더에 추가",
+        include: "선택한 레코드 포함",
+        remove: "폴더에서 제거",
+        pickTitle: "선택한 {{total}}개를 폴더에 추가",
+        added: "{{total}}개를 \"{{name}}\"에 추가했습니다",
+        alreadyIn: "{{total}}개는 이미 폴더에 있습니다",
+        removed: "{{total}}개를 \"{{name}}\"에서 제거했습니다",
+      },
+      selection: {
+        region: "선택한 레코드",
+        count: "{{total}}개 선택됨",
       },
       move: {
         title: "“{{name}}” 이동",

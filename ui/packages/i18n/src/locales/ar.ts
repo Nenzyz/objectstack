@@ -2787,6 +2787,7 @@ const ar = {
       all: "الكل",
       favourites: "المفضلة",
       add: "إضافة مجلد",
+      addStatic: "مجلد ثابت جديد",
       hide: "إخفاء المجلدات",
       search: "بحث في المجلدات",
       noMatch: "لا يوجد مجلد مطابق",
@@ -2808,6 +2809,7 @@ const ar = {
       menu: {
         open: "إجراءات {{name}}",
         new: "مجلد جديد هنا",
+        newStatic: "مجلد ثابت جديد هنا",
         rename: "إعادة تسمية",
         refilter: "تحرير المرشح",
         move: "نقل إلى…",
@@ -2817,6 +2819,19 @@ const ar = {
         star: "إضافة إلى المفضلة",
         unstar: "إزالة من المفضلة",
         delete: "حذف",
+      },
+      members: {
+        addTo: "إضافة إلى مجلد",
+        include: "تضمين السجلات المحددة",
+        remove: "إزالة من المجلد",
+        pickTitle: "إضافة {{total}} من المحدد إلى مجلد",
+        added: "تمت إضافة {{total}} إلى «{{name}}»",
+        alreadyIn: "{{total}} موجودة بالفعل في المجلد",
+        removed: "تمت إزالة {{total}} من «{{name}}»",
+      },
+      selection: {
+        region: "السجلات المحددة",
+        count: "تم تحديد {{total}}",
       },
       move: {
         title: "نقل «{{name}}»",

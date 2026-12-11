@@ -2524,6 +2524,7 @@ const de = {
       all: "Alle",
       favourites: "Favoriten",
       add: "Ordner hinzufügen",
+      addStatic: "Neuer statischer Ordner",
       hide: "Ordner ausblenden",
       search: "Ordner durchsuchen",
       noMatch: "Kein Ordner passt",
@@ -2545,6 +2546,7 @@ const de = {
       menu: {
         open: "Aktionen für {{name}}",
         new: "Neuer Ordner hier",
+        newStatic: "Neuer statischer Ordner hier",
         rename: "Umbenennen",
         refilter: "Filter bearbeiten",
         move: "Verschieben nach…",
@@ -2554,6 +2556,19 @@ const de = {
         star: "Zu Favoriten hinzufügen",
         unstar: "Aus Favoriten entfernen",
         delete: "Löschen",
+      },
+      members: {
+        addTo: "Zu Ordner hinzufügen",
+        include: "Ausgewählte Datensätze aufnehmen",
+        remove: "Aus Ordner entfernen",
+        pickTitle: "{{total}} ausgewählte zu einem Ordner hinzufügen",
+        added: "Zum Ordner {{name}} hinzugefügt: {{total}}",
+        alreadyIn: "{{total}} bereits im Ordner",
+        removed: "Aus dem Ordner {{name}} entfernt: {{total}}",
+      },
+      selection: {
+        region: "Ausgewählte Datensätze",
+        count: "{{total}} ausgewählt",
       },
       move: {
         title: "{{name}} verschieben",

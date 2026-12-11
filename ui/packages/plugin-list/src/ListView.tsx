@@ -337,6 +337,15 @@ export interface ListViewProps {
    */
   onSaveAsFolder?: (filters: FilterBuilderRowGroup) => void;
   /**
+   * Host-owned actions on the ticked rows (ADR-0159 D6, FF1c: "Add to
+   * folder", "Include selected records", "Remove from folder"). A bar of their
+   * own draws, for every view type, while at least one row is ticked and the
+   * host offers at least one action. The host decides which exist (it owns the
+   * folder doors and the reader's grants); absent or empty draws nothing.
+   * Distinct from `bulkActions`, which name object actions.
+   */
+  selectionActions?: ReadonlyArray<{ id: string; label: string; onRun: (records: any[]) => void }>;
+  /**
    * Fires with the view's sort after a builder edit, a header click or a
    * "reset to the view's default".
    *
@@ -2067,6 +2076,7 @@ export const ListView = React.forwardRef<ListViewHandle, ListViewProps>(({
   onViewChange,
   onFilterChange,
   onSaveAsFolder,
+  selectionActions,
   onSortChange,
   onGroupingChange,
   onSearchChange,
@@ -8117,6 +8127,35 @@ export const ListView = React.forwardRef<ListViewHandle, ListViewProps>(({
             <Plus className="h-3.5 w-3.5 mr-1.5" />
             <span className="hidden sm:inline">{t('list.addRecord')}</span>
           </Button>
+        </div>
+      )}
+
+      {/* Host selection actions (ADR-0159 D6, FF1c): the folder membership acts on the ticked rows. */}
+      {selectionActions && selectionActions.length > 0 && selectedRows.length > 0 && (
+        <div
+          className="border-t border-primary/30 px-4 py-2 flex items-center gap-2 text-xs bg-primary/10 text-foreground shrink-0 shadow-sm"
+          role="region"
+          aria-label={t('console.listFolders.selection.region', { defaultValue: 'Selected records' })}
+          data-testid="folder-selection-bar"
+        >
+          <CheckSquare className="h-3.5 w-3.5 text-primary shrink-0" />
+          <span className="font-medium">
+            {t('console.listFolders.selection.count', { total: selectedRows.length, defaultValue: `${selectedRows.length} selected` })}
+          </span>
+          <div className="flex items-center gap-1.5 ml-3">
+            {selectionActions.map((action) => (
+              <Button
+                key={action.id}
+                variant="outline"
+                size="sm"
+                className="h-7 px-2.5 text-xs"
+                data-testid={`folder-selection-action-${action.id}`}
+                onClick={() => action.onRun(selectedRows)}
+              >
+                {action.label}
+              </Button>
+            ))}
+          </div>
         </div>
       )}
 

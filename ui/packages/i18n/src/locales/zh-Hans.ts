@@ -2625,6 +2625,7 @@ const zh = {
       all: "全部",
       favourites: "收藏",
       add: "添加文件夹",
+      addStatic: "新建静态文件夹",
       hide: "隐藏文件夹",
       search: "搜索文件夹",
       noMatch: "没有匹配的文件夹",
@@ -2646,6 +2647,7 @@ const zh = {
       menu: {
         open: "{{name}} 的操作",
         new: "在此新建文件夹",
+        newStatic: "在此新建静态文件夹",
         rename: "重命名",
         refilter: "编辑筛选器",
         move: "移动到…",
@@ -2655,6 +2657,19 @@ const zh = {
         star: "加入收藏",
         unstar: "取消收藏",
         delete: "删除",
+      },
+      members: {
+        addTo: "添加到文件夹",
+        include: "包含所选记录",
+        remove: "从文件夹中移除",
+        pickTitle: "将所选的 {{total}} 条添加到文件夹",
+        added: "已将 {{total}} 条添加到“{{name}}”",
+        alreadyIn: "{{total}} 条已在文件夹中",
+        removed: "已从“{{name}}”移除 {{total}} 条",
+      },
+      selection: {
+        region: "所选记录",
+        count: "已选 {{total}} 条",
       },
       move: {
         title: "移动“{{name}}”",

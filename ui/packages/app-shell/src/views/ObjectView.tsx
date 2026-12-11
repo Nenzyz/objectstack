@@ -108,11 +108,14 @@ import {
     subtreeIds,
     useListFolders,
     withFolder,
+    folderTakesMembers,
+    memberTargets,
     type ListFolder,
 } from './listFolders.js';
 import { ListFolderPanel, type FolderMenuAction } from './ListFolderPanel.js';
 import { ListFolderEditorDialog } from './ListFolderEditorDialog.js';
 import { ListFolderMoveDialog } from './ListFolderMoveDialog.js';
+import { ListFolderMemberPicker } from './ListFolderMemberPicker.js';
 import { ListFolderAccessDialog } from './ListFolderAccessDialog.js';
 import { folderFilterFields } from './listFolderFilterFields.js';
 import { parseListStateParams } from './userFilterUrlState.js';
@@ -976,6 +979,8 @@ function ObjectViewInner({ dataSource, objects, onEdit, externalRefreshKey }: Co
     type FolderDialog =
         | { mode: 'save-as'; group: unknown }
         | { mode: 'new'; parent?: string }
+        | { mode: 'new-static'; parent?: string }
+        | { mode: 'add-to'; records: any[] }
         | { mode: 'rename'; folder: ListFolder }
         | { mode: 'refilter'; folder: ListFolder }
         | { mode: 'move'; folder: ListFolder }
@@ -1075,11 +1080,75 @@ function ObjectViewInner({ dataSource, objects, onEdit, externalRefreshKey }: Co
             return false;
         }
     };
+    /** New static folder (ADR-0159 D6): a name only; the records come later. */
+    const handleNewStaticFolder = async (label: string): Promise<boolean> => {
+        if (folderDialog?.mode !== 'new-static') return false;
+        try {
+            const id = await listFolders.createStatic({ label, ...(folderDialog.parent ? { parent: folderDialog.parent } : {}) });
+            openCreatedFolder(id, false);
+            return true;
+        } catch (err) {
+            folderFailed(err);
+            return false;
+        }
+    };
+    const recordIdsOf = (records: readonly any[]): string[] =>
+        records.map((r) => r?.id).filter((id): id is string => typeof id === 'string' && id !== '');
+    /** Put the ticked records into a static folder: told as added / already there, or refused in the server's words. */
+    const addRecordsTo = async (folder: ListFolder, records: readonly any[]): Promise<boolean> => {
+        const ids = recordIdsOf(records);
+        if (ids.length === 0) return false;
+        try {
+            const { added, already } = await listFolders.addMembers(folder.id, ids);
+            toast.success(t('console.listFolders.members.added', { total: added, name: folder.label }), {
+                ...(already > 0 ? { description: t('console.listFolders.members.alreadyIn', { total: already }) } : {}),
+            });
+            return true;
+        } catch (err) {
+            folderFailed(err);
+            return false;
+        }
+    };
+    const removeRecordsFrom = async (folder: ListFolder, records: readonly any[]): Promise<void> => {
+        const ids = recordIdsOf(records);
+        if (ids.length === 0) return;
+        try {
+            const { removed } = await listFolders.removeMembers(folder.id, ids);
+            toast.success(t('console.listFolders.members.removed', { total: removed, name: folder.label }));
+            setRefreshKey((k) => k + 1);
+        } catch (err) {
+            folderFailed(err);
+        }
+    };
+    const targetsOfMembers = useMemo(() => memberTargets(listFolders.folders), [listFolders.folders]);
+    /**
+     * What the ticked rows may do with folders (FF-AC9). Add to folder: any
+     * selection, when the reader has a static folder that takes members.
+     * Include and Remove: only inside a static folder that takes members.
+     * A dynamic folder, a read-only grantee's folder and a list with no folders
+     * offer none of it.
+     */
+    const selectionActions = useMemo(() => {
+        if (!foldersReady || !hasFolders) return undefined;
+        const actions: Array<{ id: string; label: string; onRun: (records: any[]) => void }> = [];
+        if (targetsOfMembers.length > 0) {
+            actions.push({ id: 'add-to-folder', label: t('console.listFolders.members.addTo'), onRun: (records) => setFolderDialog({ mode: 'add-to', records }) });
+        }
+        if (selectedFolder && folderTakesMembers(selectedFolder)) {
+            actions.push({ id: 'include', label: t('console.listFolders.members.include'), onRun: (records) => { void addRecordsTo(selectedFolder, records); } });
+            actions.push({ id: 'remove', label: t('console.listFolders.members.remove'), onRun: (records) => { void removeRecordsFrom(selectedFolder, records); } });
+        }
+        return actions.length > 0 ? actions : undefined;
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- the handlers close over the folder api; the folder facts key the list
+    }, [foldersReady, hasFolders, targetsOfMembers, selectedFolder, t]);
     const handleFolderAction = async (action: FolderMenuAction, folder: ListFolder) => {
         try {
             switch (action) {
                 case 'new':
                     setFolderDialog({ mode: 'new', parent: folder.id });
+                    return;
+                case 'newStatic':
+                    setFolderDialog({ mode: 'new-static', parent: folder.id });
                     return;
                 case 'rename':
                     setFolderDialog({ mode: 'rename', folder });
@@ -1339,6 +1408,7 @@ function ObjectViewInner({ dataSource, objects, onEdit, externalRefreshKey }: Co
         onSaveAsFolder: canCreateFolder && !!activeView && !viewAccess.refusal
             ? (group) => setFolderDialog({ mode: 'save-as', group })
             : undefined,
+        selectionActions,
     });
 
     // objectstack#25992 slice 9: the merged views and the plugin's `ObjectViewSchema`
@@ -1591,6 +1661,7 @@ function ObjectViewInner({ dataSource, objects, onEdit, externalRefreshKey }: Co
                         onHide={() => setFolderPanelOpen(false)}
                         canCreate={canCreateFolder}
                         onAdd={() => setFolderDialog({ mode: 'new' })}
+                        onAddStatic={() => setFolderDialog({ mode: 'new-static' })}
                         onAction={(action, folder) => { void handleFolderAction(action, folder); }}
                     />
                 )}
@@ -1657,13 +1728,15 @@ function ObjectViewInner({ dataSource, objects, onEdit, externalRefreshKey }: Co
                 />
                 {/* ADR-0159 D11 — the folder dialogs. */}
                 <PersonalViewNameDialog
-                    open={folderDialog?.mode === 'save-as' || folderDialog?.mode === 'rename' || folderDialog?.mode === 'share-view'}
+                    open={folderDialog?.mode === 'save-as' || folderDialog?.mode === 'rename' || folderDialog?.mode === 'share-view' || folderDialog?.mode === 'new-static'}
                     onOpenChange={(open) => { if (!open) setFolderDialog(null); }}
                     title={folderDialog?.mode === 'rename'
                         ? t('console.listFolders.menu.rename')
                         : folderDialog?.mode === 'share-view'
                             ? t('view.switcher.shareMyView')
-                            : t('list.saveAsFolder')}
+                            : folderDialog?.mode === 'new-static'
+                                ? t('console.listFolders.addStatic')
+                                : t('list.saveAsFolder')}
                     initialName={folderDialog?.mode === 'rename'
                         ? folderDialog.folder.label
                         : folderDialog?.mode === 'share-view'
@@ -1679,6 +1752,7 @@ function ObjectViewInner({ dataSource, objects, onEdit, externalRefreshKey }: Co
                                 return false;
                             }
                         }
+                        if (folderDialog?.mode === 'new-static') return handleNewStaticFolder(name);
                         return folderDialog?.mode === 'share-view' ? handleShareView(name) : handleSaveAsFolder(name);
                     }}
                     inputLabel={t('console.listFolders.name', { defaultValue: 'Folder name' })}
@@ -1695,6 +1769,15 @@ function ObjectViewInner({ dataSource, objects, onEdit, externalRefreshKey }: Co
                     fields={folderFields}
                     onSubmit={(name, group) => (folderDialog?.mode === 'refilter' ? handleRefilterFolder(group) : handleNewFolder(name, group))}
                 />
+                {folderDialog?.mode === 'add-to' && (
+                    <ListFolderMemberPicker
+                        open
+                        onOpenChange={(open) => { if (!open) setFolderDialog(null); }}
+                        targets={targetsOfMembers}
+                        count={recordIdsOf(folderDialog.records).length}
+                        onPick={(folder) => addRecordsTo(folder, folderDialog.records)}
+                    />
+                )}
                 {folderDialog?.mode === 'move' && (
                     <ListFolderMoveDialog
                         open

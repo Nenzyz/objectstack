@@ -2526,6 +2526,7 @@ const ja = {
       all: "すべて",
       favourites: "お気に入り",
       add: "フォルダーを追加",
+      addStatic: "新しい静的フォルダー",
       hide: "フォルダーを隠す",
       search: "フォルダーを検索",
       noMatch: "一致するフォルダーはありません",
@@ -2547,6 +2548,7 @@ const ja = {
       menu: {
         open: "{{name}} の操作",
         new: "ここに新しいフォルダー",
+        newStatic: "ここに新しい静的フォルダー",
         rename: "名前を変更",
         refilter: "フィルターを編集",
         move: "移動先…",
@@ -2556,6 +2558,19 @@ const ja = {
         star: "お気に入りに追加",
         unstar: "お気に入りから外す",
         delete: "削除",
+      },
+      members: {
+        addTo: "フォルダーに追加",
+        include: "選択したレコードを含める",
+        remove: "フォルダーから削除",
+        pickTitle: "選択した {{total}} 件をフォルダーに追加",
+        added: "{{total}} 件を「{{name}}」に追加しました",
+        alreadyIn: "{{total}} 件は既にフォルダーにあります",
+        removed: "{{total}} 件を「{{name}}」から削除しました",
+      },
+      selection: {
+        region: "選択したレコード",
+        count: "{{total}} 件選択",
       },
       move: {
         title: "「{{name}}」を移動",

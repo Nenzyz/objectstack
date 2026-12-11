@@ -124,6 +124,31 @@ export function folderMayParent(folder: ListFolder): boolean {
   return folder.declared || folderMayDo(folder, 'rename') || folderMayDo(folder, 'move');
 }
 
+/**
+ * Does `folder` take hand-picked records from this reader (ADR-0159 D6, FF-AC9)?
+ * A static folder, and only when the server listed `members` for the reader
+ * (its owner, or an `edit` grantee). A dynamic folder lists by its filter and
+ * never takes members, whatever else was listed.
+ */
+export function folderTakesMembers(folder: ListFolder): boolean {
+  return folder.kind === 'static' && folderMayDo(folder, 'members');
+}
+
+/** The folders "Add to folder" offers: those that take members, in label order. */
+export function memberTargets(folders: readonly ListFolder[]): ListFolder[] {
+  return folders.filter(folderTakesMembers).sort((a, b) => a.label.localeCompare(b.label) || a.id.localeCompare(b.id));
+}
+
+/** The member doors of one folder (`plugin-sharing`'s `list-folder-routes.ts`): where, and with what body. */
+export function memberDoor(folderId: string, verb: 'add' | 'remove', recordIds: readonly string[]) {
+  const ids = [...new Set(recordIds.filter((id) => typeof id === 'string' && id !== ''))];
+  return {
+    path: `/${encodeURIComponent(folderId)}/members${verb === 'remove' ? '/remove' : ''}`,
+    method: 'POST' as const,
+    body: { record_ids: ids },
+  };
+}
+
 const byLabel = (a: ListFolder, b: ListFolder) => a.label.localeCompare(b.label) || a.id.localeCompare(b.id);
 
 /**
@@ -411,6 +436,13 @@ export interface NewFolderInput {
   view_config?: Record<string, unknown>;
 }
 
+/** What a members door reports (`added`/`already` on add, `removed` on remove). */
+export interface MemberChange {
+  added: number;
+  already: number;
+  removed: number;
+}
+
 export type ListFoldersStatus = 'off' | 'loading' | 'ready' | 'refused';
 
 export interface ListFoldersApi {
@@ -419,6 +451,12 @@ export interface ListFoldersApi {
   reload: () => void;
   /** Create a dynamic folder; resolves its id. */
   create: (input: NewFolderInput) => Promise<string | undefined>;
+  /** Create a static folder (hand-picked records, no filter); resolves its id. */
+  createStatic: (input: { label: string; parent?: string }) => Promise<string | undefined>;
+  /** Add records to a static folder (idempotent: a record already in it stays one membership). */
+  addMembers: (folderId: string, recordIds: readonly string[]) => Promise<MemberChange>;
+  /** Remove records from a static folder. */
+  removeMembers: (folderId: string, recordIds: readonly string[]) => Promise<MemberChange>;
   /** Rename a stored folder; a declared one takes the administrator's label override instead. */
   rename: (folder: ListFolder, label: string) => Promise<void>;
   setFilter: (id: string, filter: Record<string, unknown>) => Promise<void>;
@@ -497,8 +535,20 @@ export function useListFolders({
         ...(init.body !== undefined ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(init.body) } : {}),
       });
       if (!res.ok) throw await doorRefusal(res);
+      const body: unknown = await res.json().catch(() => undefined);
+      return isRecord(body) && isRecord(body.data) ? body.data : {};
     },
     [authFetch, base],
+  );
+
+  const memberWrite = useCallback(
+    async (folderId: string, verb: 'add' | 'remove', recordIds: readonly string[]): Promise<MemberChange> => {
+      const { path, method, body } = memberDoor(folderId, verb, recordIds);
+      const out = await door(path, { method, body });
+      const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
+      return { added: num(out.added), already: num(out.already), removed: num(out.removed) };
+    },
+    [door],
   );
 
   const create = useCallback<ListFoldersApi['create']>(
@@ -518,6 +568,27 @@ export function useListFolders({
           id, label, parent: parent ?? null, kind: 'dynamic', declared: false, access: 'owner',
           actions: ['rename', 'refilter', 'move', 'delete', 'share', 'copy'], favorite: false, filter,
           ...(view_config ? { view_config } : {}),
+        };
+        setRead((prev) => (prev.scope === scopeKey && prev.status === 'ready' ? { ...prev, folders: [...prev.folders.filter((f) => f.id !== id), own] } : prev));
+      }
+      reload();
+      return id;
+    },
+    [dataSource, objectName, reload, scopeKey],
+  );
+  const createStatic = useCallback<ListFoldersApi['createStatic']>(
+    async ({ label, parent }) => {
+      const created: { id?: unknown } | undefined = await dataSource.create(LIST_FOLDER_OBJECT, {
+        object_name: objectName,
+        label,
+        kind: 'static',
+        ...(parent ? { parent } : {}),
+      });
+      const id = typeof created?.id === 'string' ? created.id : undefined;
+      if (id) {
+        const own: ListFolder = {
+          id, label, parent: parent ?? null, kind: 'static', declared: false, access: 'owner',
+          actions: ['rename', 'move', 'delete', 'share', 'copy', 'members'], favorite: false,
         };
         setRead((prev) => (prev.scope === scopeKey && prev.status === 'ready' ? { ...prev, folders: [...prev.folders.filter((f) => f.id !== id), own] } : prev));
       }
@@ -551,6 +622,9 @@ export function useListFolders({
     folders,
     reload,
     create,
+    createStatic,
+    addMembers: (folderId, recordIds) => memberWrite(folderId, 'add', recordIds),
+    removeMembers: (folderId, recordIds) => memberWrite(folderId, 'remove', recordIds),
     rename: (folder, label) => (folder.declared ? override(folder.id, { label_override: label }) : patch(folder.id, { label })),
     setFilter: (id, filter) => patch(id, { filter }),
     move: (id, parent) => patch(id, { parent }),
@@ -567,8 +641,9 @@ export function useListFolders({
       reload();
     },
     hide: (id) => override(id, { hidden: true }),
-    deleteGrant: (folderId, grantId) =>
-      door(`/${encodeURIComponent(folderId)}/grants/${encodeURIComponent(grantId)}`, { method: 'DELETE' }),
+    deleteGrant: async (folderId, grantId) => {
+      await door(`/${encodeURIComponent(folderId)}/grants/${encodeURIComponent(grantId)}`, { method: 'DELETE' });
+    },
   };
 }
 

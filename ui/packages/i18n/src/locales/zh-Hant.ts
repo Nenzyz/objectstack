@@ -2625,6 +2625,7 @@ const zhHant = {
       all: "全部",
       favourites: "收藏",
       add: "新增資料夾",
+      addStatic: "新建靜態資料夾",
       hide: "隱藏資料夾",
       search: "搜尋資料夾",
       noMatch: "沒有匹配的資料夾",
@@ -2646,6 +2647,7 @@ const zhHant = {
       menu: {
         open: "{{name}} 的操作",
         new: "在此新建資料夾",
+        newStatic: "在此新建靜態資料夾",
         rename: "重新命名",
         refilter: "編輯篩選器",
         move: "移動到…",
@@ -2655,6 +2657,19 @@ const zhHant = {
         star: "加入收藏",
         unstar: "取消收藏",
         delete: "刪除",
+      },
+      members: {
+        addTo: "新增到資料夾",
+        include: "包含所選記錄",
+        remove: "從資料夾中移除",
+        pickTitle: "將所選的 {{total}} 條新增到資料夾",
+        added: "已將 {{total}} 條新增到“{{name}}”",
+        alreadyIn: "{{total}} 條已在資料夾中",
+        removed: "已從“{{name}}”移除 {{total}} 條",
+      },
+      selection: {
+        region: "所選記錄",
+        count: "已選 {{total}} 條",
       },
       move: {
         title: "移動“{{name}}”",

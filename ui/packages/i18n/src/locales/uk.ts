@@ -3179,6 +3179,7 @@ const uk = {
       all: "Усі",
       favourites: "Обране",
       add: "Додати папку",
+      addStatic: "Нова статична папка",
       hide: "Сховати папки",
       search: "Пошук папок",
       noMatch: "Жодна папка не збігається",
@@ -3200,6 +3201,7 @@ const uk = {
       menu: {
         open: "Дії для {{name}}",
         new: "Нова папка тут",
+        newStatic: "Нова статична папка тут",
         rename: "Перейменувати",
         refilter: "Змінити фільтр",
         move: "Перемістити до…",
@@ -3209,6 +3211,19 @@ const uk = {
         star: "Додати в обране",
         unstar: "Прибрати з обраного",
         delete: "Видалити",
+      },
+      members: {
+        addTo: "Додати до папки",
+        include: "Включити вибрані записи",
+        remove: "Видалити з папки",
+        pickTitle: "Додати вибрані ({{total}}) до папки",
+        added: "Додано {{total}} до «{{name}}»",
+        alreadyIn: "Уже в папці: {{total}}",
+        removed: "Видалено {{total}} з «{{name}}»",
+      },
+      selection: {
+        region: "Вибрані записи",
+        count: "Вибрано: {{total}}",
       },
       move: {
         title: "Перемістити «{{name}}»",

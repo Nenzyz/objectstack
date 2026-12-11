@@ -2587,6 +2587,7 @@ const pt = {
       all: "Todas",
       favourites: "Favoritas",
       add: "Adicionar pasta",
+      addStatic: "Nova pasta estática",
       hide: "Ocultar pastas",
       search: "Pesquisar pastas",
       noMatch: "Nenhuma pasta corresponde",
@@ -2608,6 +2609,7 @@ const pt = {
       menu: {
         open: "Ações de {{name}}",
         new: "Nova pasta aqui",
+        newStatic: "Nova pasta estática aqui",
         rename: "Renomear",
         refilter: "Editar filtro",
         move: "Mover para…",
@@ -2617,6 +2619,19 @@ const pt = {
         star: "Adicionar às favoritas",
         unstar: "Remover das favoritas",
         delete: "Excluir",
+      },
+      members: {
+        addTo: "Adicionar à pasta",
+        include: "Incluir registros selecionados",
+        remove: "Remover da pasta",
+        pickTitle: "Adicionar {{total}} selecionados a uma pasta",
+        added: "{{total}} adicionados a “{{name}}”",
+        alreadyIn: "{{total}} já estavam na pasta",
+        removed: "{{total}} removidos de “{{name}}”",
+      },
+      selection: {
+        region: "Registros selecionados",
+        count: "{{total}} selecionados",
       },
       move: {
         title: "Mover “{{name}}”",

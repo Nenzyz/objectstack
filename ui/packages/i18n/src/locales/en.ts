@@ -3119,6 +3119,7 @@ const en = {
       all: "All",
       favourites: "Favourites",
       add: "Add folder",
+      addStatic: "New static folder",
       hide: "Hide folders",
       search: "Search folders",
       noMatch: "No folder matches",
@@ -3140,6 +3141,7 @@ const en = {
       menu: {
         open: "Actions for {{name}}",
         new: "New folder here",
+        newStatic: "New static folder here",
         rename: "Rename",
         refilter: "Edit filter",
         move: "Move to…",
@@ -3149,6 +3151,19 @@ const en = {
         star: "Add to favourites",
         unstar: "Remove from favourites",
         delete: "Delete",
+      },
+      members: {
+        addTo: "Add to folder",
+        include: "Include selected records",
+        remove: "Remove from folder",
+        pickTitle: "Add {{total}} selected to a folder",
+        added: "Added {{total}} to \"{{name}}\"",
+        alreadyIn: "{{total}} already in the folder",
+        removed: "Removed {{total}} from \"{{name}}\"",
+      },
+      selection: {
+        region: "Selected records",
+        count: "{{total}} selected",
       },
       move: {
         title: "Move \"{{name}}\"",
