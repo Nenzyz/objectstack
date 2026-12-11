@@ -88,14 +88,17 @@ export function findMisplacedReadableIds(
   compilesFolderMember = false,
 ): MisplacedReadableIds | null {
   const onPath = new Set<object>();
-  const visit = (value: unknown, at: string, asInComparand: boolean, field: string | null = null): MisplacedReadableIds | null => {
+  // `underField`: a field key (not a `$` operator) sits above this node; `nested`: a
+  // SECOND field key does — a relation path (`{ account: { id: { $in } } }`), whose `id`
+  // is another object's, never the listed object's own (L5, defence in depth).
+  const visit = (value: unknown, at: string, asInComparand: boolean, field: string | null = null, underField = false, nested = false): MisplacedReadableIds | null => {
     if (value === null || typeof value !== 'object') return null;
     // [ADR-0159 D6] The static-folder leaf: legal only as the `$in` comparand
     // of `id`, and only on a driver that evaluates it. Anything else is
     // refused, never read as "no restriction" and never as an empty list.
     if (isFolderMemberIds(value)) {
       if (!compilesFolderMember) return { at, object: value.object, kind: 'unsupported', leaf: 'FolderMemberIds' };
-      return asInComparand && field === 'id' ? null : { at, object: value.object, kind: 'misplaced', leaf: 'FolderMemberIds' };
+      return asInComparand && field === 'id' && !nested ? null : { at, object: value.object, kind: 'misplaced', leaf: 'FolderMemberIds' };
     }
     if (isReadableIds(value)) return { at, object: value.object, kind: 'uncomposed' };
     if (isComposedReadableIds(value)) {
@@ -113,14 +116,18 @@ export function findMisplacedReadableIds(
       if (isArray) {
         const list = value as unknown[];
         for (let i = 0; i < list.length; i++) {
-          const found = visit(list[i], `${at}[${i}]`, false);
+          const found = visit(list[i], `${at}[${i}]`, false, null, underField, nested);
           if (found) return found;
         }
       } else {
         for (const key of Object.keys(value)) {
           // `field` is the name of the key this operator map hangs under, so a
           // `$in` knows which field it constrains.
-          const found = visit((value as Record<string, unknown>)[key], `${at}.${key}`, key === '$in', key === '$in' ? field : key);
+          const isFieldKey = !key.startsWith('$');
+          const found = visit(
+            (value as Record<string, unknown>)[key], `${at}.${key}`, key === '$in', key === '$in' ? field : key,
+            underField || isFieldKey, nested || (isFieldKey && underField),
+          );
           if (found) return found;
         }
       }

@@ -123,6 +123,7 @@
 
 import {
   classifyFilterToken,
+  isFolderMemberIds,
   isReadableIds,
   isRecordContextToken,
   parseDateMacroParam,
@@ -525,7 +526,7 @@ function hasFilterToken(node: unknown): boolean {
   if (Array.isArray(node)) return node.some(hasFilterToken);
   // A `ReadableIds` leaf is a comparand value: its `object` names a table and
   // is never a placeholder (see `resolveFilterTokens`).
-  if (isReadableIds(node)) return false;
+  if (isReadableIds(node) || isFolderMemberIds(node)) return false;
   if (node && typeof node === 'object' && !(node instanceof Date)) {
     // [#25808] An unresolved `$now` anchor is a placeholder by construction.
     if (isUnresolvedNowAnchor(node)) return true;
@@ -598,7 +599,7 @@ function isRecordReference(node: unknown): node is Record<string, unknown> {
 /** A plain filter object (not a `Date`, not a branded `ReadableIds` leaf). */
 function isFilterObject(node: unknown): node is Record<string, unknown> {
   return !!node && typeof node === 'object' && !Array.isArray(node)
-    && !(node instanceof Date) && !isReadableIds(node);
+    && !(node instanceof Date) && !isReadableIds(node) && !isFolderMemberIds(node);
 }
 
 /** An operator object: a field's value carrying at least one `$` key. */
@@ -794,7 +795,7 @@ export function resolveFilterTokens<T>(
     }
     if (Array.isArray(node)) return node.map(walk);
     // [ADR-0139 D1] The leaf by reference, brand intact (see above).
-    if (isReadableIds(node)) return node;
+    if (isReadableIds(node) || isFolderMemberIds(node)) return node;
     if (node && typeof node === 'object') {
       // Dates and other class instances are comparands, not filter structure.
       if (node instanceof Date) return node;

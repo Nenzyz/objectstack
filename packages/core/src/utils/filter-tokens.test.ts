@@ -1,7 +1,7 @@
 // Copyright (c) 2026 ObjectStack. Licensed under the Apache-2.0 license.
 
 import { describe, it, expect } from 'vitest';
-import { ReadableIds, isReadableIds } from '@objectstack/spec/data';
+import { ReadableIds, isReadableIds, FolderMemberIds, isFolderMemberIds } from '@objectstack/spec/data';
 import {
   resolveFilterToken,
   resolveFilterTokens,
@@ -454,6 +454,29 @@ describe('resolveFilterTokens — tree walk', () => {
     expect(out.owner).toBe('usr_1');
     expect(out.$or[0].record_id!.$in).toBe(leaf);
     expect(isReadableIds(out.$or[0].record_id!.$in)).toBe(true);
+  });
+
+  // [ADR-0159 D6, FF1c0 review H1] The same hazard for the static-folder leaf.
+  it('returns a FolderMemberIds leaf beside current_user_id and date tokens by reference, brand intact', () => {
+    const leaf = FolderMemberIds.of({ object: 'pc', folder: 'f1', reader: 'usr_1' });
+    const where = {
+      $and: [
+        { id: { $in: leaf } },
+        { owner_id: '{current_user_id}' },
+        { due: { $gte: '{30_days_ago}' } },
+      ],
+    };
+    const out = resolveFilterTokens(where, ctx) as { $and: Array<Record<string, any>> };
+    expect(out.$and[1].owner_id).toBe('usr_1');
+    expect(out.$and[2].due.$gte).toBe('2026-06-15');
+    expect(out.$and[0].id.$in).toBe(leaf);
+    expect(isFolderMemberIds(out.$and[0].id.$in)).toBe(true);
+  });
+
+  it('returns a tree holding only a FolderMemberIds leaf by reference (no placeholder)', () => {
+    const leaf = FolderMemberIds.of({ object: 'pc', folder: 'f1', reader: 'usr_1' });
+    const where = { id: { $in: leaf } };
+    expect(resolveFilterTokens(where, ctx)).toBe(where);
   });
 });
 

@@ -9,7 +9,7 @@
  */
 
 import { describe, it, expect, vi } from 'vitest';
-import { ReadableIds, filterSubtreeProvenanceOf, markFilterSubtreeProvenance } from '@objectstack/spec/data';
+import { FolderMemberIds, ReadableIds, filterSubtreeProvenanceOf, markFilterSubtreeProvenance } from '@objectstack/spec/data';
 import {
   findMisplacedReadableIds,
   readableIdsDriverRefusal,
@@ -45,6 +45,20 @@ describe('findMisplacedReadableIds', () => {
     const node: Record<string, unknown> = { a: { $in: [1, 2] } };
     node.self = { $and: [node] };
     expect(findMisplacedReadableIds(node, true)).toBeNull();
+  });
+});
+
+describe('findMisplacedReadableIds — FolderMemberIds nested-relation spelling (FF1c0 L5)', () => {
+  const leaf = () => FolderMemberIds.of({ object: 'pc', folder: 'f1', reader: 'u1' });
+
+  it('admits the leaf as the $in of the listed object\'s own id, at any logical depth', () => {
+    expect(findMisplacedReadableIds({ id: { $in: leaf() } }, false, 'where', true)).toBeNull();
+    expect(findMisplacedReadableIds({ $and: [{ $or: [{ id: { $in: leaf() } }] }] }, false, 'where', true)).toBeNull();
+  });
+
+  it('refuses a relation path whose id is another object\'s', () => {
+    expect(findMisplacedReadableIds({ account: { id: { $in: leaf() } } }, false, 'where', true)).toMatchObject({ kind: 'misplaced', leaf: 'FolderMemberIds' });
+    expect(findMisplacedReadableIds({ $and: [{ account: { id: { $in: leaf() } } }] }, false, 'where', true)).toMatchObject({ kind: 'misplaced' });
   });
 });
 

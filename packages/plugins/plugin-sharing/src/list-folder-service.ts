@@ -530,10 +530,18 @@ export class ListFolderService {
         added += 1;
       } catch (err: any) {
         // A concurrent add of the same record wins the unique index: that is "already there", not a failure.
-        if (!/unique|duplicate|constraint/i.test(String(err?.message))) throw err;
+        // Only a unique-violation signal counts (never NOT NULL / check / foreign-key faults), and the row must
+        // be there on a re-read before it is counted as `already`.
+        if (!isUniqueViolation(err) || !(await this.memberExists(id, folder.object_name, rid, system))) throw err;
       }
     }
     return { added, already: ids.length - added };
+  }
+
+  /** Is `recordId` a member row of `folder` (read as `system`)? The re-read behind a unique-violation catch. */
+  private async memberExists(folder: string, object: string, recordId: string, system: ExecutionContext): Promise<boolean> {
+    const rows = (await this.engine.find(LIST_FOLDER_MEMBER_OBJECT, { where: { folder, object_name: object, record_id: recordId }, limit: 1, context: system })) as any[];
+    return (rows?.length ?? 0) > 0;
   }
 
   /** Remove records from a static folder: edit access, and removing a record that is not a member is a no-op. */
@@ -553,7 +561,13 @@ export class ListFolderService {
     return { removed };
   }
 
-  /** One page of a static folder's member record ids, in id order, for a reader of the folder. */
+  /**
+   * One page of a static folder's member record ids, in id order, for a reader
+   * of the folder. The page is intersected with the records the CALLER can read
+   * (their own context, so their own read scope): a member row grants nothing,
+   * and the listing never confirms the id of a record outside that scope
+   * ("narrows, never widens"). A page can therefore hold fewer ids than `limit`.
+   */
   async listMembers(id: string, page: { limit?: number; offset?: number }, ctx: ExecutionContext): Promise<{ record_ids: string[]; limit: number; offset: number }> {
     const folder = await this.memberFolder(id, ctx, false);
     const limit = Math.min(Math.max(Math.trunc(page.limit ?? this.pageSize), 1), this.pageSize);
@@ -561,7 +575,11 @@ export class ListFolderService {
     const rows = (await this.engine.find(LIST_FOLDER_MEMBER_OBJECT, {
       where: { folder: id, object_name: folder.object_name }, limit, offset, orderBy: [{ field: 'record_id', order: 'asc' }], context: fencedSystem(ctx),
     })) as any[];
-    return { record_ids: (rows ?? []).map((r) => String(r.record_id)), limit, offset };
+    const ids = (rows ?? []).map((r) => String(r.record_id));
+    if (ids.length === 0) return { record_ids: [], limit, offset };
+    const readable = (await this.engine.find(folder.object_name, { where: { id: { $in: ids } }, fields: ['id'], limit: ids.length, context: ctx })) as any[];
+    const ok = new Set((readable ?? []).map((r) => String(r.id)));
+    return { record_ids: ids.filter((rid) => ok.has(rid)), limit, offset };
   }
 
   /**
@@ -682,4 +700,17 @@ export class ListFolderService {
     if (swept) this.logger?.info?.('[list-folder] swept override rows naming no declared folder', { swept });
     return swept;
   }
+}
+
+/**
+ * Is `err` a UNIQUE-index violation (and nothing else)? SQLite `UNIQUE constraint
+ * failed`, Postgres `duplicate key` / SQLSTATE `23505`, MySQL `Duplicate entry`
+ * / `ER_DUP_ENTRY`. A `NOT NULL`, check or foreign-key fault is not one.
+ */
+export function isUniqueViolation(err: unknown): boolean {
+  for (let e = err as any, depth = 0; e && typeof e === 'object' && depth < 4; e = e.cause, depth++) {
+    if (e.name === 'DuplicateRecordError' || String(e.code ?? '') === '23505' || /^(SQLITE_CONSTRAINT_UNIQUE|ER_DUP_ENTRY)$/.test(String(e.code ?? ''))) return true;
+    if (/UNIQUE constraint failed|unique constraint|duplicate key|Duplicate entry|ER_DUP_ENTRY|SQLITE_CONSTRAINT_UNIQUE/i.test(String(e.message ?? ''))) return true;
+  }
+  return false;
 }

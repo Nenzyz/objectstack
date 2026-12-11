@@ -355,9 +355,10 @@ export function bindListFolderHooks(engine: HookEngine, opts: ListFolderHookOpti
   // ── a purged record leaves every static folder it was in (FF-AC9) ──────
   // One hook pair with no object filter and the cheap early-out inside, as the
   // record-share cascade binds: an object that gains a folder an hour after boot
-  // is covered on its very next delete. A soft delete (recycle bin) is an UPDATE
-  // of the row, never a delete: the member row stays, the list's own soft-delete
-  // filter hides the record, and a restore lists it again.
+  // is covered on its very next delete. An ordinary delete captures a recycle-bin
+  // entry, removes the row and DOES fire afterDelete; the member row must outlive
+  // it, so the cascade asks "is the record live or in the bin?" (reconcileMembers)
+  // before removing a membership, and a restore lists the record again.
   engine.registerHook('beforeDelete', async (ctx: any) => {
     if (isFolderObject(ctx?.object)) return;
     await stashAffectedRows(engine as any, String(ctx.object), ctx, opts.logger as any).catch(() => undefined);

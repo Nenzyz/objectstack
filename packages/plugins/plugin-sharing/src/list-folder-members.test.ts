@@ -9,9 +9,9 @@
  * membership edits need `edit` on the folder (owner or edit grantee; a
  * read-only grantee cannot; a stranger sees nothing).
  */
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import { bootFolderHarness, member, ORG, SYSTEM, type FolderHarness } from './list-folder-testkit.js';
-import { ListFolderService, ListFolderRefusal } from './list-folder-service.js';
+import { ListFolderService, ListFolderRefusal, isUniqueViolation } from './list-folder-service.js';
 import { declaredListFolderId } from '@objectstack/spec/ui';
 
 let h: FolderHarness;
@@ -200,5 +200,61 @@ describe('FF-AC9 — membership edits need edit on the folder (FF-AC10: through 
     // carol gets read of the folder, and her own read of the object stays what it is (public_read_write here): the folder adds nothing she lacked.
     await h.ql.insert('sys_list_folder_grant', { organization_id: ORG, folder: f.id, principal_type: 'user', principal: 'carol', access: 'read' }, { context: alice() } as never);
     expect(await listed(f.id, carol())).toEqual(['a1', 'a2']);
+  });
+});
+
+describe('FF1c0 review fixes', () => {
+  it('M1: listMembers never returns the id of a record outside the caller\'s own read scope', async () => {
+    const { make, grant } = await boot();
+    // carol reads only her own rows (a read scope the folder cannot widen).
+    h.ql.registerMiddleware(async (ctx: any, next: () => Promise<void>) => {
+      if (ctx.object === OBJ && ['find', 'count', 'findOne'].includes(ctx.operation) && ctx.context?.userId === 'carol') {
+        ctx.ast = { ...(ctx.ast ?? {}), where: ctx.ast?.where ? { $and: [ctx.ast.where, { owner_id: 'carol' }] } : { owner_id: 'carol' } };
+      }
+      await next();
+    }, { object: '*' } as never);
+    await h.raw(OBJ, { id: 'a5', name: 'Carol Co', region: 'eu', type: 'a', owner_id: 'carol' });
+    const f = await make();
+    await grant(f.id, 'carol', 'read');
+    await svc.addMembers(f.id, ['a1', 'a2', 'a5'], alice());
+    expect((await svc.listMembers(f.id, {}, alice())).record_ids).toEqual(['a1', 'a2', 'a5']);
+    expect((await svc.listMembers(f.id, {}, carol())).record_ids).toEqual(['a5']);
+  });
+
+  it('H1/N2: a static folder composes with a tokenized filter (current_user_id) through the real service and the engine', async () => {
+    const { make, memberRows } = await boot();
+    const f = await make();
+    await svc.addMembers(f.id, ['a1', 'a2', 'a3'], alice());
+    expect((await memberRows(f.id)).length).toBe(3);
+    await h.raw(OBJ, { id: 'a6', name: 'Bob Co', region: 'eu', type: 'a', owner_id: 'bob' });
+    await svc.addMembers(f.id, ['a6'], alice());
+    const { condition } = await svc.compose(OBJ, f.id, alice());
+    const where = { $and: [condition, { owner_id: '{current_user_id}' }] };
+    const rows = (await h.ql.find(OBJ, { where: where as never, context: alice() } as never)) as any[];
+    expect(rows.map((r) => r.id).sort()).toEqual(['a1', 'a2', 'a3']);
+    expect(await h.ql.count(OBJ, { where: where as never, context: alice() } as never)).toBe(3);
+  });
+
+  it('M3: only a unique-index violation counts as "already"; NOT NULL / check / FK faults surface', async () => {
+    expect(isUniqueViolation(new Error('UNIQUE constraint failed: sys_list_folder_member.folder'))).toBe(true);
+    expect(isUniqueViolation(new Error('duplicate key value violates unique constraint "x"'))).toBe(true);
+    expect(isUniqueViolation(Object.assign(new Error('boom'), { code: '23505' }))).toBe(true);
+    expect(isUniqueViolation(new Error('NOT NULL constraint failed: sys_list_folder_member.record_id'))).toBe(false);
+    expect(isUniqueViolation(new Error('CHECK constraint failed: x'))).toBe(false);
+    expect(isUniqueViolation(new Error('FOREIGN KEY constraint failed'))).toBe(false);
+
+    const { make, memberRows } = await boot();
+    const f = await make();
+    const real = h.ql.insert.bind(h.ql);
+    const spy = vi.spyOn(h.ql, 'insert');
+    spy.mockImplementation(((object: string, data: any, opts: any) =>
+      object === 'sys_list_folder_member' ? Promise.reject(new Error('NOT NULL constraint failed: sys_list_folder_member.record_id')) : real(object, data, opts)) as never);
+    await expect(svc.addMembers(f.id, ['a1'], alice())).rejects.toThrow(/NOT NULL/);
+    // A unique violation with no row behind it is also a real fault.
+    spy.mockImplementation(((object: string, data: any, opts: any) =>
+      object === 'sys_list_folder_member' ? Promise.reject(new Error('UNIQUE constraint failed: x')) : real(object, data, opts)) as never);
+    await expect(svc.addMembers(f.id, ['a1'], alice())).rejects.toThrow(/UNIQUE/);
+    spy.mockRestore();
+    expect(await memberRows(f.id)).toEqual([]);
   });
 });
