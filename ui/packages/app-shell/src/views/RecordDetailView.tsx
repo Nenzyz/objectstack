@@ -96,6 +96,9 @@ import './record-approvals-renderer.js';
 import { getRecordDisplayName } from '../utils/index.js';
 import { parseAuditValue, collectAuditChanges, collectLookupIds, formatAuditValue, auditImpersonatorId } from '../utils/auditHistoryDisplay.js';
 import { useFavorites } from '../hooks/useFavorites.js';
+import { useListFolders, memberTargets } from './listFolders.js';
+import { ListFolderMemberPicker } from './ListFolderMemberPicker.js';
+import { useAddRecordsToFolder } from './useAddRecordsToFolder.js';
 import {
   RECORD_RELATED_COLUMN_PREFERENCE,
   RECORD_RELATED_ARRANGEMENT_PREFERENCE,
@@ -964,6 +967,12 @@ export function RecordDetailView({ dataSource, objects, onEdit, objectNameOverri
   const localizeActionTexts = useActionTextLocalizer();
   const { isFavorite, toggleFavorite, refreshLabel: refreshFavoriteLabel } = useFavorites();
   const { addRecentItem } = useRecentItems();
+  // "Add to folder" (ADR-0159 D6, FF-AC9): the reader's static folders of this
+  // object. With none that take members (or no folders at all) the entry is absent.
+  const recordFolders = useListFolders({ dataSource, objectName, userId: user?.id });
+  const folderTargets = useMemo(() => memberTargets(recordFolders.folders), [recordFolders.folders]);
+  const addIdsToFolder = useAddRecordsToFolder(recordFolders, 'RecordDetailView');
+  const [addToFolderOpen, setAddToFolderOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   // The discussion feed, stored PER RECORD (objectui#3268). See the
   // `feedRecordKey` block below for why this is a map and not a `FeedItem[]`.
@@ -4796,6 +4805,21 @@ export function RecordDetailView({ dataSource, objects, onEdit, objectNameOverri
         onClick: handleToggleRecordFavorite,
       } as any);
     }
+    // "Add to folder" (ADR-0159 D6, FF-AC9): this one record into a static folder,
+    // through the same picker as the list's selection bar.
+    if (folderTargets.length > 0 && pureRecordId) {
+      items.push({
+        name: 'sys_add_to_folder',
+        label: t('console.listFolders.members.addTo', { defaultValue: 'Add to folder' }),
+        icon: 'folder-plus',
+        type: 'script',
+        locations: ['record_header'],
+        variant: 'outline',
+        order: 107,
+        component: 'action:menu',
+        onClick: () => setAddToFolderOpen(true),
+      } as any);
+    }
     items.push({
       name: 'sys_share',
       label: t('detail.share', { defaultValue: 'Share' }),
@@ -5716,6 +5740,15 @@ export function RecordDetailView({ dataSource, objects, onEdit, objectNameOverri
         state={flowRefusal}
         onClose={() => setFlowRefusal(s => ({ ...s, open: false }))}
       />
+      {addToFolderOpen && pureRecordId && (
+        <ListFolderMemberPicker
+          open
+          onOpenChange={setAddToFolderOpen}
+          targets={folderTargets}
+          count={1}
+          onPick={(folder) => addIdsToFolder(folder, [pureRecordId])}
+        />
+      )}
     </div>
   );
   // A drawer draws this view embedded and is its own host. A page is the host

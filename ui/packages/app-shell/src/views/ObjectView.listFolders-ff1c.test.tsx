@@ -122,6 +122,7 @@ const LEAD = {
 const ROWS = [
   { id: 'lead_1', name: 'Ada', status: 'open', city: 'Paris' },
   { id: 'lead_2', name: 'Bob', status: 'open', city: 'Rome' },
+  { id: 'lead_3', name: 'Cy', status: 'open', city: 'Oslo' },
 ];
 
 const OWNER_ACTIONS = ['rename', 'refilter', 'move', 'delete', 'share', 'copy'];
@@ -261,15 +262,27 @@ describe('FF-AC9 — Add to folder (a selection)', () => {
   });
 
   it('says how many were already in the folder (adding twice keeps one membership)', async () => {
-    server.already = 1;
+    server.already = 2;
+    mountLeads('/apps/crm/crm_lead');
+    await tickRows(3);
+    const bar = await selectionBar();
+    fireEvent.click(within(bar).getByTestId('folder-selection-action-add-to-folder'));
+    fireEvent.click(await screen.findByTestId('list-folder-member-target-f_static'));
+    await waitFor(() => expect(toast.success).toHaveBeenCalled());
+    const [message, opts] = vi.mocked(toast.success).mock.calls.at(-1)! as [string, { description?: string }?];
+    // 3 ticked, 2 already in: 1 added, and the description names the 2.
+    expect(message).toBe('Added 1 to "Picked"');
+    expect(opts?.description).toBe('2 already in the folder');
+  });
+
+  it('keeps the selection after an add (a multi-step add goes on to another folder)', async () => {
     mountLeads('/apps/crm/crm_lead');
     await tickRows(2);
     const bar = await selectionBar();
     fireEvent.click(within(bar).getByTestId('folder-selection-action-add-to-folder'));
     fireEvent.click(await screen.findByTestId('list-folder-member-target-f_static'));
     await waitFor(() => expect(toast.success).toHaveBeenCalled());
-    const [message, opts] = vi.mocked(toast.success).mock.calls.at(-1)! as [string, { description?: string }?];
-    expect(`${message} ${opts?.description ?? ''}`).toMatch(/1/);
+    expect(screen.getByTestId('folder-selection-bar')).toBeInTheDocument();
   });
 
   it('is not offered when the reader has no static folder to add to', async () => {
@@ -293,14 +306,24 @@ describe('FF-AC9 — Add to folder (a selection)', () => {
   });
 });
 
-describe('FF-AC9 — inside a static folder: Include selected records, Remove from folder', () => {
-  it('Include selected records POSTs the selection into the current folder', async () => {
+describe('FF-AC9 — inside a static folder: Remove from folder (no Include: every row is a member)', () => {
+  it('offers no Include inside a static folder (every listed row is already a member), but Remove and Add to folder', async () => {
     mountLeads('/apps/crm/crm_lead?folder=f_static');
     await tickRows(1);
     const bar = await selectionBar();
-    fireEvent.click(within(bar).getByTestId('folder-selection-action-include'));
-    await waitFor(() => expect(door('POST', /\/list-folders\/f_static\/members$/)).toHaveLength(1));
-    expect(door('POST', /\/list-folders\/f_static\/members$/)[0].body).toEqual({ record_ids: ['lead_1'] });
+    expect(within(bar).queryByTestId('folder-selection-action-include')).toBeNull();
+    expect(within(bar).getByTestId('folder-selection-action-remove')).toBeInTheDocument();
+    expect(within(bar).getByTestId('folder-selection-action-add-to-folder')).toBeInTheDocument();
+  });
+
+  it('the picker never offers the folder that is open, only the other static folders', async () => {
+    mountLeads('/apps/crm/crm_lead?folder=f_static');
+    await tickRows(1);
+    const bar = await selectionBar();
+    fireEvent.click(within(bar).getByTestId('folder-selection-action-add-to-folder'));
+    const picker = await screen.findByTestId('list-folder-member-picker');
+    expect(within(picker).queryByTestId('list-folder-member-target-f_static')).toBeNull();
+    expect(within(picker).getByTestId('list-folder-member-target-f_edit')).toBeInTheDocument();
   });
 
   it('Remove from folder POSTs members/remove and the list reads again', async () => {
@@ -313,17 +336,19 @@ describe('FF-AC9 — inside a static folder: Include selected records, Remove fr
     expect(door('POST', /\/list-folders\/f_static\/members\/remove$/)[0].body).toEqual({ record_ids: ['lead_1', 'lead_2'] });
     await waitFor(() => expect(folderReads(dataSource)).toBeGreaterThan(before));
     await waitFor(() => expect(toast.success).toHaveBeenCalled());
+    // The removed rows are no longer in the list: the selection and its bar go with them.
+    await waitFor(() => expect(screen.queryByTestId('folder-selection-bar')).toBeNull());
+    expect(document.querySelectorAll('tbody [role="checkbox"][data-state="checked"], tbody [role="checkbox"][aria-checked="true"]')).toHaveLength(0);
   });
 
   it('a folder shared at edit level offers them too', async () => {
     mountLeads('/apps/crm/crm_lead?folder=f_edit');
     await tickRows(1);
     const bar = await selectionBar();
-    expect(within(bar).getByTestId('folder-selection-action-include')).toBeInTheDocument();
     expect(within(bar).getByTestId('folder-selection-action-remove')).toBeInTheDocument();
   });
 
-  it('a read-only grantee\'s static folder offers neither Include nor Remove, and is no Add to folder target', async () => {
+  it('a read-only grantee\'s static folder offers no Remove, and is no Add to folder target', async () => {
     mountLeads('/apps/crm/crm_lead?folder=f_ro');
     await tickRows(1);
     const bar = await selectionBar();
@@ -334,7 +359,7 @@ describe('FF-AC9 — inside a static folder: Include selected records, Remove fr
     expect(within(picker).queryByTestId('list-folder-member-target-f_ro')).toBeNull();
   });
 
-  it('a dynamic folder offers neither, and is no target', async () => {
+  it('a dynamic folder offers no Remove, and is no target', async () => {
     mountLeads('/apps/crm/crm_lead?folder=f_mine');
     await tickRows(1);
     const bar = await selectionBar();

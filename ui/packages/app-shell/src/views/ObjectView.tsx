@@ -116,6 +116,7 @@ import { ListFolderPanel, type FolderMenuAction } from './ListFolderPanel.js';
 import { ListFolderEditorDialog } from './ListFolderEditorDialog.js';
 import { ListFolderMoveDialog } from './ListFolderMoveDialog.js';
 import { ListFolderMemberPicker } from './ListFolderMemberPicker.js';
+import { recordIdsOf, useAddRecordsToFolder } from './useAddRecordsToFolder.js';
 import { ListFolderAccessDialog } from './ListFolderAccessDialog.js';
 import { folderFilterFields } from './listFolderFilterFields.js';
 import { parseListStateParams } from './userFilterUrlState.js';
@@ -1092,39 +1093,32 @@ function ObjectViewInner({ dataSource, objects, onEdit, externalRefreshKey }: Co
             return false;
         }
     };
-    const recordIdsOf = (records: readonly any[]): string[] =>
-        records.map((r) => r?.id).filter((id): id is string => typeof id === 'string' && id !== '');
     /** Put the ticked records into a static folder: told as added / already there, or refused in the server's words. */
-    const addRecordsTo = async (folder: ListFolder, records: readonly any[]): Promise<boolean> => {
-        const ids = recordIdsOf(records);
-        if (ids.length === 0) return false;
-        try {
-            const { added, already } = await listFolders.addMembers(folder.id, ids);
-            toast.success(t('console.listFolders.members.added', { total: added, name: folder.label }), {
-                ...(already > 0 ? { description: t('console.listFolders.members.alreadyIn', { total: already }) } : {}),
-            });
-            return true;
-        } catch (err) {
-            folderFailed(err);
-            return false;
-        }
-    };
+    const addIdsTo = useAddRecordsToFolder(listFolders, 'ObjectView');
+    const addRecordsTo = (folder: ListFolder, records: readonly any[]): Promise<boolean> => addIdsTo(folder, recordIdsOf(records));
     const removeRecordsFrom = async (folder: ListFolder, records: readonly any[]): Promise<void> => {
         const ids = recordIdsOf(records);
         if (ids.length === 0) return;
         try {
             const { removed } = await listFolders.removeMembers(folder.id, ids);
             toast.success(t('console.listFolders.members.removed', { total: removed, name: folder.label }));
+            // The rows are out of the folder's list: drop the ticks with them (Add keeps them, for a second folder).
+            setSelectionResetKey((k) => k + 1);
             setRefreshKey((k) => k + 1);
         } catch (err) {
             folderFailed(err);
         }
     };
-    const targetsOfMembers = useMemo(() => memberTargets(listFolders.folders), [listFolders.folders]);
+    // The open static folder is no target: its own rows are already in it.
+    const [selectionResetKey, setSelectionResetKey] = useState(0);
+    const targetsOfMembers = useMemo(
+        () => memberTargets(listFolders.folders).filter((f) => f.id !== selectedFolder?.id),
+        [listFolders.folders, selectedFolder?.id],
+    );
     /**
      * What the ticked rows may do with folders (FF-AC9). Add to folder: any
      * selection, when the reader has a static folder that takes members.
-     * Include and Remove: only inside a static folder that takes members.
+     * Remove: only inside a static folder that takes members. There is no Include: every row listed inside a static folder is already a member.
      * A dynamic folder, a read-only grantee's folder and a list with no folders
      * offer none of it.
      */
@@ -1135,7 +1129,6 @@ function ObjectViewInner({ dataSource, objects, onEdit, externalRefreshKey }: Co
             actions.push({ id: 'add-to-folder', label: t('console.listFolders.members.addTo'), onRun: (records) => setFolderDialog({ mode: 'add-to', records }) });
         }
         if (selectedFolder && folderTakesMembers(selectedFolder)) {
-            actions.push({ id: 'include', label: t('console.listFolders.members.include'), onRun: (records) => { void addRecordsTo(selectedFolder, records); } });
             actions.push({ id: 'remove', label: t('console.listFolders.members.remove'), onRun: (records) => { void removeRecordsFrom(selectedFolder, records); } });
         }
         return actions.length > 0 ? actions : undefined;
@@ -1409,6 +1402,7 @@ function ObjectViewInner({ dataSource, objects, onEdit, externalRefreshKey }: Co
             ? (group) => setFolderDialog({ mode: 'save-as', group })
             : undefined,
         selectionActions,
+        selectionResetKey,
     });
 
     // objectstack#25992 slice 9: the merged views and the plugin's `ObjectViewSchema`

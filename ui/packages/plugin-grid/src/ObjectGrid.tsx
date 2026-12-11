@@ -368,6 +368,13 @@ export interface ObjectGridComponentProps extends ObjectGridExternalPaginationPr
   onRowSave?: (rowIndex: number, changes: Record<string, any>, row: any) => void | Promise<void>;
   onBatchSave?: (changes: Array<{ rowIndex: number; changes: Record<string, any>; row: any }>) => void | Promise<void>;
   onRowSelect?: (selectedRows: any[]) => void;
+  /**
+   * Host reset channel: when this number changes the grid drops its whole
+   * selection (rows and checkboxes) through its one `resetSelection`. The
+   * mount value is ignored. Used by a host action that removes the selected
+   * rows from the list (FF1c "Remove from folder").
+   */
+  selectionResetSignal?: number;
   onAddRecord?: () => void;
 }
 
@@ -680,6 +687,7 @@ export const ObjectGrid: React.FC<ObjectGridComponentProps> = ({
   rowOpensRecord,
   onBulkDelete,
   onRowSelect,
+  selectionResetSignal,
   onRowClick,
   onNavigate,
   onCellChange,
@@ -757,6 +765,19 @@ export const ObjectGrid: React.FC<ObjectGridComponentProps> = ({
   // The table owns that state, so clearing our `selectedRows` alone would leave
   // the checkboxes ticked (toolbar gone, rows still visibly selected).
   const [selectionResetKey, setSelectionResetKey] = useState(0);
+  // The host's reset channel (`selectionResetSignal`): the same three writes as
+  // `resetSelection` below. It sits up here with the state, ahead of the
+  // component's early returns, so the hook order never changes.
+  const lastResetSignal = React.useRef(selectionResetSignal);
+  useEffect(() => {
+    if (selectionResetSignal === lastResetSignal.current) return;
+    lastResetSignal.current = selectionResetSignal;
+    setSelectedRows([]);
+    setSelectAllMatching(false);
+    setSelectionResetKey(k => k + 1);
+    onRowSelect?.([]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on the host's signal only
+  }, [selectionResetSignal]);
   const [totalMatching, setTotalMatching] = useState<number | undefined>(undefined);
   const [activeBulkDef, setActiveBulkDef] = useState<BulkActionDef | null>(null);
   const [activeBulkRows, setActiveBulkRows] = useState<any[]>([]);
@@ -2036,6 +2057,7 @@ export const ObjectGrid: React.FC<ObjectGridComponentProps> = ({
     setSelectedRows([]);
     setSelectAllMatching(false);
     setSelectionResetKey(k => k + 1);
+    onRowSelect?.([]);
   };
 
   /**

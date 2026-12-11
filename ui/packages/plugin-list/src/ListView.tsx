@@ -338,13 +338,23 @@ export interface ListViewProps {
   onSaveAsFolder?: (filters: FilterBuilderRowGroup) => void;
   /**
    * Host-owned actions on the ticked rows (ADR-0159 D6, FF1c: "Add to
-   * folder", "Include selected records", "Remove from folder"). A bar of their
-   * own draws, for every view type, while at least one row is ticked and the
-   * host offers at least one action. The host decides which exist (it owns the
+   * folder", "Remove from folder"). A bar of their own draws while at least one
+   * row is ticked and the host offers at least one action. Ticks are reported
+   * by the view through `onRowSelect`, which only the grid view (`ObjectGrid`)
+   * implements: kanban, gallery, calendar, timeline and the other view types
+   * report no selection, so the bar never draws on them. The host decides which exist (it owns the
    * folder doors and the reader's grants); absent or empty draws nothing.
    * Distinct from `bulkActions`, which name object actions.
    */
   selectionActions?: ReadonlyArray<{ id: string; label: string; onRun: (records: any[]) => void }>;
+  /**
+   * Host reset channel for the ticked rows: when this number changes the list
+   * drops its selection (the grid's rows and checkboxes). The mount value is
+   * ignored. A host moves it after an action that took the ticked rows out of
+   * the list (FF1c "Remove from folder"); an action that keeps them in (Add to
+   * folder) leaves it alone, so a reader can add the same rows to a second folder.
+   */
+  selectionResetKey?: number;
   /**
    * Fires with the view's sort after a builder edit, a header click or a
    * "reset to the view's default".
@@ -2077,6 +2087,7 @@ export const ListView = React.forwardRef<ListViewHandle, ListViewProps>(({
   onFilterChange,
   onSaveAsFolder,
   selectionActions,
+  selectionResetKey,
   onSortChange,
   onGroupingChange,
   onSearchChange,
@@ -2784,6 +2795,12 @@ export const ListView = React.forwardRef<ListViewHandle, ListViewProps>(({
 
   // Bulk action state
   const [selectedRows, setSelectedRows] = React.useState<any[]>([]);
+  const lastSelectionResetKey = React.useRef(selectionResetKey);
+  React.useEffect(() => {
+    if (selectionResetKey === lastSelectionResetKey.current) return;
+    lastSelectionResetKey.current = selectionResetKey;
+    setSelectedRows([]);
+  }, [selectionResetKey]);
 
   // Request counter for debounce — only the latest request writes data
   const fetchRequestIdRef = React.useRef(0);
@@ -8071,6 +8088,10 @@ export const ListView = React.forwardRef<ListViewHandle, ListViewProps>(({
             // own loading state only when it has nothing to draw.
             loading={calendarWindowed ? loading && data.length === 0 : loading}
             onRowSelect={setSelectedRows}
+            {...(viewComponentSchema.type === 'object-grid' && selectionResetKey !== undefined
+              // The grid's host reset channel (a React prop, never a node key).
+              ? { selectionResetSignal: selectionResetKey }
+              : {})}
             {...(paginate && serverTotal != null
               ? {
                   // Drive the flat grid's single (DataTable) pager from the
@@ -8140,7 +8161,7 @@ export const ListView = React.forwardRef<ListViewHandle, ListViewProps>(({
         >
           <CheckSquare className="h-3.5 w-3.5 text-primary shrink-0" />
           <span className="font-medium">
-            {t('console.listFolders.selection.count', { total: selectedRows.length, defaultValue: `${selectedRows.length} selected` })}
+            {t('console.listFolders.selection.count', { total: selectedRows.length, defaultValue: '{{total}} selected' })}
           </span>
           <div className="flex items-center gap-1.5 ml-3">
             {selectionActions.map((action) => (
