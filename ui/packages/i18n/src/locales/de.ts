@@ -2532,7 +2532,7 @@ const de = {
       toggleShort: "Ordner",
       collapse: "Zuklappen",
       expand: "Aufklappen",
-      readOnlyFilter: "Dieser Filter verwendet Bedingungen, die der Filter-Editor noch nicht bearbeiten kann (etwa Gruppen in Gruppen, ein NOT, ein verknüpftes Feld oder einen nicht unterstützten Operator). Er wird so angezeigt, wie er gespeichert ist, und nie geändert.",
+      readOnlyFilter: "Dieser Filter verwendet Bedingungen, die der Filter-Editor noch nicht bearbeiten kann (etwa ein verknüpftes Feld, ein NOR oder einen nicht unterstützten Operator). Er wird so angezeigt, wie er gespeichert ist, und nie geändert.",
       name: "Ordnername",
       conditions: "Bedingungen",
       needsCondition: "Fügen Sie mindestens eine vollständige Bedingung hinzu.",

@@ -23,6 +23,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  DIALOG_VIEWPORT_GUTTER,
   FilterBuilder,
   Input,
   Label,
@@ -80,7 +81,7 @@ export function ListFolderEditorDialog({ open, onOpenChange, mode, title, initia
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[640px]" data-testid="list-folder-editor-dialog" aria-describedby={undefined}>
+      <DialogContent className={`sm:max-w-[640px] ${DIALOG_VIEWPORT_GUTTER}`} data-testid="list-folder-editor-dialog" aria-describedby={undefined}>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
         </DialogHeader>

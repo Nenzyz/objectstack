@@ -15,9 +15,9 @@
  * - `not` marks `{ $not: <group> }`. `explicit` and `map` are written only by
  *   the opening fold and say which spelling a stored group had (`$and: [x]`
  *   with one member, a bare field map), so an untouched group is written back
- *   key for key. A group made in the builder carries neither and is written
- *   canonically. Each hint is checked at write time and dropped when the
- *   members no longer fit it, so the written condition is always right.
+ *   as an equivalent condition (`{ $eq: 5 }` is written `5`). A group made in the builder carries neither and is written
+ *   canonically. Each hint is checked at write time and not used when the
+ *   members no longer fit it (an `explicit` group left with one member keeps its list), so the written condition is always right.
  * - What cannot be held (a related-column path, an operator the builder lacks,
  *   `$nor`) opens as `null`: the folder is shown read-only and never rewritten.
  */
@@ -121,7 +121,10 @@ export function conditionToNestedGroup(condition: unknown): FilterBuilderRowGrou
   const rowsOf = (field: string, spec: unknown): Row[] => {
     const rules = rulesOfField(field, spec);
     if (!rules) throw new Unholdable();
-    return rules.map((r) => ({ id: nextId('r'), field: r.field, operator: r.operator, value: r.value }));
+    const rows = rules.map((r) => ({ id: nextId('r'), field: r.field, operator: r.operator, value: r.value }));
+    // A value the lowering would drop as "unfinished" ('', [], null) cannot be held: it would vanish on save.
+    if (rows.some((row) => rowCondition(row) === null)) throw new Unholdable();
+    return rows;
   };
 
   const listOf = (v: unknown): unknown[] => {
@@ -212,6 +215,8 @@ function mergeFieldMap(parts: Array<Record<string, unknown>>): Record<string, un
         out[key] = spec;
         continue;
       }
+      // Group keys never merge: two `$not` parts would fuse into one NOT over an AND of both.
+      if (GROUP_KEYS.has(key)) return null;
       // The same field twice merges only as operator records with distinct operators.
       const held = out[key];
       if (!isRecord(held) || !isRecord(spec)) return null;

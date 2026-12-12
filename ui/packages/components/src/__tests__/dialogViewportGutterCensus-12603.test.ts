@@ -345,6 +345,7 @@ const WIDE_SITES: Array<[file: string, tags: string[]]> = [
   ['packages/app-shell/src/hooks/useActionModal.tsx', ['DialogContent']],
   ['packages/app-shell/src/views/ActionParamDialog.tsx', ['DialogContent']],
   ['packages/app-shell/src/views/FlowRunner.tsx', ['DialogContent']],
+  ['packages/app-shell/src/views/ListFolderEditorDialog.tsx', ['DialogContent']],
   ['packages/app-shell/src/views/metadata-admin/CelTestRunDialog.tsx', ['DialogContent']],
   ['packages/components/src/custom/fullscreen-editor.tsx', ['DialogContent']],
   ['packages/fields/src/widgets/ImageLightbox.tsx', ['DialogContent']],

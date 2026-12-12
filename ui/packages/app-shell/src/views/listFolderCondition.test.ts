@@ -116,4 +116,30 @@ describe('FF-AC11 — the lossless at-rest fold', () => {
   it('FF1d does not widen the ViewFilter carrier: its fold still refuses a nested group', () => {
     expect(foldFilterGroupToSpecRules({ id: 'root', logic: 'and', conditions: [{ id: 'g', logic: 'or', conditions: [] }] })).toEqual({ ok: false, reason: 'nested_group' });
   });
+
+  it('M1: a second NOT group beside a map group never fuses into the first $not', () => {
+    const group = JSON.parse(JSON.stringify(conditionToBuilderGroup({ x: 1, $not: { $and: [{ a: 1 }, { b: 2 }] } })));
+    group.conditions.push({
+      id: 'g-new',
+      logic: 'or',
+      not: true,
+      conditions: [
+        { id: 'r-c', field: 'c', operator: 'equals', value: 1 },
+        { id: 'r-d', field: 'd', operator: 'equals', value: 2 },
+      ],
+    });
+    expect(builderGroupToCondition(group)).toEqual({
+      ok: true,
+      condition: { $and: [{ x: 1 }, { $not: { $and: [{ a: 1 }, { b: 2 }] } }, { $not: { $or: [{ c: 1 }, { d: 2 }] } }] },
+    });
+  });
+
+  it('M2: stored empty values open read-only, never dropped or widened on save', () => {
+    expect(conditionToBuilderGroup({ a: { $ne: '' } })).toBeNull();
+    expect(conditionToBuilderGroup({ a: '' })).toBeNull();
+    expect(conditionToBuilderGroup({ a: { $in: [] } })).toBeNull();
+    expect(conditionToBuilderGroup({ a: { $eq: null } })).toBeNull();
+    expect(conditionToBuilderGroup({ a: { $ne: null } })).toBeNull();
+    expect(conditionToBuilderGroup({ $and: [A, { $or: [B, { a: { $ne: '' } }] }] })).toBeNull();
+  });
 });

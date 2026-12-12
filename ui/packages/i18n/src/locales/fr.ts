@@ -2596,7 +2596,7 @@ const fr = {
       toggleShort: "Dossiers",
       collapse: "Réduire",
       expand: "Développer",
-      readOnlyFilter: "Ce filtre utilise des conditions que le générateur de filtres ne sait pas encore modifier (par exemple des groupes dans des groupes, un NOT, un champ lié ou un opérateur non pris en charge). Il est affiché tel qu’il est enregistré et n’est jamais modifié.",
+      readOnlyFilter: "Ce filtre utilise des conditions que le générateur de filtres ne sait pas encore modifier (par exemple un champ lié, un NOR ou un opérateur non pris en charge). Il est affiché tel qu’il est enregistré et n’est jamais modifié.",
       name: "Nom du dossier",
       conditions: "Conditions",
       needsCondition: "Ajoutez au moins une condition complète.",

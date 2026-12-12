@@ -2633,7 +2633,7 @@ const zhHant = {
       toggleShort: "資料夾",
       collapse: "摺疊",
       expand: "展開",
-      readOnlyFilter: "此篩選器使用了篩選器構建器暫時無法編輯的條件（例如巢狀的分組、NOT、關聯欄位或不支援的運算子）。它按儲存時的樣子顯示，不會被修改。",
+      readOnlyFilter: "此篩選器使用了篩選器構建器暫時無法編輯的條件（例如關聯欄位、NOR 或不支援的運算子）。它按儲存時的樣子顯示，不會被修改。",
       name: "資料夾名稱",
       conditions: "條件",
       needsCondition: "請至少新增一個完整的條件。",

@@ -2600,7 +2600,7 @@ const es = {
       toggleShort: "Carpetas",
       collapse: "Contraer",
       expand: "Expandir",
-      readOnlyFilter: "Este filtro usa condiciones que el generador de filtros aún no puede editar (por ejemplo, grupos dentro de grupos, un NOT, un campo relacionado o un operador no compatible). Se muestra tal como está guardado y nunca se modifica.",
+      readOnlyFilter: "Este filtro usa condiciones que el generador de filtros aún no puede editar (por ejemplo, un campo relacionado, un NOR o un operador no compatible). Se muestra tal como está guardado y nunca se modifica.",
       name: "Nombre de la carpeta",
       conditions: "Condiciones",
       needsCondition: "Añada al menos una condición completa.",

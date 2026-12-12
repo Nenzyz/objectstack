@@ -2595,7 +2595,7 @@ const pt = {
       toggleShort: "Pastas",
       collapse: "Recolher",
       expand: "Expandir",
-      readOnlyFilter: "Este filtro usa condições que o construtor de filtros ainda não consegue editar (por exemplo, grupos dentro de grupos, um NOT, um campo relacionado ou um operador sem suporte). Ele é exibido como está salvo e nunca é alterado.",
+      readOnlyFilter: "Este filtro usa condições que o construtor de filtros ainda não consegue editar (por exemplo, um campo relacionado, um NOR ou um operador sem suporte). Ele é exibido como está salvo e nunca é alterado.",
       name: "Nome da pasta",
       conditions: "Condições",
       needsCondition: "Adicione pelo menos uma condição completa.",
