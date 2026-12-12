@@ -458,7 +458,7 @@
           "status": "live",
           "verifiedAt": "2026-12-12",
           "evidenceScope": "in-repo",
-          "evidence": "packages/plugins/plugin-sharing/src/list-folder-service.ts#declaredOf (`...(d.def.view_config ? { view_config: d.def.view_config } : {})` — columns and sort the console applies when the folder opens)",
+          "evidence": "packages/plugins/plugin-sharing/src/list-folder-service.ts#declaredOf (`...(d.def.view_config ? { view_config: d.def.view_config } : {})` — carried and stored)",
           "note": "Columns and sort only; grouping stays a list-view concern (ADR-0159 O4).",
           "children": {
             "columns": {

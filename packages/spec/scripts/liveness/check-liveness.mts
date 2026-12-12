@@ -168,7 +168,7 @@
 
 process.env.OS_EAGER_SCHEMAS = '1';
 
-import { readFileSync, existsSync, readdirSync } from 'node:fs';
+import { readFileSync, existsSync, readdirSync, writeSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, resolve } from 'node:path';
 import {
@@ -256,6 +256,26 @@ import {
   type StateCountsTotal,
 } from './readme-table.mts';
 import { readTextShardDir } from '../lib/sharded-artifacts';
+
+
+/**
+ * Write to stdout synchronously, in full. `process.stdout.write` followed by
+ * `process.exit` drops whatever the pipe has not yet taken (a macOS pipe holds
+ * about 64 KB), cutting a large `--json` report short. A pipe can also answer
+ * EAGAIN when full, so wait and retry rather than lose the tail.
+ */
+function writeStdoutSync(text: string): void {
+  const buf = Buffer.from(text);
+  let off = 0;
+  while (off < buf.length) {
+    try {
+      off += writeSync(1, buf, off, buf.length - off);
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== 'EAGAIN') throw e;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5);
+    }
+  }
+}
 
 const here = dirname(fileURLToPath(import.meta.url));
 const specRoot = resolve(here, '../..'); // packages/spec
@@ -710,7 +730,7 @@ if (dumpIdx !== -1) {
       rows.push({ prop: key, container: !!cs, marker: markerStatus(description) || '' });
     }
   }
-  process.stdout.write(JSON.stringify(rows, null, 2) + '\n');
+  writeStdoutSync(JSON.stringify(rows, null, 2) + '\n');
   process.exit(0);
 }
 
@@ -1561,7 +1581,7 @@ const failed =
   report.unknownStatus.length > 0 ||
   report.countsTotalErrors.length > 0;
 if (asJson) {
-  process.stdout.write(JSON.stringify(report, null, 2) + '\n');
+  writeStdoutSync(JSON.stringify(report, null, 2) + '\n');
 } else {
   console.log('Spec liveness gate (registry-rooted) — governed types:', GOVERNED.join(', '));
   for (const [t, v] of Object.entries<any>(report.types)) {

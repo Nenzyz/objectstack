@@ -120,6 +120,7 @@ export const ListFoldersSchema = lazySchema(() => z.record(z.string(), ListFolde
 
 export type ListFolder = z.infer<typeof ListFolderSchema>;
 export type ListFolderAccessEntry = z.infer<typeof ListFolderAccessEntrySchema>;
+export type ListFolderViewConfig = z.infer<typeof ListFolderViewConfigSchema>;
 export type ListFolders = Record<string, ListFolder>;
 
 const DECLARED_PREFIX = 'pkg:';

@@ -359,6 +359,8 @@ export interface ListFoldersApi {
   status: ListFoldersStatus;
   folders: ListFolder[];
   reload: () => void;
+  /** Start the read of a `lazy` hook (a no-op once started, or when not lazy). */
+  load: () => void;
   /** Create a dynamic folder; resolves its id. */
   create: (input: NewFolderInput) => Promise<string | undefined>;
   /** Create a static folder (hand-picked records, no filter); resolves its id. */
@@ -391,23 +393,25 @@ export function useListFolders({
   dataSource,
   objectName,
   userId,
-  deferMs = 0,
+  lazy = false,
 }: {
   dataSource: DataSource;
   objectName: string | undefined;
   userId: string | undefined;
   /**
-   * Start the read this many ms after mount instead of at once, and drop it if the host
-   * unmounts first. A host whose first paint is a pinned request budget (the record page,
-   * objectstack#28470 / #27627 / #28737: one open is one request) reads the folders only
-   * after that open has settled, so the folder tree is never part of the open itself.
+   * Read nothing until `load()` is called. A host whose first paint is a pinned request
+   * budget (the record page, objectstack#28470 / #27627 / #28737: one open is one request)
+   * loads the folders when the reader opens the overflow menu that offers them, so the
+   * folder tree is never part of the open itself. After `load()`, a write's `reload()`
+   * reads again at once.
    */
-  deferMs?: number;
+  lazy?: boolean;
 }): ListFoldersApi {
   const enabled = !!objectName && !!userId;
   const [generation, setGeneration] = useState(0);
+  const [loadRequested, setLoadRequested] = useState(!lazy);
   const scopeKey = enabled ? JSON.stringify([objectName, userId]) : '';
-  const readKey = enabled ? JSON.stringify([objectName, userId, generation]) : '';
+  const readKey = enabled && loadRequested ? JSON.stringify([objectName, userId, generation]) : '';
   const [read, setRead] = useState<{ scope: string; status: 'ready' | 'refused'; folders: ListFolder[] }>({
     scope: '',
     status: 'ready',
@@ -434,16 +438,9 @@ export function useListFolders({
         if (!cancelled) setRead({ scope: scopeKey, status: 'refused', folders: [] });
       }
     };
-    if (deferMs <= 0) {
-      void start();
-      return () => {
-        cancelled = true;
-      };
-    }
-    const timer = setTimeout(() => void start(), deferMs);
+    void start();
     return () => {
       cancelled = true;
-      clearTimeout(timer);
     };
     // `readKey` carries every input the read is keyed on.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -452,6 +449,7 @@ export function useListFolders({
   const status: ListFoldersStatus = !enabled ? 'off' : read.scope === scopeKey ? read.status : 'loading';
   const folders = status === 'ready' ? read.folders : NO_FOLDERS;
   const reload = useCallback(() => setGeneration((g) => g + 1), []);
+  const load = useCallback(() => setLoadRequested(true), []);
 
   const door = useCallback(
     async (path: string, init: { method: string; body?: unknown }) => {
@@ -547,6 +545,7 @@ export function useListFolders({
     status,
     folders,
     reload,
+    load,
     create,
     createStatic,
     addMembers: (folderId, recordIds) => memberWrite(folderId, 'add', recordIds),

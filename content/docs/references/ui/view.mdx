@@ -1764,6 +1764,7 @@ Tab configuration for multi-tab view interface
 | **form** | `{ type?: Enum<'simple' \| 'tabbed' \| 'wizard'>; layout?: Enum<'vertical' \| 'horizontal'>; columns?: integer; title?: string; … }` | optional |  |
 | **listViews** | `Record<string, { name?: string; label?: string \| Record<string, string>; type?: Enum<'grid' \| 'kanban' \| 'gallery' \| 'calendar' \| 'timeline' \| 'gantt' \| 'map' \| …>; data?: object \| object \| object; … }>` | optional | Additional named list views (views mode — dropdown userFilters allowed, no tabs; ADR-0047) |
 | **formViews** | `Record<string, { type?: Enum<'simple' \| 'tabbed' \| 'wizard'>; layout?: Enum<'vertical' \| 'horizontal'>; columns?: integer; title?: string; … }>` | optional | Additional named form views |
+| **listFolders** | `Record<string, { label: string \| Record<string, string>; description?: string; parent?: string; kind?: Enum<'dynamic' \| 'static'>; … }>` | optional | Predefined list folders of this object (ADR-0159): a record keyed by folder key; each folder is a saved filter (dynamic) or a hand-picked list (static), shared by `access`, never written as a row. |
 | **protection** | `{ lock: Enum<'none' \| 'no-overlay' \| 'no-delete' \| 'full'>; reason: string; docsUrl?: string }` | optional | Package author protection block — lock policy for this view. |
 | **_lock** | `Enum<'none' \| 'no-overlay' \| 'no-delete' \| 'full'>` | optional | Item-level lock — controls overlay & delete (ADR-0010). |
 | **_lockReason** | `string` | optional | Human-readable reason shown when a write is refused by _lock. |
@@ -1932,6 +1933,19 @@ Tab configuration for multi-tab view interface
 | **submitBehavior** | `{ kind: 'thank-you'; title?: string; message?: string } \| { kind: 'redirect'; url: string; delayMs?: integer } \| { kind: 'continue' } \| { kind: 'next-record' }` | optional | Post-submit behavior. On the `redirect` arm, `url` is relative-only and interpolates only declared record fields as `{{record.field_name}}`, URL-escaped. |
 | **buttons** | `{ submit?: object; cancel?: object }` | optional | Form action-button visibility & labels; folded onto the flat renderer props by ObjectUI ObjectForm. |
 | **defaults** | `Record<string, any>` | optional | Initial field values for create-mode forms (folded into ObjectUI ObjectForm initial values;). |
+
+### Nested Shape: `View.listFolders[string]`
+
+| Property | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| **label** | `string \| Record<string, string>` | ✅ | The folder name; translatable through the package bundle. |
+| **description** | `string` | optional |  |
+| **parent** | `string` | optional | The key of another folder of the same object. A tree is a grouping: selecting a parent applies only its own condition. |
+| **kind** | `Enum<'dynamic' \| 'static'>` | optional (default: `"dynamic"`) | `dynamic`: a saved filter, evaluated at read time. `static`: hand-picked records (ships empty). |
+| **filter** | `any` | optional | A FilterCondition, nesting to any depth. Required for `dynamic`, refused for `static`. |
+| **view_config** | `{ columns?: string[]; sort?: object[] }` | optional |  |
+| **access** | `{ principal_type: Enum<'user' \| 'team' \| 'business_unit' \| 'unit_and_subordinates' \| 'position'>; principal: string; access: Enum<'read' \| 'edit'> }[]` | optional | Absent: `read` for every member of the organization. |
+| **favorite** | `boolean` | optional | Starred by default, until the user unstars it. |
 
 ### Nested Shape: `View.protection`
 

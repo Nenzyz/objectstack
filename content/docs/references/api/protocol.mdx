@@ -1914,6 +1914,7 @@ The published metadata item body, opaque by ruling (1C). Shape is the item's own
 | **form** | `{ type?: Enum<'simple' \| 'tabbed' \| 'wizard'>; layout?: Enum<'vertical' \| 'horizontal'>; columns?: integer; title?: string; … }` | optional |  |
 | **listViews** | `Record<string, { name?: string; label?: string \| Record<string, string>; type?: Enum<'grid' \| 'kanban' \| 'gallery' \| 'calendar' \| 'timeline' \| 'gantt' \| 'map' \| …>; data?: object \| object \| object; … }>` | optional | Additional named list views (views mode — dropdown userFilters allowed, no tabs; ADR-0047) |
 | **formViews** | `Record<string, { type?: Enum<'simple' \| 'tabbed' \| 'wizard'>; layout?: Enum<'vertical' \| 'horizontal'>; columns?: integer; title?: string; … }>` | optional | Additional named form views |
+| **listFolders** | `Record<string, { label: string \| Record<string, string>; description?: string; parent?: string; kind?: Enum<'dynamic' \| 'static'>; … }>` | optional | Predefined list folders of this object (ADR-0159): a record keyed by folder key; each folder is a saved filter (dynamic) or a hand-picked list (static), shared by `access`, never written as a row. |
 | **protection** | `{ lock: Enum<'none' \| 'no-overlay' \| 'no-delete' \| 'full'>; reason: string; docsUrl?: string }` | optional | Package author protection block — lock policy for this view. |
 | **_lock** | `Enum<'none' \| 'no-overlay' \| 'no-delete' \| 'full'>` | optional | Item-level lock — controls overlay & delete (ADR-0010). |
 | **_lockReason** | `string` | optional | Human-readable reason shown when a write is refused by _lock. |
@@ -2082,6 +2083,19 @@ The published metadata item body, opaque by ruling (1C). Shape is the item's own
 | **submitBehavior** | `{ kind: 'thank-you'; title?: string; message?: string } \| { kind: 'redirect'; url: string; delayMs?: integer } \| { kind: 'continue' } \| { kind: 'next-record' }` | optional | Post-submit behavior. On the `redirect` arm, `url` is relative-only and interpolates only declared record fields as `{{record.field_name}}`, URL-escaped. |
 | **buttons** | `{ submit?: object; cancel?: object }` | optional | Form action-button visibility & labels; folded onto the flat renderer props by ObjectUI ObjectForm. |
 | **defaults** | `Record<string, any>` | optional | Initial field values for create-mode forms (folded into ObjectUI ObjectForm initial values;). |
+
+### Nested Shape: `GetUiViewResponse.listFolders[string]`
+
+| Property | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| **label** | `string \| Record<string, string>` | ✅ | The folder name; translatable through the package bundle. |
+| **description** | `string` | optional |  |
+| **parent** | `string` | optional | The key of another folder of the same object. A tree is a grouping: selecting a parent applies only its own condition. |
+| **kind** | `Enum<'dynamic' \| 'static'>` | optional (default: `"dynamic"`) | `dynamic`: a saved filter, evaluated at read time. `static`: hand-picked records (ships empty). |
+| **filter** | `any` | optional | A FilterCondition, nesting to any depth. Required for `dynamic`, refused for `static`. |
+| **view_config** | `{ columns?: string[]; sort?: object[] }` | optional |  |
+| **access** | `{ principal_type: Enum<'user' \| 'team' \| 'business_unit' \| 'unit_and_subordinates' \| 'position'>; principal: string; access: Enum<'read' \| 'edit'> }[]` | optional | Absent: `read` for every member of the organization. |
+| **favorite** | `boolean` | optional | Starred by default, until the user unstars it. |
 
 ### Nested Shape: `GetUiViewResponse.protection`
 
@@ -2347,6 +2361,7 @@ Install package response
 | **member** | `string` | optional | The bundle member this draft is, for a metadata type whose identity is a pair (today only `email_template`, identified by `(name, locale)`): its discriminator value (`zh-CN`), and the canonical member spelled out (`en-US`). Present on every draft of such a type, so two members of one name are two entries; absent for a type whose identity is its name alone. Pass it back as the by-name doors' `member` selector (`?member=`) to read, publish or discard this draft. |
 | **label** | `string \| Record<string, string> \| null` | ✅ | The draft body's own top-level `label`, as authored: a plain string or an inline locale map (`I18nLabel`), resolved by the reader. `null` when the body declares none, or none this shape admits — never the item name standing in for it. |
 | **packageId** | `string \| null` | ✅ | Package the draft is bound to, `null` for a package-less draft. |
+| **overridesPackage** | `string` | optional | The package the draft declares it overrides (`overrides.package` of its body): for a draft held in an App's customization pair, the member package whose item it edits. Absent when the body declares none. |
 | **updatedAt** | `string \| null` | ✅ | Last-touch timestamp of the draft row (ISO-8601 string), `null` when the row recorded none. |
 | **updatedBy** | `string \| null` | ✅ | Who last touched the draft, `null` when the row recorded none. |
 
@@ -2661,6 +2676,7 @@ The authoring surface of a metadata write. Closed: `copilot` is an AI assistant'
 
 | Property | Type | Required | Description |
 | :--- | :--- | :--- | :--- |
+| **holdsPackage** | `string` | optional | The package route the publish is made from, when the package is an App's shared customization pair: only the drafts that route holds are published, those that declare this package as the one they override (`overrides.package`) or declare none. The others stay pending. Absent: every draft of the package. |
 | **message** | `string` | optional | The author's change note (ADR-0146 D1). The package commit records it, and so does every item history row this publish writes, as `change_note` (read back as each history event's `message`). Absent or empty, those rows record the sentence naming the package instead. |
 | **backfill** | `{ object: string; field: string }[]` | optional | Opt-in: fields this publish adds whose literal `defaultValue` is written into the object's existing rows once the drafts are live, as the signed-in caller. Absent or `[]`, no row is touched. Each entry names an object and a field and nothing else, and names it once. The whole request is refused `400 VALIDATION_ERROR` before anything is published when an entry is malformed, repeated, or names a field that is not new in this publish or declares no literal default; `backfillApplied` in the response reports the rows written per field. |
 

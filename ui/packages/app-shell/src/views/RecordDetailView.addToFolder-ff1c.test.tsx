@@ -130,16 +130,18 @@ async function mountRecordPage() {
   );
   await waitFor(() => expect(dataSource.findOne).toHaveBeenCalled());
   await waitFor(() => expect(document.querySelector('[role="toolbar"]')).toBeTruthy());
-  // The folders are read once; let them land before the overflow is read.
-  // The page reads them after the open has settled (`deferMs`), not as part of it.
-  await waitFor(() => expect(server.calls.some((c) => c.method === 'GET' && /list-folders\?/.test(c.url))).toBe(true), { timeout: 4000 });
   await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
 }
+
+const folderGets = () => server.calls.filter((c) => c.method === 'GET' && /list-folders\?/.test(c.url));
 
 async function openOverflow(): Promise<string[]> {
   const trigger = screen.getByRole('button', { name: 'More actions' });
   fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false, pointerType: 'mouse' });
   await waitFor(() => expect(screen.getByRole('menu')).toBeInTheDocument());
+  // The folders are read when the overflow opens; the entry joins the open menu.
+  await waitFor(() => expect(folderGets().length).toBeGreaterThan(0));
+  await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
   return screen.getAllByRole('menuitem').map((el) => (el.textContent ?? '').trim());
 }
 
@@ -174,6 +176,13 @@ afterEach(() => {
 });
 
 describe('record page: Add to folder (FF-AC9, one record)', () => {
+  it('reads no folders on mount, and exactly once when the overflow opens', async () => {
+    await mountRecordPage();
+    expect(folderGets()).toHaveLength(0);
+    await openOverflow();
+    expect(folderGets()).toHaveLength(1);
+  });
+
   it('is in the overflow when the reader has an editable static folder, and POSTs [recordId] from the picker', async () => {
     await mountRecordPage();
     const items = await openOverflow();

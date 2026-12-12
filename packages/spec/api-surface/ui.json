@@ -286,6 +286,7 @@
     "ListFolderKind (type)",
     "ListFolderPrincipalType (type)",
     "ListFolderSchema (const)",
+    "ListFolderViewConfig (type)",
     "ListFolderViewConfigSchema (const)",
     "ListFolders (type)",
     "ListFoldersSchema (const)",

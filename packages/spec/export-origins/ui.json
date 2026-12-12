@@ -280,6 +280,7 @@
     "ListFolderKind": "src/ui/list-folder.zod.ts#ListFolderKind (type)",
     "ListFolderPrincipalType": "src/ui/list-folder.zod.ts#ListFolderPrincipalType (type)",
     "ListFolderSchema": "src/ui/list-folder.zod.ts#ListFolderSchema (const)",
+    "ListFolderViewConfig": "src/ui/list-folder.zod.ts#ListFolderViewConfig (type)",
     "ListFolderViewConfigSchema": "src/ui/list-folder.zod.ts#ListFolderViewConfigSchema (const)",
     "ListFolders": "src/ui/list-folder.zod.ts#ListFolders (type)",
     "ListFoldersSchema": "src/ui/list-folder.zod.ts#ListFoldersSchema (const)",

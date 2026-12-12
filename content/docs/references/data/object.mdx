@@ -601,6 +601,7 @@ const result = ApiMethod.parse(data);
 | **description** | `string` | optional | Override description for the extended object |
 | **validations** | `any[]` | optional | Additional validation rules to merge into the target object |
 | **indexes** | `{ name?: string; fields: string[]; unique?: false \| 'global' \| 'organization' }[]` | optional | Additional indexes to merge into the target object |
+| **enable** | `{ files?: true }` | optional | Additive capability flags: only `files: true` (enable the Attachments panel). |
 | **priority** | `integer` | optional (default: `200`) | Merge priority (higher = applied later) |
 
 ### Nested Shape: `ObjectExtension.fields[string]`

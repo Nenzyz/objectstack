@@ -1,0 +1,105 @@
+---
+title: List Folder schema — UI Protocol reference
+navTitle: List Folder
+description: "listFolders — the predefined list folders a package declares for one object, keyed per object beside listViews on the view container."
+---
+
+{/* ⚠️  AUTO-GENERATED — DO NOT EDIT. Run build-docs.ts to regenerate. Hand-written docs live in the module folders under content/docs/. */}
+
+[ADR-0159 D4] `listFolders` — the predefined list folders a package declares
+for one object, keyed per object beside `listViews` on the view container.
+
+A declared folder is metadata, not a row (D5): the folder service reads it
+from the registry and serves it with the caller's own `sys_list_folder`
+rows. Its filter is a `FilterCondition`, which nests to any depth
+(`$and` / `$or` / `$not`), so a package may declare a nested folder without
+the console's filter builder knowing how to draw one (D8).
+
+What this module judges is what the declaration alone can say: the key
+grammar, kind against filter, the parent chain (same object, exists, no
+cycle), and the access list's shape. What it cannot judge — that the filter's
+fields exist on the object, that an operator suits a field's type — needs the
+object, and is the loader's (`@objectstack/plugin-sharing`'s folder
+validation), which names the offending field.
+
+<Callout type="info">
+**Source:** `packages/spec/src/ui/list-folder.zod.ts`
+</Callout>
+
+## TypeScript Usage
+
+```typescript
+import { ListFolderSchema, ListFolderAccessEntrySchema, ListFolderViewConfigSchema, ListFoldersSchema } from '@objectstack/spec/ui';
+import type { ListFolder, ListFolderAccessEntry, ListFolderViewConfig, ListFolders } from '@objectstack/spec/ui';
+
+// Validate data
+const result = ListFolderSchema.parse(data);
+```
+
+---
+
+## ListFolder
+
+### Properties
+
+| Property | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| **label** | `string \| Record<string, string>` | ✅ | The folder name; translatable through the package bundle. |
+| **description** | `string` | optional |  |
+| **parent** | `string` | optional | The key of another folder of the same object. A tree is a grouping: selecting a parent applies only its own condition. |
+| **kind** | `Enum<'dynamic' \| 'static'>` | optional (default: `"dynamic"`) | `dynamic`: a saved filter, evaluated at read time. `static`: hand-picked records (ships empty). |
+| **filter** | `any` | optional | A FilterCondition, nesting to any depth. Required for `dynamic`, refused for `static`. |
+| **view_config** | `{ columns?: string[]; sort?: object[] }` | optional |  |
+| **access** | `{ principal_type: Enum<'user' \| 'team' \| 'business_unit' \| 'unit_and_subordinates' \| 'position'>; principal: string; access: Enum<'read' \| 'edit'> }[]` | optional | Absent: `read` for every member of the organization. |
+| **favorite** | `boolean` | optional | Starred by default, until the user unstars it. |
+
+### Nested Shape: `ListFolder.view_config`
+
+| Property | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| **columns** | `string[]` | optional | Fields shown, in order. |
+| **sort** | `{ field: string; order: Enum<'asc' \| 'desc'> }[]` | optional | Sort clauses, in order. |
+
+### Nested Shape: `ListFolder.access[number]`
+
+| Property | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| **principal_type** | `Enum<'user' \| 'team' \| 'business_unit' \| 'unit_and_subordinates' \| 'position'>` | ✅ | Who the grant names. `unit_and_subordinates` is a business unit and its whole subtree. |
+| **principal** | `string` | ✅ | The principal: a user id, a team id, a business-unit id, a position name. |
+| **access** | `Enum<'read' \| 'edit'>` | ✅ | `read` lists the folder; `edit` also renames, re-filters and moves a user folder. A declared folder is never edited by a grant; `edit` on it means member edits of a static folder only. |
+
+
+---
+
+## ListFolderAccessEntry
+
+### Properties
+
+| Property | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| **principal_type** | `Enum<'user' \| 'team' \| 'business_unit' \| 'unit_and_subordinates' \| 'position'>` | ✅ | Who the grant names. `unit_and_subordinates` is a business unit and its whole subtree. |
+| **principal** | `string` | ✅ | The principal: a user id, a team id, a business-unit id, a position name. |
+| **access** | `Enum<'read' \| 'edit'>` | ✅ | `read` lists the folder; `edit` also renames, re-filters and moves a user folder. A declared folder is never edited by a grant; `edit` on it means member edits of a static folder only. |
+
+
+---
+
+## ListFolderViewConfig
+
+### Properties
+
+| Property | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| **columns** | `string[]` | optional | Fields shown, in order. |
+| **sort** | `{ field: string; order: Enum<'asc' \| 'desc'> }[]` | optional | Sort clauses, in order. |
+
+
+---
+
+## ListFolders
+
+**Type:** `Record<string, any> & { $and?: any[]; $or?: any[]; $not?: any }`
+
+
+---
+

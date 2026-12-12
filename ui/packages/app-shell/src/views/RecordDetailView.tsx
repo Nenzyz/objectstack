@@ -855,9 +855,6 @@ function readableRow<T>(
   return row;
 }
 
-/** How long after the record page mounts its folder list is read (see `useListFolders`'s `deferMs`). */
-const RECORD_FOLDERS_DEFER_MS = 1500;
-
 export function RecordDetailView({ dataSource, objects, onEdit, objectNameOverride, recordIdOverride, embedded }: RecordDetailViewProps) {
 
   const params = useParams<{
@@ -972,9 +969,23 @@ export function RecordDetailView({ dataSource, objects, onEdit, objectNameOverri
   const { addRecentItem } = useRecentItems();
   // "Add to folder" (ADR-0159 D6, FF-AC9): the reader's static folders of this
   // object. With none that take members (or no folders at all) the entry is absent.
-  // Read after the open has settled (`deferMs`), never as part of it: one record open
-  // is one request (objectstack#28470, #27627, #28737).
-  const recordFolders = useListFolders({ dataSource, objectName, userId: user?.id, deferMs: RECORD_FOLDERS_DEFER_MS });
+  // Read when the reader opens the header's ⋯ overflow (`lazy`, `onOverflowOpen`), never
+  // as part of the open: one record open is one request (objectstack#28470, #27627, #28737).
+  const recordFolders = useListFolders({ dataSource, objectName, userId: user?.id, lazy: true });
+  const loadRecordFolders = recordFolders.load;
+  const onOverflowOpenCapture = useCallback(
+    (e: React.SyntheticEvent) => {
+      const target = e.target as Element | null;
+      const trigger = target?.closest?.('[role="toolbar"] button[aria-haspopup="menu"]');
+      if (!trigger) return;
+      if (e.type === 'keydown') {
+        const key = (e as React.KeyboardEvent).key;
+        if (key !== 'Enter' && key !== ' ' && key !== 'ArrowDown') return;
+      }
+      loadRecordFolders();
+    },
+    [loadRecordFolders],
+  );
   const folderTargets = useMemo(() => memberTargets(recordFolders.folders), [recordFolders.folders]);
   const addIdsToFolder = useAddRecordsToFolder(recordFolders, 'RecordDetailView');
   const [addToFolderOpen, setAddToFolderOpen] = useState(false);
@@ -5285,7 +5296,7 @@ export function RecordDetailView({ dataSource, objects, onEdit, objectNameOverri
   );
 
   const pageTree = (
-    <div ref={setPageRootEl} className="h-full bg-background overflow-hidden flex flex-col relative" data-record-page-root="">
+    <div ref={setPageRootEl} className="h-full bg-background overflow-hidden flex flex-col relative" data-record-page-root="" onPointerDownCapture={onOverflowOpenCapture} onKeyDownCapture={onOverflowOpenCapture}>
       {pageBar}
       {/* In a pane, the record's ⊟ goes into the pane's own top bar. */}
       {embedded && paneBar && <RecordPaneBarToggles>{panelToggles}</RecordPaneBarToggles>}
