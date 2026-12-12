@@ -12,6 +12,7 @@ import { ptBRMetadataForms } from '../apps/translations/pt-BR.metadata-forms.gen
 import { ruMetadataForms } from '../apps/translations/ru.metadata-forms.generated.js';
 import { deMetadataForms } from '../apps/translations/de.metadata-forms.generated.js';
 import { koMetadataForms } from '../apps/translations/ko.metadata-forms.generated.js';
+import { ukMetadataForms } from '../apps/translations/uk.metadata-forms.generated.js';
 import { zhCNGeneratedSourceHashes } from '../apps/translations/zh-CN.source-hashes.generated.js';
 import { jaJPGeneratedSourceHashes } from '../apps/translations/ja-JP.source-hashes.generated.js';
 import { esESGeneratedSourceHashes } from '../apps/translations/es-ES.source-hashes.generated.js';
@@ -22,6 +23,7 @@ import { ptBRGeneratedSourceHashes } from '../apps/translations/pt-BR.source-has
 import { ruGeneratedSourceHashes } from '../apps/translations/ru.source-hashes.generated.js';
 import { deGeneratedSourceHashes } from '../apps/translations/de.source-hashes.generated.js';
 import { koGeneratedSourceHashes } from '../apps/translations/ko.source-hashes.generated.js';
+import { ukGeneratedSourceHashes } from '../apps/translations/uk.source-hashes.generated.js';
 import { withSourceFallback } from '../apps/translations/source-hash.js';
 
 /** The source bundle the translated locales are judged against — `en` is a copy of it. */
@@ -64,4 +66,5 @@ export const MetadataFormsTranslations: TranslationBundle = {
   ru: withSourceFallback({ metadataForms: ruMetadataForms }, enSource, undefined, ruGeneratedSourceHashes),
   de: withSourceFallback({ metadataForms: deMetadataForms }, enSource, undefined, deGeneratedSourceHashes),
   ko: withSourceFallback({ metadataForms: koMetadataForms }, enSource, undefined, koGeneratedSourceHashes),
+  uk: withSourceFallback({ metadataForms: ukMetadataForms }, enSource, undefined, ukGeneratedSourceHashes),
 };

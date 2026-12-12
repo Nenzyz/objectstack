@@ -1047,6 +1047,10 @@ export const ObjectFormSchema = BaseSchema.extend({
   // refused here as the spec refuses it. The TS twin takes the same members.
   contentLayout: stripImportedDefaults(SpecObjectFormPropsSchema).shape.contentLayout,
   confirmOnDiscard: stripImportedDefaults(SpecObjectFormPropsSchema).shape.confirmOnDiscard,
+  stickyActions: z.boolean().optional()
+    .describe('Page hosts: pin the action row to the viewport bottom at every viewport; forwarded to the form renderer'),
+  validationMode: z.enum(['onSubmit', 'onBlur', 'onChange', 'onTouched', 'all']).optional()
+    .describe('When the form renderer validates; record hosts default to onTouched, the renderer to onSubmit'),
   mobile: z.looseObject({
     stickyActions: z.boolean().optional().describe('Pin Submit/Cancel to the bottom of the viewport on mobile'),
     stepper: z.union([z.boolean(), z.literal('auto')]).optional().describe('One-field-at-a-time stepper on small screens: true, false or auto'),
@@ -1119,6 +1123,9 @@ export const ObjectFormSchema = BaseSchema.extend({
   //                     the channel. `'retired'` would still be false: the read
   //                     and the call are both there.
   onCancel: handlerKeyRefusal('onCancel', 'runtime-slot', 'Cancel handler'),
+  // Page-host hand-off: `ObjectForm` calls it when the form flips between pristine and edited;
+  // `RecordFormPage` registers its unsaved-edits leave guard through it.
+  onDirtyChange: handlerKeyRefusal('onDirtyChange', 'runtime-slot', 'Dirty-state change handler'),
   onError: handlerKeyRefusal('onError', 'runtime-slot', 'Submit error handler'),
   onOpenChange: handlerKeyRefusal('onOpenChange', 'runtime-slot', 'Modal/drawer open-state handler'),
   onStepChange: handlerKeyRefusal('onStepChange', 'runtime-slot', 'Wizard step change handler'),

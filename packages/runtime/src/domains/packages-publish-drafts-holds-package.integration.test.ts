@@ -31,7 +31,6 @@ const PKG = 'com.notes.app';
 const PLATFORM_PKG = '@objectstack/platform-objects';
 /** The object the published views bind to; the build probe reads it (see the list-commits suite). */
 const UNBOUND_PROBE_OBJECT = 'anything';
-const DEFAULT_NOTE = `publish app package '${PKG}'`;
 
 let cleanup: Array<() => void> = [];
 let noise: ExpectedReadRefusalCapture | null = null;
@@ -109,22 +108,6 @@ const caller = (userId: string) => ({
     request: {},
     executionContext: { userId, systemPermissions: ['manage_metadata', 'studio.access'] },
 }) as any;
-
-/** Publish through the door and return the history rows and commit rows this publish wrote. */
-async function publish(env: Awaited<ReturnType<typeof boot>>, body: Record<string, unknown>, userId = 'u_alice') {
-    const seqBefore = Math.max(
-        0,
-        ...((await env.engine.find('sys_metadata_history', { where: {} })) as any[]).map((r) => Number(r.event_seq)),
-    );
-    const result = await env.dispatcher.handlePackages(`/${PKG}/publish-drafts`, 'POST', body, {}, caller(userId));
-    expect(result.response?.status).toBe(200);
-    const data: any = (result.response as any)?.body?.data;
-    expect(data?.outcome).toBe('published');
-    const history = ((await env.engine.find('sys_metadata_history', { where: {} })) as any[])
-        .filter((r) => Number(r.event_seq) > seqBefore);
-    const commits = (await env.engine.find('sys_metadata_commit', { where: { package_id: PKG } })) as any[];
-    return { data, history, commit: commits.find((c) => c.id === data.commitId) };
-}
 
 
 describe('publish-drafts holdsPackage', () => {

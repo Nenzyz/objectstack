@@ -124,7 +124,7 @@ export const SysAuditLogDataset = defineDataset({
       description:
         'The user who performed the audited action; entries the platform writes itself are grouped under System.',
       synonyms: ['操作人', '操作者', '执行人', '操作用户', 'actor', 'performed by', 'acting user'],
-      nullLabel: { en: 'System', 'zh-CN': '系统', 'ja-JP': 'システム', 'es-ES': 'Sistema', 'zh-Hant': '系統', ar: 'النظام', fr: 'Système', 'pt-BR': 'Sistema', ru: 'Система', de: 'System', ko: '시스템' },
+      nullLabel: { en: 'System', 'zh-CN': '系统', 'ja-JP': 'システム', 'es-ES': 'Sistema', 'zh-Hant': '系統', ar: 'النظام', fr: 'Système', 'pt-BR': 'Sistema', ru: 'Система', de: 'System', ko: '시스템', uk: 'Система' },
     },
   ],
   measures: [{

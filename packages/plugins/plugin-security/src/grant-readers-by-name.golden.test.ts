@@ -369,7 +369,7 @@ const SINGLE: unknown = {
         permissions: ['member_default', 'organization_admin_no_bypass'],
         positions: ['everyone', 'org_owner'],
         posture: 'TENANT_ADMIN',
-        systemPermissions: ['manage_connector_connections', 'manage_mailboxes', 'manage_org_users', 'setup.access', 'setup.write'],
+        systemPermissions: ['manage_connector_connections', 'manage_list_folders', 'manage_mailboxes', 'manage_org_users', 'setup.access', 'setup.write'],
         tabPermissions: null,
       },
       reconcile: { action: 'noop' },
@@ -384,6 +384,7 @@ const SINGLE: unknown = {
         posture: 'PLATFORM_ADMIN',
         systemPermissions: [
           'manage_connector_connections',
+          'manage_list_folders',
           'manage_mailboxes',
           'manage_metadata',
           'manage_platform_settings',
@@ -462,7 +463,7 @@ const WALLED: unknown = {
         permissions: ['member_default', 'organization_admin'],
         positions: ['everyone', 'org_owner'],
         posture: 'TENANT_ADMIN',
-        systemPermissions: ['manage_connector_connections', 'manage_mailboxes', 'manage_org_users', 'setup.access', 'setup.write'],
+        systemPermissions: ['manage_connector_connections', 'manage_list_folders', 'manage_mailboxes', 'manage_org_users', 'setup.access', 'setup.write'],
         tabPermissions: null,
       },
       reconcile: { action: 'noop' },
@@ -477,6 +478,7 @@ const WALLED: unknown = {
         posture: 'PLATFORM_ADMIN',
         systemPermissions: [
           'manage_connector_connections',
+          'manage_list_folders',
           'manage_mailboxes',
           'manage_metadata',
           'manage_platform_settings',

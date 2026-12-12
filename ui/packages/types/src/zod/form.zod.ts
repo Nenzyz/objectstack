@@ -1349,6 +1349,8 @@ export const FormSchema = BaseSchema.extend({
   // node in code.
   mobileStickyActions: z.boolean().optional()
     .describe('Pin the Submit/Cancel row to the bottom of small viewports; no-op on desktop'),
+  stickyActions: z.boolean().optional()
+    .describe('Pin the Submit/Cancel row to the viewport bottom at every viewport (page hosts)'),
   fieldContainerClass: z.string().optional().describe('Field container CSS classes'),
   fieldTabs: z.array(FormFieldTabEntrySchema).optional()
     .describe('Tabbed field layout: each tab claims a subset of fields by name, inside one form'),

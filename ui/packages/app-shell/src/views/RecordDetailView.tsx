@@ -855,6 +855,9 @@ function readableRow<T>(
   return row;
 }
 
+/** How long after the record page mounts its folder list is read (see `useListFolders`'s `deferMs`). */
+const RECORD_FOLDERS_DEFER_MS = 1500;
+
 export function RecordDetailView({ dataSource, objects, onEdit, objectNameOverride, recordIdOverride, embedded }: RecordDetailViewProps) {
 
   const params = useParams<{
@@ -969,7 +972,9 @@ export function RecordDetailView({ dataSource, objects, onEdit, objectNameOverri
   const { addRecentItem } = useRecentItems();
   // "Add to folder" (ADR-0159 D6, FF-AC9): the reader's static folders of this
   // object. With none that take members (or no folders at all) the entry is absent.
-  const recordFolders = useListFolders({ dataSource, objectName, userId: user?.id });
+  // Read after the open has settled (`deferMs`), never as part of it: one record open
+  // is one request (objectstack#28470, #27627, #28737).
+  const recordFolders = useListFolders({ dataSource, objectName, userId: user?.id, deferMs: RECORD_FOLDERS_DEFER_MS });
   const folderTargets = useMemo(() => memberTargets(recordFolders.folders), [recordFolders.folders]);
   const addIdsToFolder = useAddRecordsToFolder(recordFolders, 'RecordDetailView');
   const [addToFolderOpen, setAddToFolderOpen] = useState(false);

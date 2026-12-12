@@ -391,10 +391,18 @@ export function useListFolders({
   dataSource,
   objectName,
   userId,
+  deferMs = 0,
 }: {
   dataSource: DataSource;
   objectName: string | undefined;
   userId: string | undefined;
+  /**
+   * Start the read this many ms after mount instead of at once, and drop it if the host
+   * unmounts first. A host whose first paint is a pinned request budget (the record page,
+   * objectstack#28470 / #27627 / #28737: one open is one request) reads the folders only
+   * after that open has settled, so the folder tree is never part of the open itself.
+   */
+  deferMs?: number;
 }): ListFoldersApi {
   const enabled = !!objectName && !!userId;
   const [generation, setGeneration] = useState(0);
@@ -411,7 +419,7 @@ export function useListFolders({
   useEffect(() => {
     if (!readKey) return;
     let cancelled = false;
-    (async () => {
+    const start = async () => {
       try {
         const res = await authFetch(`${base}${LIST_FOLDERS_PATH}?object=${encodeURIComponent(objectName!)}`, { method: 'GET', credentials: 'include' });
         if (cancelled) return;
@@ -425,9 +433,17 @@ export function useListFolders({
         // A door that cannot be reached is no folders, not an error on screen.
         if (!cancelled) setRead({ scope: scopeKey, status: 'refused', folders: [] });
       }
-    })();
+    };
+    if (deferMs <= 0) {
+      void start();
+      return () => {
+        cancelled = true;
+      };
+    }
+    const timer = setTimeout(() => void start(), deferMs);
     return () => {
       cancelled = true;
+      clearTimeout(timer);
     };
     // `readKey` carries every input the read is keyed on.
     // eslint-disable-next-line react-hooks/exhaustive-deps

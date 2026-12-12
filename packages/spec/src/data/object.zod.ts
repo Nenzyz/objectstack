@@ -6040,14 +6040,22 @@ export const ObjectExtensionSchema = lazySchema(() => strictObject({
    * It can never clear a flag (`files: false` is refused) and carries no other
    * `enable` key (`trackHistory`, `apiEnabled`, … belong to the owning package).
    */
-  enable: z.strictObject({
+  enable: strictObject({
+    surface: '`enable` on an object extension',
+    history:
+      'Until this block was closed, any capability flag written here was dropped silently — the extension ' +
+      'still parsed and registered, while the flag never reached the object another package owns.',
+    guidanceSets: [{
+      name: 'OBJECT_CAPABILITY_KEYS',
+      keys: Object.keys(ObjectCapabilities.shape).filter((key) => key !== 'files'),
+      prescription:
+        'An object extension carries only `files: true` under `enable`: every other capability flag belongs to ' +
+        'the package that owns the extended object. Declare it there.',
+    }],
+  }, {
     files: z.literal(true, {
       error: '`enable.files` on an object extension can only be `true`: an extension adds the Attachments panel to an object another package owns, it never switches one off. Drop the key to leave the object unchanged.',
     }),
-  }, {
-    error: (issue) => issue.code === 'unrecognized_keys'
-      ? `\`enable\` on an object extension carries only \`files: true\` (${issue.keys.map((k) => `\`${k}\``).join(', ')} refused): every other capability flag belongs to the package that owns the extended object. Declare it there.`
-      : undefined,
   }).partial().optional().describe('Additive capability flags: only `files: true` (enable the Attachments panel).'),
 
   /** Merge priority. Higher number applied later (wins on conflict). Default: 200 */

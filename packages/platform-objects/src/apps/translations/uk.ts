@@ -274,13 +274,55 @@ export const uk: TranslationData = {
   // `datasets.<name>.{measures,dimensions}.<member>.label`, and served on the
   // analytics query, which localizes the saved definition before it runs.
   datasets: {
-    sys_user_metrics: { measures: { user_count: { label: 'Користувачі' } } },
-    sys_organization_metrics: { measures: { org_count: { label: 'Організації' } } },
-    sys_session_metrics: { measures: { session_count: { label: 'Сеанси' } } },
-    sys_package_installation_metrics: { measures: { package_count: { label: 'Встановлення' } } },
+    sys_user_metrics: {
+      measures: {
+        user_count: {
+          label: 'Користувачі',
+          description: 'Кількість облікових записів користувачів, активних і неактивних.',
+        },
+      },
+    },
+    sys_organization_metrics: {
+      measures: {
+        org_count: {
+          label: 'Організації',
+          description: 'Кількість організацій; кожна має власних учасників, дані та налаштування.',
+        },
+      },
+    },
+    sys_session_metrics: {
+      measures: {
+        session_count: {
+          label: 'Сеанси',
+          description: 'Кількість сеансів входу: по одному на кожен вхід із браузера чи пристрою.',
+        },
+      },
+    },
+    sys_package_installation_metrics: {
+      measures: {
+        package_count: {
+          label: 'Встановлення',
+          description: 'Кількість встановлень пакетів: по одному на кожен встановлений пакет.',
+        },
+      },
+    },
     sys_audit_log_metrics: {
-      dimensions: { action: { label: 'Дія' }, user_id: { label: 'Користувач' } },
-      measures: { event_count: { label: 'Події' } },
+      dimensions: {
+        action: {
+          label: 'Дія',
+          description: 'Тип дії, яку фіксує запис журналу аудиту: створення, зміна, видалення, вхід або зміна конфігурації.',
+        },
+        user_id: {
+          label: 'Користувач',
+          description: 'Користувач, який виконав дію; записи, які платформа створює сама, об’єднано під «Система».',
+        },
+      },
+      measures: {
+        event_count: {
+          label: 'Події',
+          description: 'Кількість записів журналу аудиту; кожен фіксує одну дію в системі, виконану користувачем або самою платформою.',
+        },
+      },
     },
   },
 

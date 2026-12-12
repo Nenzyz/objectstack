@@ -37,6 +37,7 @@ describe('System Overview: the null-user bucket reads "System"', () => {
       ru: 'Система',
       de: 'System',
       ko: '시스템',
+      uk: 'Система',
     });
   });
 

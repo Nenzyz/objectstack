@@ -131,7 +131,8 @@ async function mountRecordPage() {
   await waitFor(() => expect(dataSource.findOne).toHaveBeenCalled());
   await waitFor(() => expect(document.querySelector('[role="toolbar"]')).toBeTruthy());
   // The folders are read once; let them land before the overflow is read.
-  await waitFor(() => expect(server.calls.some((c) => c.method === 'GET' && /list-folders\?/.test(c.url))).toBe(true));
+  // The page reads them after the open has settled (`deferMs`), not as part of it.
+  await waitFor(() => expect(server.calls.some((c) => c.method === 'GET' && /list-folders\?/.test(c.url))).toBe(true), { timeout: 4000 });
   await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
 }
 

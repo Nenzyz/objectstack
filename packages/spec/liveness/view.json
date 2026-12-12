@@ -411,6 +411,126 @@
       "verifiedAt": "2026-08-28",
       "evidence": "packages/spec/src/ui/anonymous-form-intake.ts#anonymousFormIntakeCandidates (`for (const [key, fv] of Object.entries(v.formViews)) forms.push({ form: fv, key });` — every named form view is a public-link candidate); packages/spec/src/ui/view.zod.ts#expandViewContainerWithDiagnostics (flattens them into independent ViewItems)",
       "note": "Named form views. Framework: public-form slug resolution scans form + every formViews entry (rest-server.ts:4384-4405); expandViewContainer flattens them. objectui: MetadataProvider routes viewKind:'form' items into objectDef.formViews (never into the list switcher). Same inner shape as `form`; per-key classification lives under form.children. 2026-08-28: RE-ANCHORED (commit 8f10a79f7) and REPOINTED — `:4384` had rotted onto the same `api`-only comment its sibling `form.sharing` cited; the note's `rest-server.ts:4384-4405` range went with it. Re-closed by hand against 8cb96ec41."
+    },
+    "listFolders": {
+      "status": "live",
+      "verifiedAt": "2026-12-12",
+      "evidenceScope": "in-repo",
+      "evidence": "packages/plugins/plugin-sharing/src/list-folder-service.ts#declaredOf (`const folders = item?.listFolders;` — the service reads each package view container's `listFolders` at request time and serves every entry as a declared folder, never stored as a row); packages/spec/src/ui/view.zod.ts#expandViewContainerWithDiagnostics (counts it toward the container's view total)",
+      "note": "Predefined list folders of an object (ADR-0159 D4/D5): a record keyed by folder key; each folder is a saved filter (dynamic) or a hand-picked list (static), shared by `access`. Read at request time by the list-folder service and listed by GET /api/v1/list-folders; objectui: the folder tree in the object list view renders them beside the reader's own folders. Per-key classification of a folder's own members is declared by ListFolderSchema (list-folder.zod.ts).",
+      "children": {
+        "label": {
+          "status": "live",
+          "verifiedAt": "2026-12-12",
+          "evidenceScope": "in-repo",
+          "evidence": "packages/plugins/plugin-sharing/src/list-folder-service.ts#declaredOf (`resolveLabel(d.def.label, locale)` — the folder name served by GET /api/v1/list-folders, translatable through the package bundle)",
+          "note": "Folder name. A per-user label override (sys_list_folder_override.label_override) wins over it."
+        },
+        "description": {
+          "status": "live",
+          "verifiedAt": "2026-12-12",
+          "evidenceScope": "in-repo",
+          "evidence": "packages/plugins/plugin-sharing/src/list-folder-service.ts#declaredOf (`...(d.def.description ? { description: d.def.description } : {})` — served on the folder row)",
+          "note": "Optional description, served as-is."
+        },
+        "parent": {
+          "status": "live",
+          "verifiedAt": "2026-12-12",
+          "evidenceScope": "in-repo",
+          "evidence": "packages/plugins/plugin-sharing/src/list-folder-service.ts#declaredOf (`parent: d.def.parent ? declaredListFolderId(d.packageId, d.object, d.def.parent) : null` — the key resolves to the parent folder's id, building the tree)",
+          "note": "The key of another folder of the same object; a grouping only, selecting a parent applies only its own condition."
+        },
+        "kind": {
+          "status": "live",
+          "verifiedAt": "2026-12-12",
+          "evidenceScope": "in-repo",
+          "evidence": "packages/plugins/plugin-sharing/src/list-folder-service.ts#declaredOf (`kind: (d.def.kind ?? 'dynamic')` — selects the filter path or the member list, and whether `members` is among the served actions)",
+          "note": "dynamic (saved filter) or static (hand-picked records, ships empty)."
+        },
+        "filter": {
+          "status": "live",
+          "verifiedAt": "2026-12-12",
+          "evidenceScope": "in-repo",
+          "evidence": "packages/plugins/plugin-sharing/src/list-folder-service.ts#declaredOf (`...(d.def.kind !== 'static' ? { filter: d.def.filter } : {})` — the condition ANDed with the read when `folder=<id>` is requested)",
+          "note": "Required for dynamic, refused for static (ListFolderSchema.superRefine)."
+        },
+        "view_config": {
+          "status": "live",
+          "verifiedAt": "2026-12-12",
+          "evidenceScope": "in-repo",
+          "evidence": "packages/plugins/plugin-sharing/src/list-folder-service.ts#declaredOf (`...(d.def.view_config ? { view_config: d.def.view_config } : {})` — columns and sort the console applies when the folder opens)",
+          "note": "Columns and sort only; grouping stays a list-view concern (ADR-0159 O4).",
+          "children": {
+            "columns": {
+              "status": "planned",
+              "verifiedAt": "2026-12-12",
+              "evidenceScope": "in-repo",
+              "evidence": "packages/spec/src/ui/list-folder.zod.ts#ListFolderViewConfigSchema (declares `columns`; stored on the folder and carried onto the served row by list-folder-service.ts#declaredOf); ui/packages/app-shell/src/views/ObjectView.tsx#ObjectView (the \"Save as folder\" door captures the list's columns into `view_config`)",
+              "note": "PLANNED: carried and stored (a saved folder keeps the list's columns, ADR-0159 O4) but no reader applies them when the folder opens yet; opening a folder narrows rows only."
+            },
+            "sort": {
+              "status": "planned",
+              "verifiedAt": "2026-12-12",
+              "evidenceScope": "in-repo",
+              "evidence": "packages/spec/src/ui/list-folder.zod.ts#ListFolderViewConfigSchema (declares `sort`); ui/packages/app-shell/src/views/ObjectView.tsx#ObjectView (the \"Save as folder\" door captures the list's sort into `view_config`)",
+              "note": "PLANNED: carried and stored beside `columns`; no reader applies the sort when the folder opens yet.",
+              "children": {
+                "field": {
+                  "status": "planned",
+                  "verifiedAt": "2026-12-12",
+                  "evidenceScope": "in-repo",
+                  "evidence": "packages/spec/src/ui/list-folder.zod.ts#ListFolderViewConfigSchema (declares each sort clause's `field`)",
+                  "note": "PLANNED: a clause is carried and stored with the folder; no reader applies it when the folder opens yet."
+                },
+                "order": {
+                  "status": "planned",
+                  "verifiedAt": "2026-12-12",
+                  "evidenceScope": "in-repo",
+                  "evidence": "packages/spec/src/ui/list-folder.zod.ts#ListFolderViewConfigSchema (declares each sort clause's `order`)",
+                  "note": "PLANNED: a clause is carried and stored with the folder; no reader applies it when the folder opens yet."
+                }
+              }
+            }
+          }
+        },
+        "access": {
+          "status": "live",
+          "verifiedAt": "2026-12-12",
+          "evidenceScope": "in-repo",
+          "evidence": "packages/plugins/plugin-sharing/src/list-folder-service.ts#declaredOf (`for (const entry of def.access)` — resolves the reader's level; absent means read for every member of the organization)",
+          "note": "Principal grants of a declared folder: read lists it; edit means member edits of a static folder only.",
+          "children": {
+            "principal_type": {
+              "status": "live",
+              "verifiedAt": "2026-12-12",
+              "evidenceScope": "in-repo",
+              "evidence": "packages/plugins/plugin-sharing/src/list-folder-service.ts#declaredOf (`folderPrincipalReachesUser({ principal_type: entry.principal_type, … })` in declaredAccess — selects which expander resolves the principal)",
+              "note": "user, team, business unit, unit_and_subordinates or position."
+            },
+            "principal": {
+              "status": "live",
+              "verifiedAt": "2026-12-12",
+              "evidenceScope": "in-repo",
+              "evidence": "packages/plugins/plugin-sharing/src/list-folder-service.ts#declaredOf (`principal: entry.principal` handed to the principal expander in declaredAccess)",
+              "note": "The principal id or name the grant names."
+            },
+            "access": {
+              "status": "live",
+              "verifiedAt": "2026-12-12",
+              "evidenceScope": "in-repo",
+              "evidence": "packages/plugins/plugin-sharing/src/list-folder-service.ts#declaredOf (`if (entry.access === 'edit') return 'edit'` in declaredAccess — the level served to the reader)",
+              "note": "read lists the folder; edit means member edits of a static folder only."
+            }
+          }
+        },
+        "favorite": {
+          "status": "live",
+          "verifiedAt": "2026-12-12",
+          "evidenceScope": "in-repo",
+          "evidence": "packages/plugins/plugin-sharing/src/list-folder-service.ts#declaredOf (`d.def.favorite === true` — the folder is starred by default until the user unstars it)",
+          "note": "Default star; the user's own favourite row wins."
+        }
+      }
     }
   }
 }

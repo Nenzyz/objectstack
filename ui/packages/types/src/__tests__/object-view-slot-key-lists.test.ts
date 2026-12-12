@@ -292,13 +292,15 @@ describe('the source schemas still declare their full member sets', () => {
     expect(declaresStringIndex(grid)).toBe(false);
   });
 
-  // 71 since objectstack#25923 (work item 4) declared `contentLayout` and
+  // 74 since the page-host hand-off keys (`onDirtyChange`, `stickyActions`) and
+  // `validationMode` joined the interface; the `form` slot carries all three.
+  // 71 before that, since objectstack#25923 (work item 4) declared `contentLayout` and
   // `confirmOnDiscard` by reference to `ComponentPropsMap['object-form']`; the
   // `form` slot carries both. (objectstack#27159 kept the three split-only
   // members as by-reference tombstones, so the count did not move.)
-  it('ObjectFormSchema declares 71 members and no longer carries the #5155 index signature', () => {
+  it('ObjectFormSchema declares 74 members and no longer carries the #5155 index signature', () => {
     const form = exportedType('ObjectFormSchema');
-    expect(memberNames(form)).toHaveLength(71);
+    expect(memberNames(form)).toHaveLength(74);
     expect(memberNames(form)).toEqual(expect.arrayContaining(['fields', 'sections', 'submitText']));
     expect(declaresStringIndex(form)).toBe(false);
   });
