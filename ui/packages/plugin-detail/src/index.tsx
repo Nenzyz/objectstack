@@ -978,7 +978,8 @@ ComponentRegistry.register('path', RecordPathRenderer, {
   // Mirrors @objectstack/spec RecordPathProps.
   inputs: [
     { name: 'statusField', type: 'string', required: true, description: 'Field representing the current status/stage' },
-    { name: 'stages', type: 'array', of: 'object', description: 'Explicit stage definitions [{ value, label }] (else derived from field metadata)' },
+    { name: 'stages', type: 'array', of: 'object', description: 'Explicit stage definitions [{ value, label, terminal, color, alternativeOf }] — `color` is the stage indicator hex, `alternativeOf` names another stage\'s `value` this stage is an alternative of (else derived from field metadata)' },
+    { name: 'stageKey', type: 'string', description: 'When statusField is a lookup or master_detail: the field of the referenced object whose values stages[].value holds. Must be a unique, single-valued text field of that object. The path resolves each stage to the organization\'s record id with one read.' },
     // objectstack#28061 — read by `useStageChange` (`renderers/recordPathStageChange.tsx`).
     { name: 'allowStageChange', type: 'boolean', description: 'Let the reader change the record\'s stage by pressing a stage on the path (default: off, a read-only progress rail). Each press asks for confirmation, then saves `statusField` through the record\'s ordinary update, guarded by the record\'s version, so the object\'s state machine and validation rules decide; a refused move is shown under the path. Stages are pressable only for a reader who may edit `statusField` on this record, and not while the record\'s inline edit holds unsaved changes.' },
   ],
