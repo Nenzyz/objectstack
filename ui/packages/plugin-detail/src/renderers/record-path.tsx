@@ -432,14 +432,23 @@ const RecordPathBody: React.FC<RecordPathRendererProps> = ({
       };
     });
   }, [keyedMode, keyedState, authoredKeyedStages, language, currentRefId]);
-  const rawStages: PathStage[] = React.useMemo(
-    () =>
-      localizeStageLabels(
-        derivesStages ? deriveStages(objectSchema, statusField ?? null) : authoredStages,
-        language,
-      ),
-    [derivesStages, authoredStages, objectSchema, statusField, language],
-  );
+  const rawStages: PathStage[] = React.useMemo(() => {
+    const localized = localizeStageLabels(
+      derivesStages ? deriveStages(objectSchema, statusField ?? null) : authoredStages,
+      language,
+    );
+    if (keyedMode) return localized;
+    // ADR-0160 D2: on a `select` path an absent `label` falls back to the
+    // option's label, then the value — never the string "undefined".
+    if (!localized.some((s) => s.label == null || s.label === '')) return localized;
+    const options: any[] = (statusFieldDef as any)?.options ?? [];
+    return localized.map((s) => {
+      if (s.label != null && s.label !== '') return s;
+      const opt = options.find((o) => o && typeof o === 'object' && o.value === s.value);
+      const optLabel = opt?.label == null ? undefined : pickLocalized(opt.label, language);
+      return { ...s, label: optLabel ? String(optLabel) : String(s.value ?? '') };
+    });
+  }, [derivesStages, authoredStages, objectSchema, statusField, statusFieldDef, keyedMode, language]);
   // Localize picklist labels when an i18n provider is mounted and the
   // record context knows which object owns the field. Falls back to the
   // schema's own labels (already English in synth, possibly authored in

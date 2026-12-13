@@ -1967,7 +1967,8 @@ Sort field and direction pair
 | Property | Type | Required | Description |
 | :--- | :--- | :--- | :--- |
 | **statusField** | `string` | ✅ | Field name representing the current status/stage |
-| **stages** | `{ value: string; label: string \| Record<string, string>; terminal?: Enum<'won' \| 'lost'> }[]` | optional | Explicit stage definitions (if not using field metadata) |
+| **stageKey** | `string` | optional | When statusField is a lookup or master_detail: the field of the referenced object whose values stages[].value holds. Must be a unique, single-valued text field of that object. |
+| **stages** | `{ value: string; label?: string \| Record<string, string>; terminal?: Enum<'won' \| 'lost'>; color?: string; … }[]` | optional | Explicit stage definitions (if not using field metadata) |
 | **allowStageChange** | `boolean` | optional | Let the reader change the record's stage by pressing a stage on the path. Absent or `false`: the path is a read-only progress rail, as today. Each press asks for confirmation and saves `statusField` through the ordinary record update, so the object's state machine validation and the field's edit rights decide; stages appear pressable only to readers who may edit `statusField`, and a refused move is shown in place. |
 | **aria** | `{ ariaLabel?: string \| Record<string, string>; ariaDescribedBy?: string; role?: string }` | optional | ARIA accessibility attributes |
 
@@ -1976,8 +1977,10 @@ Sort field and direction pair
 | Property | Type | Required | Description |
 | :--- | :--- | :--- | :--- |
 | **value** | `string` | ✅ |  |
-| **label** | `string \| Record<string, string>` | ✅ | Display label — the default-language string, or an inline locale map (`{ en, "zh-CN" }`) resolved at render time |
+| **label** | `string \| Record<string, string>` | optional | Display label — the default-language string, or an inline locale map (`{ en, "zh-CN" }`) resolved at render time |
 | **terminal** | `Enum<'won' \| 'lost'>` | optional | Mark this stage a terminus and its kind — overrides the renderer's value/label token heuristic |
+| **color** | `string` | optional | Indicator color of this stage, `#RGB` or `#RRGGBB`. The stage state stays readable without it. |
+| **alternativeOf** | `string` | optional | The `value` of another stage this stage is an alternative of. |
 
 ### Nested Shape: `RecordPathProps.aria`
 
