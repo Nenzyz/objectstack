@@ -276,14 +276,14 @@ describe('filter-walk — walkFilterFieldKeys across the three authored shapes',
 
   it('reads the { field, operator, value } rule shape', () => {
     expect(keys([{ field: 'status', operator: 'equals', value: 'open' }])).toEqual([
-      { field: 'status', path: 'f[0].field' },
+      { field: 'status', path: 'f[0].field', arrayRule: true },
     ]);
   });
 
   it('reads triples and their and/or groups', () => {
     expect(keys(['and', ['status', '=', 'open'], ['amount', '>', 1]])).toEqual([
-      { field: 'status', path: 'f[1][0]' },
-      { field: 'amount', path: 'f[2][0]' },
+      { field: 'status', path: 'f[1][0]', arrayRule: true },
+      { field: 'amount', path: 'f[2][0]', arrayRule: true },
     ]);
   });
 

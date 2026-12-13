@@ -128,3 +128,92 @@ export function classifyDottedFilterHead(
   if (SCALAR_FILTER_HEAD_TYPES.has(type)) return 'scalar';
   return null;
 }
+
+const LOGICAL_ARRAY_KEYS: ReadonlySet<string> = new Set(['$and', '$or', '$nor']);
+
+function isPlainRecord(v: unknown): v is Record<string, unknown> {
+  return v !== null && typeof v === 'object' && !Array.isArray(v) && Object.getPrototypeOf(v) === Object.prototype;
+}
+
+/**
+ * Lower a ONE-level dotted relation path (`'status.is_final'`) to the nested
+ * relation form (`{ status: { is_final: VALUE } }`) the engine serves.
+ *
+ * An array filter rule (`[field, operator, value]`, a view / widget rule
+ * `{ field, operator, value }`) names a field with a string and cannot hold a
+ * nested object, so a condition on a related record's field could not be
+ * written in that spelling at all. This is the one lowering both doors apply
+ * to the condition an array filter produced (ingress: `metadata-protocol`
+ * list normalizer; engine: `lowerWhereFilterArray`), so a rule means the same
+ * at either. It is deliberately NOT applied to a hand-written filter OBJECT:
+ * that spelling can nest, and keeps the dotted refusal naming the nested form.
+ *
+ * Only a head {@link classifyDottedFilterHead} calls `'relation'`, with exactly
+ * one segment after it, is lowered; every other dotted key (structured heads,
+ * scalar / virtual heads, deeper paths, unknown heads) is returned untouched
+ * for the existing verdicts. Collisions never overwrite: a path whose relation
+ * already carries a different condition is AND-composed. Returns the input by
+ * reference when nothing is lowered.
+ */
+export function lowerDottedRelationFilterPaths<T>(
+  condition: T,
+  fields: Readonly<Record<string, DottedFilterHeadMeta | undefined>> | undefined | null,
+): T {
+  if (!fields) return condition;
+  return lowerNode(condition, fields) as T;
+}
+
+function lowerNode(
+  node: unknown,
+  fields: Readonly<Record<string, DottedFilterHeadMeta | undefined>>,
+): unknown {
+  if (!isPlainRecord(node)) return node;
+  let changed = false;
+  const out: Record<string, unknown> = {};
+  const lowered: Array<[string, unknown]> = [];
+  for (const [key, value] of Object.entries(node)) {
+    if (LOGICAL_ARRAY_KEYS.has(key) && Array.isArray(value)) {
+      const next = value.map((arm) => lowerNode(arm, fields));
+      const armChanged = next.some((arm, i) => arm !== value[i]);
+      if (armChanged) changed = true;
+      out[key] = armChanged ? next : value;
+      continue;
+    }
+    if (key === '$not') {
+      const next = lowerNode(value, fields);
+      if (next !== value) changed = true;
+      out[key] = next;
+      continue;
+    }
+    const segments = key.split('.');
+    if (
+      segments.length === 2 &&
+      segments[0] !== '' &&
+      segments[1] !== '' &&
+      !key.startsWith('$') &&
+      classifyDottedFilterHead(fields[segments[0]]) === 'relation'
+    ) {
+      lowered.push([segments[0], { [segments[1]]: value }]);
+      changed = true;
+      continue;
+    }
+    out[key] = value;
+  }
+  if (!changed) return node;
+  const extra: unknown[] = [];
+  for (const [head, nested] of lowered) {
+    const existing = out[head];
+    if (existing === undefined) {
+      out[head] = nested;
+    } else if (isPlainRecord(existing) && isPlainRecord(nested)
+      && Object.keys(nested).every((k) => !(k in existing))
+      && Object.keys(existing).every((k) => !k.startsWith('$'))) {
+      out[head] = { ...existing, ...nested };
+    } else {
+      extra.push({ [head]: nested });
+    }
+  }
+  if (extra.length === 0) return out;
+  const { $and, ...rest } = out as { $and?: unknown[] };
+  return { ...rest, $and: [...(Array.isArray($and) ? $and : []), ...extra] };
+}

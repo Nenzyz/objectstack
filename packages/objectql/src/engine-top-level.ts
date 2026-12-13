@@ -11,7 +11,7 @@
 // re-exports, by name, every declaration here it exported before, so every
 // importer of `./engine.js` reads what it read.
 
-import { AUDIT_PROVENANCE_FIELDS, ENGINE_UPDATE_UPSERT_REMOVED, FILE_REFERENCE_TYPES, FullTextSearchSchema, QUERY_CURSOR_REMOVED, QUERY_DISTINCT_REMOVED, REFERENCE_VALUE_TYPES, RPC_QUERY_ALIAS_SLOTS, VALID_AST_OPERATORS, foldQueryAliasSlots, isFilterAST, isMultiValueField, lowerFilterCondition, normalizeFilterComparandTypes, parseFilterAST, readAutonumberCounter, referenceCarrierOf, referenceTargetOf, resolveInjectedColumnProvenance } from '@objectstack/spec/data';
+import { AUDIT_PROVENANCE_FIELDS, ENGINE_UPDATE_UPSERT_REMOVED, FILE_REFERENCE_TYPES, FullTextSearchSchema, QUERY_CURSOR_REMOVED, QUERY_DISTINCT_REMOVED, REFERENCE_VALUE_TYPES, RPC_QUERY_ALIAS_SLOTS, VALID_AST_OPERATORS, foldQueryAliasSlots, isFilterAST, isMultiValueField, lowerDottedRelationFilterPaths, lowerFilterCondition, normalizeFilterComparandTypes, parseFilterAST, readAutonumberCounter, referenceCarrierOf, referenceTargetOf, resolveInjectedColumnProvenance } from '@objectstack/spec/data';
 import type { DroppedFieldsEvent, FilterCondition, FilterLoweringOptions, HookContext, QueryAST, QueryAliasSlot, RecycleBinClearedReference, ServiceObject } from '@objectstack/spec/data';
 import type { EngineFilterJudgement, ISecurityService } from '@objectstack/spec/contracts';
 import { assertFilterIsMaterializable, assertListComparandShapes, collectComposableReadableIds, invalidFilterError } from './filter-comparand-shape.js';
@@ -1025,8 +1025,8 @@ export function lowerWhereFilterArray<T extends object | undefined>(
   // keeps this branch's pinned `find('deal'): ` prefix on that refusal — and on
   // the #7872 type door's, which `parseFilterAST` has always run and which used
   // to answer this branch unprefixed.
-  const condition = parseFilterAST(where, `${operation}('${object}')`);
-  if (condition === undefined) {
+  const parsed = parseFilterAST(where, `${operation}('${object}')`);
+  if (parsed === undefined) {
     // Unreachable by construction — `isFilterAST` accepted the shape, so
     // `parseFilterAST` has a lowering for it. Loud rather than silent because
     // the failure mode of the two spec functions disagreeing is a dropped
@@ -1037,6 +1037,14 @@ export function lowerWhereFilterArray<T extends object | undefined>(
       `unfiltered.`,
     );
   }
+  // An array rule names a field with a string and cannot nest, so a condition
+  // on a related record's field arrives as a one-level dotted relation path.
+  // Lower it to the nested relation form the object branch serves, before any
+  // door judges the key. A filter OBJECT is never lowered here: it can nest.
+  const condition = lowerDottedRelationFilterPaths(
+    parsed,
+    (schema as { fields?: Record<string, never> } | undefined)?.fields,
+  );
   // [#5869] Door 2's half of the same check USED to be a second
   // `assertListComparandShapes(object, operation, condition)` call here.
   // [#9228] moved the rule into `parseFilterAST` itself, which this branch

@@ -30,9 +30,9 @@ describe('walkFilterFieldKeys and the any-of group', () => {
       ] },
       { field: 'owner', operator: 'equals', value: '{current_user_id}' },
     ])).toEqual([
-      { field: 'status', path: 'filter[0].or[0].field' },
-      { field: 'completed_at', path: 'filter[0].or[1].field' },
-      { field: 'owner', path: 'filter[1].field' },
+      { field: 'status', path: 'filter[0].or[0].field', arrayRule: true },
+      { field: 'completed_at', path: 'filter[0].or[1].field', arrayRule: true },
+      { field: 'owner', path: 'filter[1].field', arrayRule: true },
     ]);
   });
 

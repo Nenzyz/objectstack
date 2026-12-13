@@ -46,6 +46,7 @@ import {
     QUERY_TRANSPORT_DOLLAR_PARAMS,
     foldQueryAliasSlots,
     isFilterAST,
+    lowerDottedRelationFilterPaths,
     parseFilterAST,
 } from '@objectstack/spec/data';
 import type { EngineAggregateOptions, EngineCountOptions } from '@objectstack/spec/data';
@@ -269,7 +270,15 @@ export class ProtocolDataCrudFacet {
                 }
                 // Filter AST array → FilterCondition object
                 if (isFilterAST(parsedFilter)) {
-                    parsedFilter = parseFilterAST(parsedFilter);
+                    // An array rule cannot nest, so a condition on a related
+                    // record's field is a one-level dotted relation path;
+                    // lower it to the nested form the engine serves. A filter
+                    // OBJECT is never lowered: it can nest, and keeps the
+                    // dotted refusal.
+                    parsedFilter = lowerDottedRelationFilterPaths(
+                        parseFilterAST(parsedFilter),
+                        host.engine?.registry?.getObject?.(request.object)?.fields,
+                    );
                 } else if (Array.isArray(parsedFilter) && parsedFilter.length > 0) {
                     // [#4121] `isFilterAST` was being read as a *conversion* gate,
                     // so an array it refused was assigned to `where` unconverted —

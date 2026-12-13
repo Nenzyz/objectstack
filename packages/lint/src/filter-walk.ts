@@ -187,6 +187,13 @@ export interface FilterFieldKey {
    * spelled that way or reached by descending a nested condition object).
    */
   field: string;
+  /**
+   * True when the field was authored as an ARRAY rule (`{ field, operator,
+   * value }` or a `[field, operator, value]` triple), a spelling that cannot
+   * nest a condition and so reaches a related record's field as a one-level
+   * dotted relation path the list door lowers.
+   */
+  arrayRule?: true;
   /** Config path of the position, e.g. `datasets[1].measures[1].filter.last_update_at`. */
   path: string;
 }
@@ -274,7 +281,7 @@ export function walkFilterFieldKeys(
       && !['and', 'or'].includes(node[0].toLowerCase())
       && VALID_AST_OPERATORS.has(node[1].toLowerCase())
     ) {
-      visit({ field: node[0], path: `${path}[0]` });
+      visit({ field: node[0], path: `${path}[0]`, arrayRule: true });
       return;
     }
     // Group ['and'|'or', ...members] or a bare list — recurse the members.
@@ -298,7 +305,7 @@ export function walkFilterFieldKeys(
 
   // View filter rule: { field, operator[, value] }.
   if (typeof node.field === 'string' && typeof node.operator === 'string') {
-    visit({ field: node.field, path: `${path}.field` });
+    visit({ field: node.field, path: `${path}.field`, arrayRule: true });
     return;
   }
 

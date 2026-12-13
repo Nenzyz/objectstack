@@ -1471,6 +1471,7 @@ export function validateListViewFieldRefs(
     path: string,
     subject: string,
     axis: DottedAxis = undefined,
+    arrayRule = false,
   ): void => {
     const written = strName(raw);
     if (!written) return;
@@ -1486,6 +1487,12 @@ export function validateListViewFieldRefs(
       // The SECOND class (#14282) does, at the positions whose name reaches a
       // door — see the module note.
       if (!dotted || !axis) return;
+      // An array rule cannot nest, so a one-level dotted path through a
+      // relation head is served: the list door lowers it to the nested form.
+      if (
+        arrayRule && axis === 'filter' && written.split('.').length === 2
+        && classifyDottedFilterHead(verdict.kind === 'ok' ? verdict.meta : undefined) === 'relation'
+      ) return;
       // `meta` is absent for a leaf resolved as a registry-injected column;
       // the filter classifier answers `null` for it, which is the fail-open
       // the seam documents. The projection door needs no head type at all.
@@ -1718,8 +1725,8 @@ export function validateListViewFieldRefs(
     // never arrive — the parse refuses it with its prescription first.
     const checkFilter = (filter: unknown, filterWhere: string, filterPath: string): void => {
       if (filter === undefined || filter === null) return;
-      walkFilterFieldKeys(filter, filterPath, ({ field, path: at }) => {
-        check(field, bound, 'error', filterWhere, at, 'filter key', 'filter');
+      walkFilterFieldKeys(filter, filterPath, ({ field, path: at, arrayRule }) => {
+        check(field, bound, 'error', filterWhere, at, 'filter key', 'filter', arrayRule === true);
       });
     };
 

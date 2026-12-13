@@ -670,14 +670,24 @@ describe('#14282 — a dotted key the FILTER door refuses, and the ones it serve
     filter: [{ field, operator: 'equals', value: 'x' }],
   });
 
-  it('a relation head is refused — it stores an id, not an embedded document', () => {
-    const findings = validateListViewFieldRefs(stackWith(mutate(filterOn('owner.name'))));
+  it('a one-level relation path in a RULE is served — a rule cannot nest, so the list door lowers it', () => {
+    expect(validateListViewFieldRefs(stackWith(mutate(filterOn('owner.name'))))).toEqual([]);
+    const triple = { filter: [['owner.name', '=', 'x']] };
+    expect(validateListViewFieldRefs(stackWith(mutate(triple)))).toEqual([]);
+  });
+
+  it('a relation path in a condition OBJECT is still refused — that spelling can nest', () => {
+    const findings = validateListViewFieldRefs(stackWith(mutate({ filter: { 'owner.name': 'x' } })));
     expect(findings).toHaveLength(1);
     expect(findings[0].rule).toBe(LIST_VIEW_FIELD_DOTTED);
-    expect(findings[0].severity).toBe('error');
-    expect(findings[0].path).toBe('views[0].list.filter[0].field');
     expect(findings[0].message).toContain('lookup');
     expect(findings[0].message).toContain('so no backend serves the path');
+  });
+
+  it('a relation path deeper than one level in a rule is still refused', () => {
+    const findings = validateListViewFieldRefs(stackWith(mutate(filterOn('owner.name.x'))));
+    expect(findings).toHaveLength(1);
+    expect(findings[0].rule).toBe(LIST_VIEW_FIELD_DOTTED);
   });
 
   it('a virtual head is refused — nothing materialises a column to reach into', () => {
@@ -719,7 +729,7 @@ describe('#14282 — a dotted key the FILTER door refuses, and the ones it serve
   });
 
   it('an injected RELATION head is refused on the same axis as an authored one', () => {
-    const findings = validateListViewFieldRefs(stackWith(mutate(filterOn('owner_id.name'))));
+    const findings = validateListViewFieldRefs(stackWith(mutate({ filter: { 'owner_id.name': 'x' } })));
     expect(findings).toHaveLength(1);
     expect(findings[0].message).toContain('`lookup` field');
     expect(findings[0].message).toContain("stores the related record's id");
@@ -738,7 +748,7 @@ describe('#14282 — a dotted key the FILTER door refuses, and the ones it serve
         mutate({
           userFilters: {
             fields: [{ field: 'status' }],
-            tabs: [{ name: 'open', filter: [{ field: 'parent.title', operator: 'equals', value: 'x' }] }],
+            tabs: [{ name: 'open', filter: [{ field: 'title.x', operator: 'equals', value: 'x' }] }],
           },
         }),
       ),
@@ -1070,7 +1080,7 @@ describe('[#22161] one-line verdicts — list-view-field-unknown, list-view-fiel
       'columns[0].field "owner.name" is a dotted path, so the query projection refuses it ' +
         "(`assertProjectionHasNoDottedPaths`) and the view's first fetch answers 400 INVALID_FIELD",
     );
-    expect(only(filterOn('owner.name'))).toBe(
+    expect(only({ filter: { 'owner.name': 'x' } })).toBe(
       'filter key "owner.name" is a dotted path whose head "owner" is a `lookup` field on "duly_task" ' +
         "(it stores the related record's id), so no backend serves the path (400 INVALID_FIELD)",
     );
@@ -1293,7 +1303,7 @@ describe('[#22161] one-line fixes — list-view-field-unknown, list-view-field-d
       'Name the whole column "owner" and read into it in the client, read the related record with ' +
         '`expand`, or denormalise the value onto "duly_task" and name that',
     );
-    expect(onlyHint(filterOn('owner.name'))).toBe(
+    expect(onlyHint({ filter: { 'owner.name': 'x' } })).toBe(
       'Filter on a column of "duly_task" itself, or denormalise the value onto "duly_task" and name that',
     );
   });
