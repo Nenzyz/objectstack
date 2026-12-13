@@ -121,6 +121,8 @@ export {
 // [objectstack#28211] A list view's `kanban.lanes` as the `object-kanban`
 // node's `columns`: the one mapping both producers of that node share.
 export * from './utils/kanban-declared-lanes.js';
+// [ADR-0160] Lookup-keyed stages: one resolver for the path and the board.
+export * from './utils/keyed-rows.js';
 // Named, not `export *`: the module's `reset*` helper is test-only and stays off
 // the public barrel (objectui#13453); in-repo tests import it from the module.
 // `CANONICAL_COLUMN_IDENTITY_KEY`, `LEGACY_COLUMN_IDENTITY_KEYS`,

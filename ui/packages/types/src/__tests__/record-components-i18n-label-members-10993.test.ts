@@ -72,7 +72,7 @@ export type assertionRecordLabelMembersAreI18nLabel = [
   Expect<Equal<Section['label'], I18nLabel | undefined>>,
   Expect<Equal<RecordRelatedListComponentProps['title'], I18nLabel | undefined>>,
   Expect<Equal<Add['label'], I18nLabel | undefined>>,
-  Expect<Equal<Stage['label'], I18nLabel>>,
+  Expect<Equal<Stage['label'], I18nLabel | undefined>>,
 ];
 
 /** `en` first, as in the render pins. */

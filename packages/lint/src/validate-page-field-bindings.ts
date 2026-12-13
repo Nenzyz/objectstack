@@ -99,6 +99,31 @@ export const PAGE_SECTION_GROUP_UNKNOWN = 'page-section-group-unknown';
  */
 export const PAGE_SECTION_COUNT_NOT_MULTI_VALUE = 'page-section-count-not-multi-value';
 
+/**
+ * [ADR-0160 D5] The stage path over a reference field. Four ids, all `error`:
+ * each names a `record:path` the console can only draw as a placeholder, or
+ * draws against the author's intent.
+ *
+ * - `page-path-stagekey-invalid`: `stageKey` on a `statusField` that is not a
+ *   reference, or naming no field of the referenced object, or a field that is
+ *   not a unique single-valued text field (a key that can repeat resolves one
+ *   stage to several records).
+ * - `page-path-stages-unkeyed`: a reference `statusField` with authored
+ *   `stages` and no `stageKey` — it can only draw the placeholder.
+ * - `page-path-stage-duplicate`: one `stages[].value` listed twice on a keyed
+ *   path (two slots would resolve to one record).
+ * - `page-path-alternative-invalid`: `alternativeOf` naming no listed stage,
+ *   itself, or a stage that is itself an alternative (no chains); on a `won`
+ *   stage; or a `lost` stage whose `alternativeOf` is not a `won` stage.
+ *
+ * Key VALUES are data: whether `stages[].value` exists as a row is never
+ * judged here. A consuming package judges its keys against its own seed rows.
+ */
+export const PAGE_PATH_STAGEKEY_INVALID = 'page-path-stagekey-invalid';
+export const PAGE_PATH_STAGES_UNKEYED = 'page-path-stages-unkeyed';
+export const PAGE_PATH_STAGE_DUPLICATE = 'page-path-stage-duplicate';
+export const PAGE_PATH_ALTERNATIVE_INVALID = 'page-path-alternative-invalid';
+
 export type PageFieldSeverity = 'error' | 'warning';
 
 export interface PageFieldFinding {
@@ -422,6 +447,144 @@ export function checkSectionCountRefs(
   return findings;
 }
 
+/** object name → field name → its raw definition. Both `fields` shapes resolve. */
+function indexFieldDefs(stack: AnyRec): Map<string, Map<string, AnyRec>> {
+  const out = new Map<string, Map<string, AnyRec>>();
+  for (const obj of recordsOf(stack.objects)) {
+    const name = strName(obj.name);
+    if (!name) continue;
+    const defs = new Map<string, AnyRec>();
+    for (const f of recordsOf(obj.fields)) {
+      const fn = strName(f.name);
+      if (fn) defs.set(fn, f);
+    }
+    out.set(name, defs);
+  }
+  return out;
+}
+
+const KEY_TEXT_TYPES: ReadonlySet<string> = new Set(['text', 'textarea', 'email', 'url', 'phone']);
+const REFERENCE_TYPES: ReadonlySet<string> = new Set(['lookup', 'master_detail']);
+
+/**
+ * [ADR-0160 D5] Judge one `record:path` block's keyed-stage declarations
+ * against the bound stack. Every question that needs a definition the stack
+ * does not hold is skipped (ADR-0072 D1, "unknowable").
+ */
+export function checkRecordPathStages(
+  props: AnyRec,
+  base: string,
+  objectName: string | undefined,
+  defs: ReadonlyMap<string, ReadonlyMap<string, AnyRec>>,
+  where: string,
+): PageFieldFinding[] {
+  const findings: PageFieldFinding[] = [];
+  const push = (rule: string, path: string, message: string, hint: string) =>
+    findings.push({ severity: 'error', rule, where, path, message, hint });
+
+  const statusField = strName(props.statusField);
+  const stageKey = strName(props.stageKey);
+  const stages = Array.isArray(props.stages) ? props.stages.filter(isRec) : [];
+  const fieldDef = objectName && statusField ? defs.get(objectName)?.get(statusField) : undefined;
+  const fieldType = fieldDef ? strName(fieldDef.type) : undefined;
+  const isReference = fieldType !== undefined && REFERENCE_TYPES.has(fieldType);
+
+  if (stageKey !== undefined && fieldType !== undefined && !isReference) {
+    push(
+      PAGE_PATH_STAGEKEY_INVALID,
+      `${base}.stageKey`,
+      `\`stageKey\` "${stageKey}" is set, but statusField "${statusField}" on object "${objectName}" is a ` +
+        `\`${fieldType}\` field, not a lookup or master_detail, so there is no referenced object to key.`,
+      'Remove `stageKey`; a select path reads its stages from the field\'s options.',
+    );
+  }
+
+  if (isReference && stageKey === undefined && stages.length > 0) {
+    push(
+      PAGE_PATH_STAGES_UNKEYED,
+      `${base}.stages`,
+      `statusField "${statusField}" on object "${objectName}" is a reference, so its stored value is a record id ` +
+        'an author cannot write, and `stages` without a `stageKey` can only draw the placeholder.',
+      'Set `stageKey` to a unique text field of the referenced object (for example `code`) and list its values in `stages[].value`.',
+    );
+  }
+
+  const target = isReference && fieldDef ? strName(fieldDef.reference) : undefined;
+  if (isReference && stageKey !== undefined && target) {
+    const targetDefs = defs.get(target);
+    if (targetDefs) {
+      const keyDef = targetDefs.get(stageKey);
+      if (!keyDef) {
+        push(
+          PAGE_PATH_STAGEKEY_INVALID,
+          `${base}.stageKey`,
+          `\`stageKey\` "${stageKey}" names no field of "${target}", the object "${statusField}" references.`,
+          `Name a field of "${target}": ${suggestName(stageKey, targetDefs.keys())}`,
+        );
+      } else {
+        const keyType = strName(keyDef.type);
+        const unique = keyDef.unique === true || keyDef.unique === 'organization' || keyDef.unique === 'global';
+        if (keyType !== undefined && (!KEY_TEXT_TYPES.has(keyType) || keyDef.multiple === true)) {
+          push(
+            PAGE_PATH_STAGEKEY_INVALID,
+            `${base}.stageKey`,
+            `\`stageKey\` "${stageKey}" on "${target}" is a ${keyDef.multiple === true ? 'multi-value ' : ''}\`${keyType}\` field; ` +
+              'a key must be a single-valued text field.',
+            'Use a `text` field that identifies the stage (for example `code`).',
+          );
+        } else if (!unique) {
+          push(
+            PAGE_PATH_STAGEKEY_INVALID,
+            `${base}.stageKey`,
+            `\`stageKey\` "${stageKey}" on "${target}" is not unique, so one key could resolve to several stage records.`,
+            `Declare \`unique: true\` (or \`'organization'\`) on "${target}.${stageKey}".`,
+          );
+        }
+      }
+    }
+  }
+
+  // Duplicates: only on a keyed path (a select path's repeated value predates this rule).
+  const keyed = isReference && stageKey !== undefined;
+  const values = stages.map((st) => strName(st.value));
+  if (keyed) {
+    const seen = new Set<string>();
+    values.forEach((v, i) => {
+      if (v === undefined) return;
+      if (seen.has(v)) {
+        push(
+          PAGE_PATH_STAGE_DUPLICATE,
+          `${base}.stages[${i}].value`,
+          `stage "${v}" is listed more than once, so two slots would resolve to one stage record.`,
+          'List each stage once; model an alternative with `alternativeOf`.',
+        );
+      }
+      seen.add(v);
+    });
+  }
+
+  const byValue = new Map<string, AnyRec>();
+  stages.forEach((st, i) => {
+    const v = values[i];
+    if (v !== undefined && !byValue.has(v)) byValue.set(v, st);
+  });
+  stages.forEach((st, i) => {
+    const alt = strName(st.alternativeOf);
+    if (alt === undefined) return;
+    const at = `${base}.stages[${i}].alternativeOf`;
+    const me = values[i];
+    const parent = byValue.get(alt);
+    const bad = (why: string, fix: string) => push(PAGE_PATH_ALTERNATIVE_INVALID, at, `stage "${me ?? `#${i}`}": ${why}`, fix);
+    if (alt === me) bad('`alternativeOf` names the stage itself.', 'Name another stage\'s `value`.');
+    else if (!parent) bad(`\`alternativeOf\` "${alt}" is not a listed stage.`, 'List the parent stage in `stages`, or fix the value.');
+    else if (strName(parent.alternativeOf) !== undefined) bad(`\`alternativeOf\` "${alt}" is itself an alternative; chains are not drawn.`, 'Point at the slot\'s own stage.');
+    else if (st.terminal === 'won') bad('a `terminal: \'won\'` stage cannot be an alternative.', 'Remove `alternativeOf`, or the `won` terminal.');
+    else if (st.terminal === 'lost' && parent.terminal !== 'won') bad('a `terminal: \'lost\'` alternative must name the `won` stage it replaces.', 'Point `alternativeOf` at the `won` stage.');
+  });
+
+  return findings;
+}
+
 /** A `record:related_list` props bag, split by which object each batch resolves against. */
 export interface RelatedListFieldRefs {
   /** The related (child) object this list renders — `properties.objectName`. */
@@ -647,6 +810,8 @@ export function validatePageFieldBindings(stack: AnyRec): PageFieldFinding[] {
   // [#23013] Field DEFINITIONS (type, `multiple`), for the one question a
   // name index cannot answer: is a counted field multi-valued?
   const objectGraph = indexObjectGraph(served);
+  // [ADR-0160 D5] Raw field definitions, for the keyed `record:path` rules.
+  const fieldDefs = indexFieldDefs(served);
 
   const pages = recordsOf(stack.pages);
   for (let pi = 0; pi < pages.length; pi++) {
@@ -698,6 +863,11 @@ export function validatePageFieldBindings(stack: AnyRec): PageFieldFinding[] {
       const refs = componentFieldRefs(type, props, base);
       if (!refs) continue; // unregistered / non-field component — skip silently
       checkRefs(refs, objectName, where);
+
+      // [ADR-0160 D5] A path's stage declarations, judged against the bound object.
+      if (type === 'record:path') {
+        findings.push(...checkRecordPathStages(props, base, objectName, fieldDefs, where));
+      }
 
       // [#13855] The other question a section can raise: not "is this field
       // real?" but "is this GROUP real?". Same walk, same object binding.

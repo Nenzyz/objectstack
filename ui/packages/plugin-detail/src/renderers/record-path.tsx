@@ -63,12 +63,13 @@ import { useRecordContext, useSafeFieldLabel } from '@object-ui/react';
 import { useObjectTranslation, pickLocalized } from '@object-ui/i18n';
 import type { RecordPathComponentProps } from '@object-ui/types';
 import { cn } from '@object-ui/components';
-import { evalFieldPredicate, type FieldRulePredicate } from '@object-ui/core';
+import { evalFieldPredicate, referenceIdOf, type FieldRulePredicate } from '@object-ui/core';
 import { useDetailTranslation } from '../useDetailTranslation';
 import { declaredStageKinds, deriveStages, stageTerminalOfKind } from '../synth/buildDefaultPageSchema';
 import { useRecordAriaProps } from './recordComponentAria';
 import { RecordFieldAccessForRecord } from '../recordFieldAccess';
 import { useStageChange } from './recordPathStageChange';
+import { isReferenceField, referenceTargetOf, useKeyedStages } from './useKeyedStages';
 
 const splitDesigner = (props: Record<string, any>) => {
   const { 'data-obj-id': id, 'data-obj-type': type, style, ...rest } = props || {};
@@ -147,7 +148,24 @@ const PHONE_LIST_LABEL_CLASS = 'text-left [overflow-wrap:anywhere]';
 
 type StageState = 'completed' | 'current' | 'upcoming';
 
-type PathStage = { value: unknown; label: string; terminal?: 'won' | 'lost' };
+type PathStage = {
+  value: unknown;
+  label: string;
+  terminal?: 'won' | 'lost';
+  /** ADR-0160: the stage's indicator color. */
+  color?: string;
+  /** Keyed paths: the authored key, and the key of the stage this one is an alternative of. */
+  key?: string;
+  alternativeOf?: string;
+  /** Keyed paths: the key has no record in this organization (drawn disabled, never written). */
+  missing?: boolean;
+  /** Keyed paths: the record's stage is not in the authored set (drawn honestly, marked). */
+  outside?: boolean;
+  /** Keyed paths: every stored id that puts the record in this slot (the stage and its non-terminal alternatives). */
+  matchValues?: unknown[];
+  /** Keyed paths: the slot's stages, offered as a choice in the confirmation. */
+  choices?: Array<{ value: unknown; label: string }>;
+};
 
 /**
  * `stages[].label` is an `I18nLabel` in the spec row
@@ -358,6 +376,62 @@ const RecordPathBody: React.FC<RecordPathRendererProps> = ({
   const authoredStages: unknown = schema.stages;
   const derivesStages = authoredStages === undefined;
   const objectSchema = ctx?.objectSchema;
+  const statusFieldDef = statusField ? (objectSchema as any)?.fields?.[statusField] : undefined;
+  const stageKey: string | undefined = typeof schema.stageKey === 'string' && schema.stageKey !== '' ? schema.stageKey : undefined;
+  // ADR-0160: a keyed path reads `stages[].value` as values of `stageKey` on
+  // the referenced object; a `select` path ignores `stageKey`.
+  const keyedMode = !!stageKey && isReferenceField(statusFieldDef);
+  const currentRefId = keyedMode && statusField && ctx?.data ? referenceIdOf((ctx.data as any)[statusField]) : undefined;
+  const authoredKeyedStages: any[] = keyedMode && Array.isArray(authoredStages) ? (authoredStages as any[]) : [];
+  const keyedKeys = React.useMemo(() => authoredKeyedStages.map((st) => String(st?.value)), [authoredKeyedStages]);
+  const keyedState = useKeyedStages({
+    enabled: keyedMode && keyedKeys.length > 0,
+    dataSource: ctx?.dataSource,
+    object: referenceTargetOf(statusFieldDef),
+    keyField: stageKey,
+    keys: keyedKeys,
+    currentId: currentRefId,
+  });
+  const keyedSlots: PathStage[] = React.useMemo(() => {
+    if (!keyedMode || keyedState.status !== 'ready') return [];
+    const all: PathStage[] = authoredKeyedStages.map((st) => {
+      const key = String(st?.value);
+      const row = keyedState.byKey.get(key);
+      const authoredLabel = st?.label == null ? undefined : pickLocalized(st.label, language);
+      return {
+        value: row ? row.id : key,
+        key,
+        label: row?.name ?? (authoredLabel ? String(authoredLabel) : key),
+        terminal: st?.terminal,
+        color: st?.color,
+        alternativeOf: st?.alternativeOf,
+        missing: !row,
+      };
+    });
+    const byKey = new Map(all.map((st) => [st.key as string, st]));
+    const altsOf = new Map<string, PathStage[]>();
+    const slots: PathStage[] = [];
+    for (const st of all) {
+      // A non-terminal alternative shares its parent's slot and is never a slot of its own.
+      if (st.alternativeOf && !st.terminal && byKey.has(st.alternativeOf)) {
+        altsOf.set(st.alternativeOf, [...(altsOf.get(st.alternativeOf) ?? []), st]);
+        continue;
+      }
+      slots.push(st);
+    }
+    return slots.map((slot) => {
+      const alts = altsOf.get(slot.key as string) ?? [];
+      const atAlt = alts.find((a) => !a.missing && a.value === currentRefId);
+      const shown: PathStage = atAlt ? { ...slot, label: atAlt.label, color: atAlt.color ?? slot.color } : slot;
+      return {
+        ...shown,
+        matchValues: [slot.value, ...alts.map((a) => a.value)],
+        choices: alts.length > 0
+          ? [slot, ...alts].filter((x) => !x.missing).map((x) => ({ value: x.value, label: x.label }))
+          : undefined,
+      };
+    });
+  }, [keyedMode, keyedState, authoredKeyedStages, language, currentRefId]);
   const rawStages: PathStage[] = React.useMemo(
     () =>
       localizeStageLabels(
@@ -371,21 +445,23 @@ const RecordPathBody: React.FC<RecordPathRendererProps> = ({
   // schema's own labels (already English in synth, possibly authored in
   // any language for full Lightning pages) when no translation is found.
   const localizedStages: PathStage[] = React.useMemo(() => {
+    if (keyedMode) return rawStages;
     if (rawStages.length === 0 || !statusField || !ctx?.objectName) return rawStages;
     const translated = translateOptions(ctx.objectName, statusField, rawStages as any);
     if (Array.isArray(translated) && translated.length === rawStages.length) {
       return rawStages.map((s, i) => ({ ...s, label: (translated as any)[i]?.label ?? s.label }));
     }
     return rawStages;
-  }, [rawStages, statusField, ctx?.objectName, translateOptions]);
+  }, [keyedMode, rawStages, statusField, ctx?.objectName, translateOptions]);
   const current = statusField && ctx?.data ? (ctx.data as any)[statusField] : undefined;
   // Less the stages this record's own columns rule out (objectstack#26581) —
   // see `stagesThisRecordWalks`. Both rows below read this one list.
   const statusOptions = statusField ? (objectSchema as any)?.fields?.[statusField]?.options : undefined;
-  const stages: PathStage[] = React.useMemo(
+  const walkedStages: PathStage[] = React.useMemo(
     () => stagesThisRecordWalks(localizedStages, statusOptions, ctx?.data as Record<string, unknown> | undefined, current),
     [localizedStages, statusOptions, ctx?.data, current],
   );
+  const stages: PathStage[] = keyedMode ? keyedSlots : walkedStages;
 
   // The lifecycle `kind` the status field's options declare (objectui#12907),
   // read off the same `objectSchema` the derivation above reads.
@@ -420,13 +496,15 @@ const RecordPathBody: React.FC<RecordPathRendererProps> = ({
   };
   const classify = (s: { value: any; label?: string; terminal?: 'won' | 'lost' }): 'won' | 'lost' | undefined => {
     if (s.terminal) return s.terminal;
+    // A keyed path's keys are data: no option kinds, and no spelling heuristic.
+    if (keyedMode) return undefined;
     if (declaredKinds) return stageTerminalOfKind(declaredKinds.get(s.value));
     return guessTerminal(s);
   };
 
   // The stages the spelling heuristic classified — what the dev-build warning
   // below names. Always empty once the field declares a kind.
-  const guessedStages: string[] = declaredKinds
+  const guessedStages: string[] = declaredKinds || keyedMode
     ? []
     : stages.filter((s) => !s.terminal && guessTerminal(s) !== undefined).map((s) => String(s.value));
   const guessWarningKey = guessedStages.length > 0
@@ -456,9 +534,26 @@ const RecordPathBody: React.FC<RecordPathRendererProps> = ({
   // the spelling fallback has always drawn it.
   const KIND_RANK = { open: 0, won: 1, lost: 2 } as const;
   const classified = stages.map((stage) => ({ stage, kind: classify(stage) }));
-  const placed = declaredKinds
+  const layoutByKind = !!declaredKinds || keyedMode;
+  const placedByKind = layoutByKind
     ? [...classified].sort((a, b) => KIND_RANK[a.kind ?? 'open'] - KIND_RANK[b.kind ?? 'open'])
     : classified;
+  // ADR-0160 D2, "outside": the record's stage is not in the authored set. It
+  // gets its own slot after the forward stages, named from the row the keyed
+  // read fetched, so no forward stage is drawn completed.
+  const placed: typeof classified = (() => {
+    if (!keyedMode || keyedState.status !== 'ready' || !currentRefId) return placedByKind;
+    if (placedByKind.some((p) => p.stage.matchValues?.includes(currentRefId))) return placedByKind;
+    const lostAt = placedByKind.findIndex((p) => p.kind === 'lost');
+    const at = lostAt === -1 ? placedByKind.length : lostAt;
+    const outsideStage: PathStage = {
+      value: currentRefId,
+      label: keyedState.current?.name ?? currentRefId,
+      outside: true,
+      matchValues: [currentRefId],
+    };
+    return [...placedByKind.slice(0, at), { stage: outsideStage, kind: undefined }, ...placedByKind.slice(at)];
+  })();
   const pathStages: PathStage[] = placed.map((p) => p.stage);
   const stageKinds = placed.map((p) => p.kind);
   // Find the index of the FIRST lost-class stage so we can render it
@@ -503,11 +598,14 @@ const RecordPathBody: React.FC<RecordPathRendererProps> = ({
   // (objectstack#26612).
   const lastForwardIdx = forwardStages.length - 1;
   const stageTerminals: Array<'won' | 'lost' | undefined> = stageKinds.map((kind, idx) =>
-    kind === 'won' ? (declaredKinds || idx === lastForwardIdx ? 'won' : undefined) : kind,
+    kind === 'won' ? (layoutByKind || idx === lastForwardIdx ? 'won' : undefined) : kind,
   );
 
-  let currentIdx = pathStages.findIndex((s) => s.value === current);
+  let currentIdx = keyedMode
+    ? pathStages.findIndex((s) => currentRefId !== undefined && !!s.matchValues?.includes(currentRefId))
+    : pathStages.findIndex((s) => s.value === current);
   if (currentIdx < 0) currentIdx = -1;
+  const currentOutside = currentIdx >= 0 && pathStages[currentIdx].outside === true;
   const currentInLost = firstLostIdx !== -1 && currentIdx >= firstLostIdx;
 
   if (pathStages.length === 0) {
@@ -517,10 +615,20 @@ const RecordPathBody: React.FC<RecordPathRendererProps> = ({
     // With no definition bound (a designer palette, a host still loading),
     // nothing is known about the field, so the plain wording stays.
     const underivable = derivesStages && !!statusField && objectSchema != null;
+    const refWithoutKey = underivable && !stageKey && isReferenceField(statusFieldDef);
+    const keyedNote = keyedMode && keyedKeys.length > 0
+      ? keyedState.status === 'error'
+        ? t('detail.pathStagesUnreadable')
+        : t('detail.pathStagesLoading')
+      : null;
     return (
       <div className={className} {...designer}>
         <div className="text-xs text-muted-foreground italic px-3 py-2 border border-dashed rounded">
-          {underivable
+          {keyedNote
+            ? keyedNote
+            : refWithoutKey
+            ? `record:path — field "${statusField}" is a lookup; set \`stageKey\` to the referenced object's key field`
+            : underivable
             ? `record:path — no stages configured, and field "${statusField}" has no picklist options to derive them from`
             : 'record:path — no stages configured'}
         </div>
@@ -627,13 +735,24 @@ const RecordPathBody: React.FC<RecordPathRendererProps> = ({
     // A stage is a press only behind the opt-in, never the stage the record
     // already stands on (there is nowhere to move to), and never a stage the
     // field's blocking state machine cannot reach from the stored value.
-    const press = stageChange.pressable && o.state !== 'current' && stageChange.admits(o.stage.value);
+    const notConfigured = o.stage.missing === true;
+    const outside = o.stage.outside === true;
+    const press = stageChange.pressable && o.state !== 'current' && !notConfigured && !outside && stageChange.admits(o.stage.value);
+    const railStyle: React.CSSProperties | undefined = o.stage.color
+      ? { backgroundColor: o.stage.color, opacity: o.state === 'upcoming' ? 0.4 : 1 }
+      : undefined;
+    const accessibleName = notConfigured
+      ? t('detail.pathStageNotConfigured', { stage: o.stage.label })
+      : outside
+        ? t('detail.pathStageOutside', { stage: o.stage.label })
+        : stageAriaLabel(o.stage.label, o.state, o.terminal);
     const face = (
       <>
         <span
           aria-hidden="true"
           data-stage-rail=""
           className={cn(railClass(o.state, o.terminal), listLine && 'w-6 shrink-0')}
+          style={railStyle}
         />
         <span
           className={cn(
@@ -648,6 +767,11 @@ const RecordPathBody: React.FC<RecordPathRendererProps> = ({
             <span aria-hidden="true" className="mr-1 text-emerald-600 dark:text-emerald-400 font-semibold">✓</span>
           )}
           {o.stage.label}
+          {outside && (
+            <span data-stage-outside-mark="" className="block text-[10px] font-normal text-muted-foreground">
+              {t('detail.pathStageOutsideMark')}
+            </span>
+          )}
         </span>
       </>
     );
@@ -658,19 +782,32 @@ const RecordPathBody: React.FC<RecordPathRendererProps> = ({
         data-stage-state={o.state}
         data-stage-terminal={o.terminal}
         aria-current={o.state === 'current' ? 'step' : undefined}
-        aria-label={stageAriaLabel(o.stage.label, o.state, o.terminal)}
-        className={cn('flex flex-col gap-1.5', listLine && 'flex-row items-center gap-2', o.className)}
+        data-stage-missing={notConfigured ? '' : undefined}
+        data-stage-outside={outside ? '' : undefined}
+        aria-disabled={notConfigured ? true : undefined}
+        aria-label={accessibleName}
+        title={notConfigured ? accessibleName : undefined}
+        className={cn('flex flex-col gap-1.5', notConfigured && 'opacity-60', listLine && 'flex-row items-center gap-2', o.className)}
       >
         {press ? (
           <button
             type="button"
             aria-label={t('detail.pathStageChangeAction', { stage: o.stage.label })}
             disabled={stageChange.busy}
-            onClick={() => stageChange.request(o.stage)}
+            onClick={() => stageChange.request({ value: o.stage.value, label: o.stage.label, choices: o.stage.choices })}
             className={cn(
               'group flex min-w-0 w-full flex-col gap-1.5 rounded-sm cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-wait disabled:opacity-70',
               listLine && 'min-h-11 flex-row items-center gap-2 text-left',
             )}
+          >
+            {face}
+          </button>
+        ) : notConfigured && stageChange.pressable ? (
+          <button
+            type="button"
+            disabled
+            aria-label={accessibleName}
+            className="flex min-w-0 w-full flex-col gap-1.5 rounded-sm cursor-not-allowed"
           >
             {face}
           </button>
@@ -688,12 +825,12 @@ const RecordPathBody: React.FC<RecordPathRendererProps> = ({
   const phoneStateOf = (idx: number): StageState => {
     const isLost = stageTerminals[idx] === 'lost';
     if (idx === currentIdx) return 'current';
-    return !isLost && !currentInLost && currentIdx >= 0 && idx < currentIdx ? 'completed' : 'upcoming';
+    return !isLost && !currentInLost && !currentOutside && currentIdx >= 0 && idx < currentIdx ? 'completed' : 'upcoming';
   };
   const currentStage: PathStage | undefined = currentIdx >= 0 ? pathStages[currentIdx] : undefined;
   const currentTerminal = currentIdx >= 0 ? stageTerminals[currentIdx] : undefined;
   const phoneStep: string | null =
-    currentIdx >= 0 && !currentInLost
+    currentIdx >= 0 && !currentInLost && !currentOutside
       ? t('form.stepOf', {
           current: currentIdx + 1,
           total: forwardStages.length,
@@ -710,7 +847,7 @@ const RecordPathBody: React.FC<RecordPathRendererProps> = ({
       >
         <div className="flex min-w-0 items-start gap-1.5" style={shareOf(forwardStages.length)}>
           {forwardStages.map((stage, idx) => {
-            const isCompleted = !currentInLost && currentIdx >= 0 && idx < currentIdx;
+            const isCompleted = !currentInLost && !currentOutside && currentIdx >= 0 && idx < currentIdx;
             const isCurrent = !currentInLost && idx === currentIdx;
             return renderStage({
               key: `${stage.value}-${idx}`,

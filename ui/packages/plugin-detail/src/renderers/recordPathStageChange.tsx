@@ -124,6 +124,12 @@ const canUpdate = (ds: unknown): boolean => {
   return typeof d?.update === 'function' || typeof d?.updateOne === 'function' || typeof d?.patch === 'function';
 };
 
+export interface StageTarget {
+  value: unknown;
+  label: string;
+  choices?: Array<{ value: unknown; label: string }>;
+}
+
 export interface StageChange {
   /** Whether this reader may press a stage of this record's path. */
   pressable: boolean;
@@ -137,8 +143,13 @@ export interface StageChange {
   busy: boolean;
   /** The last refusal's lines, until the next press. */
   refusal: string[] | null;
-  /** Ask to move the record to `stage` (opens the confirmation). */
-  request: (stage: { value: unknown; label: string }) => void;
+  /**
+   * Ask to move the record to `stage` (opens the confirmation). A stage that
+   * stands for a slot with non-terminal alternatives (ADR-0160 D3) carries
+   * `choices` (the slot's stages, parent first): the confirmation offers them
+   * as a choice, the parent preselected.
+   */
+  request: (stage: StageTarget) => void;
   /** The confirmation dialog; render it once, beside the rails. */
   dialog: React.ReactNode;
 }
@@ -150,7 +161,8 @@ export function useStageChange(allowStageChange: boolean, statusField: string | 
   const { t } = useDetailTranslation();
   const { fieldLabel } = useSafeFieldLabel();
   const { language } = useObjectTranslation();
-  const [target, setTarget] = React.useState<{ value: unknown; label: string } | null>(null);
+  const [target, setTarget] = React.useState<StageTarget | null>(null);
+  const [chosen, setChosen] = React.useState<unknown>(undefined);
   const [busy, setBusy] = React.useState(false);
   const [refusal, setRefusal] = React.useState<string[] | null>(null);
 
@@ -172,12 +184,17 @@ export function useStageChange(allowStageChange: boolean, statusField: string | 
     && !NON_EDITABLE_SYSTEM_FIELDS.has(statusField)
     && resolveFieldAffordance('recordEdit', perms, objectName, statusField);
 
-  const stored = statusField ? (ctx?.data as Record<string, unknown> | undefined)?.[statusField] : undefined;
+  const storedRaw = statusField ? (ctx?.data as Record<string, unknown> | undefined)?.[statusField] : undefined;
+  // A reference is stored as an id; an expanded one (`{ id, … }`) is read as its id.
+  const stored = storedRaw !== null && typeof storedRaw === 'object' && 'id' in (storedRaw as object)
+    ? (storedRaw as { id: unknown }).id
+    : storedRaw;
   const reachable = statusField ? stateMachineNextValues(ctx?.objectSchema, statusField, stored) : null;
   const admits = (value: unknown): boolean => reachable === null || reachable.has(String(value));
 
-  const request = React.useCallback((stage: { value: unknown; label: string }) => {
+  const request = React.useCallback((stage: StageTarget) => {
     setRefusal(null);
+    setChosen(stage.value);
     setTarget(stage);
   }, []);
 
@@ -188,7 +205,8 @@ export function useStageChange(allowStageChange: boolean, statusField: string | 
   };
 
   const confirm = async () => {
-    const stage = target;
+    const picked = target?.choices?.find((c) => c.value === chosen);
+    const stage = target && picked ? { ...target, value: picked.value, label: picked.label } : target;
     setTarget(null);
     if (!stage || !pressable || !admits(stage.value)) return;
     setBusy(true);
@@ -215,6 +233,22 @@ export function useStageChange(allowStageChange: boolean, statusField: string | 
           <AlertDialogDescription>
             {t('detail.pathStageChangeDescription', { stage: target?.label ?? '' })}
           </AlertDialogDescription>
+          {target?.choices && target.choices.length > 1 && (
+            <fieldset className="mt-2 space-y-1" data-stage-change-choices="">
+              <legend className="sr-only">{t('detail.pathStageChoice')}</legend>
+              {target.choices.map((c) => (
+                <label key={String(c.value)} className="flex items-center gap-2 text-sm">
+                  <input
+                    type="radio"
+                    name="record-path-stage-choice"
+                    checked={chosen === c.value}
+                    onChange={() => setChosen(c.value)}
+                  />
+                  {c.label}
+                </label>
+              ))}
+            </fieldset>
+          )}
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>{t('detail.cancel')}</AlertDialogCancel>

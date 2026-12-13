@@ -2204,6 +2204,16 @@ export const RecordPathProps = strictObject({
   guidanceSets: COMPONENT_LEVEL_GUIDANCE,
 }, {
   statusField: z.string().describe('Field name representing the current status/stage'),
+  /**
+   * Lookup-keyed stages (ADR-0160). When `statusField` is a `lookup` or
+   * `master_detail`, a package cannot author the stage records' ids (they
+   * differ per organization), so `stages[].value` holds a value of THIS field
+   * of the referenced object and the console resolves the keys to the
+   * organization's record ids at read time. Judged by the lint, not here
+   * (it needs the bound object): the field must exist on the referenced object
+   * and be a unique single-valued text field.
+   */
+  stageKey: z.string().optional().describe('When statusField is a lookup or master_detail: the field of the referenced object whose values stages[].value holds. Must be a unique, single-valued text field of that object.'),
   stages: z.array(strictObject({
     surface: 'this `record:path` stage',
     history: PROPS_HISTORY,
@@ -2217,7 +2227,12 @@ export const RecordPathProps = strictObject({
     },
   }, {
     value: z.string(),
-    label: I18nLabelSchema,
+    /**
+     * Optional since ADR-0160. On a keyed path the label is the referenced
+     * record's display name and this is the fallback; on a `select` path an
+     * absent label falls back to the option's label, then the value.
+     */
+    label: I18nLabelSchema.optional(),
     /**
      * Declare this stage a terminus and say WHICH one. The renderer classifies
      * every stage to decide whether it stays in the forward chevron path (won)
@@ -2228,6 +2243,15 @@ export const RecordPathProps = strictObject({
      * the right treatment.
      */
     terminal: z.enum(['won', 'lost']).optional().describe('Mark this stage a terminus and its kind — overrides the renderer\'s value/label token heuristic'),
+    /** Paints the stage's indicator. State never depends on it (ADR-0160 D2). */
+    color: z.string().regex(/^#([0-9a-fA-F]{6}|[0-9a-fA-F]{3})$/).optional().describe('Indicator color of this stage, `#RGB` or `#RRGGBB`. The stage state stays readable without it.'),
+    /**
+     * Another stage's `value`. A non-terminal alternative shares its parent's
+     * slot (drawn only when current); a `terminal: \'lost\'` alternative of the
+     * `won` stage stays in the separated lost group. Which stage may name which
+     * is judged by the lint (ADR-0160 D5).
+     */
+    alternativeOf: z.string().optional().describe('The `value` of another stage this stage is an alternative of.'),
   })).optional().describe('Explicit stage definitions (if not using field metadata)'),
   /**
    * Opt in to changing the record's stage from the path itself. Absent or

@@ -1245,6 +1245,7 @@
     "ui/RecordLineItemsProps:totalField",
     "ui/RecordPathProps:allowStageChange",
     "ui/RecordPathProps:aria",
+    "ui/RecordPathProps:stageKey",
     "ui/RecordPathProps:stages",
     "ui/RecordPathProps:statusField",
     "ui/RecordQuickActionsProps:actionNames",

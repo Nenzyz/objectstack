@@ -717,6 +717,12 @@ export interface RecordChatterComponentProps {
 export interface RecordPathComponentProps {
   /** Field that holds the current status/stage value */
   statusField: string;
+  /**
+   * Lookup-keyed stages (ADR-0160): when `statusField` is a `lookup` /
+   * `master_detail`, the field of the referenced object whose values
+   * `stages[].value` holds. Must be a unique single-valued text field.
+   */
+  stageKey?: string;
   /** Ordered list of stages */
   stages: Array<{
     /** Stage value (matches statusField values) */
@@ -728,8 +734,11 @@ export interface RecordPathComponentProps {
      * language before the picklist translation, the won/lost classification
      * and both rails read it. Typed `string` until objectui#10993 (batch 4);
      * see `RecordDetailsComponentProps.sections[].label`.
+     *
+     * Optional since ADR-0160: a keyed stage is named by the referenced
+     * record; a select stage falls back to the option's label, then the value.
      */
-    label: I18nLabel;
+    label?: I18nLabel;
     /**
      * Terminal classification. Stages marked `'won'` render as the
      * success terminus of the forward path; stages marked `'lost'`
@@ -740,6 +749,10 @@ export interface RecordPathComponentProps {
      * `lost`, `failed`, `cancelled`, `失败`, `流失`).
      */
     terminal?: 'won' | 'lost';
+    /** Indicator color, `#RGB` or `#RRGGBB` (ADR-0160 D2). */
+    color?: string;
+    /** Another stage's `value` this stage is an alternative of (ADR-0160 D2). */
+    alternativeOf?: string;
   }>;
   /** ARIA accessibility attributes */
   aria?: RecordComponentAriaProps;

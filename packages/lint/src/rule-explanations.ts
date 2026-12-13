@@ -4824,6 +4824,51 @@ const PAGE_SECTION_COUNT_NOT_MULTI_VALUE_EXPLANATION: RuleExplanation = {
   ],
 };
 
+const PAGE_PATH_STAGEKEY_INVALID_EXPLANATION: RuleExplanation = {
+  rule: 'page-path-stagekey-invalid',
+  covers: 'which field can key a stage path over a lookup',
+  paragraphs: [
+    'A `record:path` whose `statusField` is a lookup or master_detail lists its stages by a KEY: the value of ' +
+      'one field of the referenced object, resolved to that organization\'s record ids when the page is drawn ' +
+      '(record ids differ per organization, so a package cannot author them). `stageKey` names that field.',
+    'The key must exist on the referenced object, hold single-valued text (`text`, `textarea`, `email`, `url` or ' +
+      '`phone`) and be `unique` (`true`, `\'organization\'` or `\'global\'`), so one key is one stage. `stageKey` on a ' +
+      '`statusField` that is not a reference is refused too: a select path reads its stages from the field\'s options. ' +
+      'Not reported: a referenced object this stack does not declare.',
+  ],
+};
+
+const PAGE_PATH_STAGES_UNKEYED_EXPLANATION: RuleExplanation = {
+  rule: 'page-path-stages-unkeyed',
+  covers: 'why authored stages on a lookup field need a key',
+  paragraphs: [
+    'A lookup stores a record id that differs in every organization, so `stages[].value` cannot name it. Without ' +
+      '`stageKey` the path has no way to match a stage to the stored value and draws only a placeholder.',
+    'Set `stageKey` to a unique text field of the referenced object (for example `code`) and list that field\'s ' +
+      'values as the stages.',
+  ],
+};
+
+const PAGE_PATH_STAGE_DUPLICATE_EXPLANATION: RuleExplanation = {
+  rule: 'page-path-stage-duplicate',
+  covers: 'why a keyed path lists each stage once',
+  paragraphs: [
+    'On a keyed path a stage\'s `value` is a key, and a key resolves to one record. Listing it twice would draw ' +
+      'two slots for one stage record. Model "this stage, or that one in the same place" with `alternativeOf`.',
+  ],
+};
+
+const PAGE_PATH_ALTERNATIVE_INVALID_EXPLANATION: RuleExplanation = {
+  rule: 'page-path-alternative-invalid',
+  covers: 'what a path stage may be an alternative of',
+  paragraphs: [
+    '`alternativeOf` names another stage\'s `value`. A non-terminal alternative shares its parent\'s slot (drawn only ' +
+      'when the record stands at it); a `lost` stage naming the `won` stage stays in the separated lost group.',
+    'Refused: a value that is not a listed stage, the stage itself, a stage that is itself an alternative (no ' +
+      'chains), an alternative on a `won` stage, and a `lost` alternative of a stage that is not `won`.',
+  ],
+};
+
 const PAGE_FIELD_UNPROVISIONED_EXPLANATION: RuleExplanation = {
   rule: 'page-field-unprovisioned',
   covers: 'why a page binding on an unprovisioned anchor is blank',
@@ -6448,6 +6493,10 @@ export const RULE_EXPLANATIONS: Readonly<Record<string, RuleExplanation>> = Obje
   [LIVENESS_LEDGER_UNREADABLE_EXPLANATION.rule]: LIVENESS_LEDGER_UNREADABLE_EXPLANATION,
   [PAGE_FIELD_UNKNOWN_EXPLANATION.rule]: PAGE_FIELD_UNKNOWN_EXPLANATION,
   [PAGE_SECTION_COUNT_NOT_MULTI_VALUE_EXPLANATION.rule]: PAGE_SECTION_COUNT_NOT_MULTI_VALUE_EXPLANATION,
+  [PAGE_PATH_STAGEKEY_INVALID_EXPLANATION.rule]: PAGE_PATH_STAGEKEY_INVALID_EXPLANATION,
+  [PAGE_PATH_STAGES_UNKEYED_EXPLANATION.rule]: PAGE_PATH_STAGES_UNKEYED_EXPLANATION,
+  [PAGE_PATH_STAGE_DUPLICATE_EXPLANATION.rule]: PAGE_PATH_STAGE_DUPLICATE_EXPLANATION,
+  [PAGE_PATH_ALTERNATIVE_INVALID_EXPLANATION.rule]: PAGE_PATH_ALTERNATIVE_INVALID_EXPLANATION,
   [PAGE_FIELD_UNPROVISIONED_EXPLANATION.rule]: PAGE_FIELD_UNPROVISIONED_EXPLANATION,
   [PAGE_SECTION_GROUP_UNKNOWN_EXPLANATION.rule]: PAGE_SECTION_GROUP_UNKNOWN_EXPLANATION,
   [FORM_SECTION_GROUP_UNKNOWN_EXPLANATION.rule]: FORM_SECTION_GROUP_UNKNOWN_EXPLANATION,

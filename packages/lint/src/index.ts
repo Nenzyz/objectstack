@@ -688,6 +688,10 @@ export {
   PAGE_FIELD_UNPROVISIONED,
   PAGE_SECTION_GROUP_UNKNOWN,
   PAGE_SECTION_COUNT_NOT_MULTI_VALUE,
+  PAGE_PATH_STAGEKEY_INVALID,
+  PAGE_PATH_STAGES_UNKEYED,
+  PAGE_PATH_STAGE_DUPLICATE,
+  PAGE_PATH_ALTERNATIVE_INVALID,
 } from './validate-page-field-bindings.js';
 export type { PageFieldFinding, PageFieldSeverity } from './validate-page-field-bindings.js';
 
