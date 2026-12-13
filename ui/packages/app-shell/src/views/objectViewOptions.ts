@@ -341,6 +341,9 @@ export function kanbanViewOptions(viewDef: any, objectDef: any): Record<string, 
         detectStatusField(objectDef as any) ||
         undefined;
     const summarizeField = viewDef?.kanban?.summarizeField;
+    // ADR-0160 — a board keyed by a lookup: the authored lanes, the lane record's
+    // key field and the per-lane colours reach `ListView` unchanged.
+    const { lanes, laneKey, laneColors } = viewDef?.kanban ?? {};
     return {
         ...(lane ? { groupByField: lane } : {}),
         titleField: viewDef?.kanban?.titleField || 'name',
@@ -349,6 +352,9 @@ export function kanbanViewOptions(viewDef: any, objectDef: any): Record<string, 
         // reads `columns` for the cards, so the board is unchanged.
         columns: viewDef?.kanban?.columns,
         ...(summarizeField ? { summarizeField } : {}),
+        ...(lanes ? { lanes } : {}),
+        ...(laneKey ? { laneKey } : {}),
+        ...(laneColors ? { laneColors } : {}),
     };
 }
 

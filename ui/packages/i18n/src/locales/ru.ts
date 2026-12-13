@@ -1038,6 +1038,10 @@ const ru = {
     cardTitlePlaceholder: "Введите название карточки…",
     requiredFieldsTitle: "Заполните обязательные поля",
     requiredFieldsDescription: "Это перемещение делает поля ниже обязательными. Заполните их, чтобы продолжить.",
+    laneNotConfigured: "не настроена",
+    laneUnreadable: "не удалось прочитать",
+    laneNotDroppable: "У этой колонки нет записи этапа в этой организации.",
+    ruleStillHolds: "Это перемещение пока не разрешено.",
     dnd: {
       start: "Карточка {{card}} взята в колонке {{column}}.",
       overCard: "Карточка {{card}} над карточкой {{target}} в колонке {{column}}.",

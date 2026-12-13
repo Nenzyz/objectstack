@@ -1009,6 +1009,10 @@ const zh = {
     columns: '列',
     requiredFieldsTitle: '填写必填字段',
     requiredFieldsDescription: '此次移动会使以下字段成为必填项。填写后即可继续。',
+    laneNotConfigured: '未配置',
+    laneUnreadable: '无法读取',
+    laneNotDroppable: '此泳道在该组织中没有阶段记录。',
+    ruleStillHolds: '此次移动暂不允许。',
     dnd: {
       start: '已拿起 {{card}}，当前在 {{column}}。',
       overCard: '{{card}} 正移到 {{column}} 中的 {{target}} 上。',

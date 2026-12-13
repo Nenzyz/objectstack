@@ -1009,6 +1009,10 @@ const zhHant = {
     columns: '列',
     requiredFieldsTitle: '填寫必填欄位',
     requiredFieldsDescription: '此次移動會使以下欄位成為必填項。填寫後即可繼續。',
+    laneNotConfigured: '未配置',
+    laneUnreadable: '無法讀取',
+    laneNotDroppable: '此泳道在該組織中沒有階段記錄。',
+    ruleStillHolds: '此次移動暫不允許。',
     dnd: {
       start: '已拿起 {{card}}，當前在 {{column}}。',
       overCard: '{{card}} 正移到 {{column}} 中的 {{target}} 上。',

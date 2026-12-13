@@ -1007,6 +1007,10 @@ const fr = {
     cardTitlePlaceholder: "Saisir le titre de la carte…",
     requiredFieldsTitle: "Compléter les champs obligatoires",
     requiredFieldsDescription: "Ce déplacement rend les champs ci-dessous obligatoires. Remplissez-les pour continuer.",
+    laneNotConfigured: "non configurée",
+    laneUnreadable: "illisible",
+    laneNotDroppable: "Cette colonne n'a pas d'enregistrement d'étape dans cette organisation.",
+    ruleStillHolds: "Ce déplacement n'est pas encore autorisé.",
     dnd: {
       start: "Carte {{card}} saisie dans la colonne {{column}}.",
       overCard: "Carte {{card}} au-dessus de la carte {{target}} dans la colonne {{column}}.",

@@ -1315,6 +1315,10 @@ const uk = {
     columns: 'колонок',
     requiredFieldsTitle: "Заповніть обов'язкові поля",
     requiredFieldsDescription: "Цей крок робить поля нижче обов'язковими. Заповніть їх, щоб продовжити.",
+    laneNotConfigured: "не налаштована",
+    laneUnreadable: "не вдалося прочитати",
+    laneNotDroppable: "У цієї колонки немає запису етапу в цій організації.",
+    ruleStillHolds: "Цей крок поки не дозволений.",
     dnd: {
       start: 'Взято картку {{card}} у колонці {{column}}.',
       overCard: 'Переміщення {{card}} над {{target}} у колонці {{column}}.',

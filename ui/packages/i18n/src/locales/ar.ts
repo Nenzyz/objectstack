@@ -1091,6 +1091,10 @@ const ar = {
     cardTitlePlaceholder: "أدخل عنوان البطاقة…",
     requiredFieldsTitle: "أكمل الحقول المطلوبة",
     requiredFieldsDescription: "يجعل هذا النقل الحقول أدناه مطلوبة. أكملها للمتابعة.",
+    laneNotConfigured: "غير مهيأ",
+    laneUnreadable: "تعذّرت القراءة",
+    laneNotDroppable: "لا يوجد سجل مرحلة لهذا المسار في هذه المؤسسة.",
+    ruleStillHolds: "هذا النقل غير مسموح به بعد.",
     dnd: {
       start: "تم التقاط البطاقة {{card}} في العمود {{column}}.",
       overCard: "البطاقة {{card}} فوق البطاقة {{target}} في العمود {{column}}.",

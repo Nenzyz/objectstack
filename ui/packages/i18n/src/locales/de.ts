@@ -982,6 +982,10 @@ const de = {
     cardTitlePlaceholder: "Kartentitel eingeben…",
     requiredFieldsTitle: "Erforderliche Felder ausfüllen",
     requiredFieldsDescription: "Durch diese Verschiebung werden die folgenden Felder zu Pflichtfeldern. Füllen Sie sie aus, um fortzufahren.",
+    laneNotConfigured: "nicht konfiguriert",
+    laneUnreadable: "konnte nicht gelesen werden",
+    laneNotDroppable: "Für diese Spalte gibt es in dieser Organisation keinen Stufendatensatz.",
+    ruleStillHolds: "Diese Verschiebung ist noch nicht erlaubt.",
     dnd: {
       start: "Karte {{card}} in Spalte {{column}} aufgenommen.",
       overCard: "Karte {{card}} über Karte {{target}} in Spalte {{column}}.",

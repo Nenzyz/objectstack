@@ -982,6 +982,10 @@ const ko = {
     cardTitlePlaceholder: "카드 제목 입력…",
     requiredFieldsTitle: "필수 항목 입력",
     requiredFieldsDescription: "이 이동으로 아래 항목이 필수가 됩니다. 입력한 후 계속하세요.",
+    laneNotConfigured: "구성되지 않음",
+    laneUnreadable: "읽을 수 없음",
+    laneNotDroppable: "이 레인에는 이 조직에 단계 레코드가 없습니다.",
+    ruleStillHolds: "이 이동은 아직 허용되지 않습니다.",
     dnd: {
       start: "{{card}} 카드를 집었습니다. 현재 {{column}} 열에 있습니다.",
       overCard: "{{card}} 카드를 {{column}} 열의 {{target}} 카드 위로 옮기는 중입니다.",

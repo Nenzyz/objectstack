@@ -1271,6 +1271,10 @@ const en = {
     columns: 'columns',
     requiredFieldsTitle: 'Complete required fields',
     requiredFieldsDescription: 'This move makes the fields below required. Fill them in to continue.',
+    laneNotConfigured: 'not configured',
+    laneUnreadable: 'could not be read',
+    laneNotDroppable: 'This lane has no stage record in this organization.',
+    ruleStillHolds: 'This move is not allowed yet.',
     dnd: {
       start: 'Picked up {{card}} in {{column}}.',
       overCard: 'Moving {{card}} over {{target}} in {{column}}.',

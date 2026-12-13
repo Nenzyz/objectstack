@@ -1012,6 +1012,10 @@ const es = {
     cardTitlePlaceholder: "Escriba el título de la tarjeta…",
     requiredFieldsTitle: "Complete los campos obligatorios",
     requiredFieldsDescription: "Este movimiento hace que los campos siguientes sean obligatorios. Complételos para continuar.",
+    laneNotConfigured: "sin configurar",
+    laneUnreadable: "no se pudo leer",
+    laneNotDroppable: "Este carril no tiene registro de etapa en esta organización.",
+    ruleStillHolds: "Este movimiento aún no está permitido.",
     dnd: {
       start: "Tarjeta {{card}} tomada en la columna {{column}}.",
       overCard: "Tarjeta {{card}} sobre la tarjeta {{target}} en la columna {{column}}.",

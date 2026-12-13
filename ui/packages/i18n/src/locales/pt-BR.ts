@@ -1007,6 +1007,10 @@ const pt = {
     cardTitlePlaceholder: "Digite o título do cartão…",
     requiredFieldsTitle: "Preencha os campos obrigatórios",
     requiredFieldsDescription: "Esta movimentação torna os campos abaixo obrigatórios. Preencha-os para continuar.",
+    laneNotConfigured: "não configurada",
+    laneUnreadable: "não foi possível ler",
+    laneNotDroppable: "Esta raia não tem registro de etapa nesta organização.",
+    ruleStillHolds: "Esta movimentação ainda não é permitida.",
     dnd: {
       start: "Cartão {{card}} levantado na coluna {{column}}.",
       overCard: "Cartão {{card}} sobre o cartão {{target}} na coluna {{column}}.",
