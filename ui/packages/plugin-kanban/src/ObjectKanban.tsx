@@ -45,8 +45,12 @@ import {
   resolveAffordance,
   isDeadlineSettled,
   stateMachineNextValues,
+  resolveKeyedRows,
+  referenceIdOf,
+  type KeyedRow,
   type SchemaLike,
 } from '@object-ui/core';
+import { referenceTargetOf } from '@objectstack/spec/data';
 import { getBadgeColorClasses, getBadgeHexAppearance, getCellRenderer, resolveCellRendererType } from '@object-ui/fields';
 import { usePermissions } from '@object-ui/permissions';
 import { KANBAN_UNCOLUMNED_ID } from './index';
@@ -57,6 +61,18 @@ import {
   type RequiredWhenPromptField,
 } from './requiredWhenPrompt';
 import { RequiredFieldsDialog } from './RequiredFieldsDialog';
+import {
+  considerScriptRules,
+  collectScriptRulePromptFields,
+  scriptRuleHolds,
+  type ConsideredScriptRule,
+} from './scriptRulePrompt';
+
+/**
+ * ADR-0160 D4 — the id of a lane whose key resolves to no record in this
+ * organization. The lane is drawn disabled and is never a drop target.
+ */
+const NOT_CONFIGURED_LANE_PREFIX = '__lane_not_configured__:';
 import { KanbanRecordsSettledContext } from './KanbanRecordsSettled';
 import { KanbanColumnSummaryContext, type KanbanColumnSummary } from './KanbanColumnSummary';
 import {
@@ -730,6 +746,70 @@ export const ObjectKanban: React.FC<ObjectKanbanComponentProps> = ({
   const hostReloadKey = lanePagingAsked ? String(lanePaging?.reloadKey ?? '') : '';
 
   /**
+   * ADR-0160 D4 — lookup-keyed lanes. With `laneKey` on a reference
+   * `groupBy`, the `columns` lane ids are KEY values of the referenced object;
+   * one read through the data source (`resolveKeyedRows`, the resolver the
+   * record path uses — organization wall and the reader's permissions apply)
+   * turns them into the organization's records. The board then draws each lane
+   * with the record's id, display name and the `laneColors` accent.
+   */
+  const laneGroupDef = schema.groupBy ? objectDef?.fields?.[schema.groupBy] : undefined;
+  const laneRefObject =
+    schema.laneKey && (laneGroupDef?.type === 'lookup' || laneGroupDef?.type === 'master_detail')
+      ? referenceTargetOf(laneGroupDef)
+      : undefined;
+  const laneKeyList = useMemo((): string[] => {
+    if (!laneRefObject || !Array.isArray(schema.columns)) return [];
+    return (schema.columns as Array<unknown>)
+      .map((c) => (typeof c === 'string' ? c : (c as { id?: unknown } | null)?.id))
+      .filter((id) => id !== undefined && id !== null && id !== '')
+      .map(String);
+  }, [laneRefObject, schema.columns]);
+  const laneRuleColumns = useMemo(
+    () => considerScriptRules((objectDef as { validations?: unknown } | null)?.validations, schema.groupBy ?? '').flatMap((r) => r.columns),
+    [objectDef, schema.groupBy],
+  );
+  const laneKeyedActive = !!laneRefObject && laneKeyList.length > 0;
+  const laneKeySignature = JSON.stringify([laneRefObject, schema.laneKey, laneKeyList, laneRuleColumns]);
+  const [keyedLaneState, setKeyedLaneState] = useState<{
+    signature: string;
+    status: 'ready' | 'error';
+    byKey: ReadonlyMap<string, KeyedRow>;
+  } | null>(null);
+  useEffect(() => {
+    if (!laneKeyedActive || !dataSource) return;
+    let cancelled = false;
+    resolveKeyedRows(dataSource, {
+      object: laneRefObject!,
+      keyField: schema.laneKey!,
+      keys: laneKeyList,
+      extraFields: laneRuleColumns,
+    })
+      .then((rows) => {
+        if (!cancelled) setKeyedLaneState({ signature: laneKeySignature, status: 'ready', byKey: rows.byKey });
+      })
+      .catch(() => {
+        if (!cancelled) setKeyedLaneState({ signature: laneKeySignature, status: 'error', byKey: new Map() });
+      });
+    return () => {
+      cancelled = true;
+    };
+    // `laneKeySignature` covers the key list and the referenced object.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [laneKeyedActive, dataSource, laneKeySignature]);
+  const keyedLanes = useMemo(() => {
+    const settled = keyedLaneState && keyedLaneState.signature === laneKeySignature ? keyedLaneState : null;
+    const byKey = settled?.byKey ?? new Map<string, KeyedRow>();
+    const byId = new Map<string, KeyedRow>();
+    for (const row of byKey.values()) byId.set(row.id, row);
+    return {
+      status: !laneKeyedActive ? ('off' as const) : (settled?.status ?? ('loading' as const)),
+      byKey,
+      byId,
+    };
+  }, [keyedLaneState, laneKeySignature, laneKeyedActive]);
+
+  /**
    * The lanes this board pages, when it pages them (objectui#12619): known
    * BEFORE the query, so each can be asked as one. The declared lanes, else the
    * lane field's options — the two sources `effectiveColumns` draws lanes from
@@ -742,6 +822,12 @@ export const ObjectKanban: React.FC<ObjectKanbanComponentProps> = ({
     if (!lanePagingAsked || !schema.groupBy) return null;
     if (schema.swimlaneField || schema.grouping?.fields?.[0]?.field) return null;
     const usable = (id: unknown) => id !== undefined && id !== null && id !== '';
+    // ADR-0160 D4 — a keyed board pages the lanes its keys RESOLVED to, by id.
+    if (laneKeyedActive) {
+      if (keyedLanes.status !== 'ready') return null;
+      const ids = [...keyedLanes.byKey.values()].map((r) => r.id);
+      return ids.length > 0 ? JSON.stringify(ids) : null;
+    }
     const declared =
       Array.isArray(schema.columns) && schema.columns.length > 0 && typeof schema.columns[0] === 'object'
         ? (schema.columns as Array<{ id?: unknown }>).map((col) => col?.id).filter(usable)
@@ -753,7 +839,7 @@ export const ObjectKanban: React.FC<ObjectKanbanComponentProps> = ({
         ? options.map((opt: { value?: unknown }) => opt?.value).filter(usable)
         : [];
     return ids.length > 0 ? JSON.stringify(ids) : null;
-  }, [lanePagingAsked, schema.groupBy, schema.swimlaneField, schema.grouping, schema.columns, objectDef]);
+  }, [lanePagingAsked, schema.groupBy, schema.swimlaneField, schema.grouping, schema.columns, objectDef, laneKeyedActive, keyedLanes]);
 
   /** Each paged lane's state; `null` on a board that issues one query. */
   const [lanePages, setLanePages] = useState<Record<string, KanbanLanePage> | null>(null);
@@ -1098,8 +1184,18 @@ export const ObjectKanban: React.FC<ObjectKanbanComponentProps> = ({
   // The host predicate scope a card's declared deadline is judged in
   // (objectui#11815).
   const predicateScope = usePredicateScope();
+  // ADR-0160 D4 — cards are bucketed by the STORED id, raw (`"<id>"`) or
+  // expanded (`{ id, … }`); the lane ids of a keyed board are record ids.
+  const cardSource = useMemo(() => {
+    if (!laneKeyedActive || !schema.groupBy || !Array.isArray(rawData)) return rawData;
+    const groupBy = schema.groupBy;
+    return rawData.map((r: any) => {
+      const id = referenceIdOf(r?.[groupBy]);
+      return id === undefined ? r : { ...r, [groupBy]: id };
+    });
+  }, [rawData, laneKeyedActive, schema.groupBy]);
   const effectiveData = useMemo(() => {
-    if (!Array.isArray(rawData)) return [];
+    if (!Array.isArray(cardSource)) return [];
 
     // The author's card-title choice — `cardTitle`, else the legacy
     // `titleField`, and `''` on either counts as unset. Resolved by the shared
@@ -1154,7 +1250,7 @@ export const ObjectKanban: React.FC<ObjectKanbanComponentProps> = ({
     // if the second rung is ever added here.
     const nameFieldKey: string | undefined = resolveNameField(objectDef);
 
-    return rawData.map(item => {
+    return cardSource.map((item: any) => {
       let resolvedTitle: any = undefined;
 
       // 1. The explicit title field (`resolveKanbanTitleField`).
@@ -1471,7 +1567,7 @@ export const ObjectKanban: React.FC<ObjectKanbanComponentProps> = ({
         ...(cardOwner ? { cardOwner } : {}),
       };
     });
-  }, [rawData, schema, objectDef, ownerField, ownerReadable, ownerPersonObject, perms, predicateScope]);
+  }, [cardSource, schema, objectDef, ownerField, ownerReadable, ownerPersonObject, perms, predicateScope]);
 
   // Generate columns if missing but groupBy is present
   const effectiveColumns = useMemo(() => {
@@ -1488,6 +1584,25 @@ export const ObjectKanban: React.FC<ObjectKanbanComponentProps> = ({
       ])[0];
       return localized?.label ? { ...col, title: localized.label } : col;
     };
+
+    // ADR-0160 D4 — a lookup-keyed board: the listed keys, in the author's
+    // order, as the organization's records. Empty lanes are drawn. A key with
+    // no record (or a read that failed) is a disabled lane titled with the key.
+    if (laneKeyedActive) {
+      if (keyedLanes.status === 'loading') return [];
+      return laneKeyList.map((key) => {
+        const row = keyedLanes.status === 'ready' ? keyedLanes.byKey.get(key) : undefined;
+        if (row) return { id: row.id, title: row.name, laneKeyValue: key };
+        return {
+          id: `${NOT_CONFIGURED_LANE_PREFIX}${key}`,
+          title: `${key} (${tt(
+            keyedLanes.status === 'error' ? 'kanban.laneUnreadable' : 'kanban.laneNotConfigured',
+            keyedLanes.status === 'error' ? 'could not be read' : 'not configured',
+          )})`,
+          laneKeyValue: key,
+        };
+      });
+    }
 
     // If columns exist, returns them (normalized)
     if (schema.columns && schema.columns.length > 0) {
@@ -1537,7 +1652,18 @@ export const ObjectKanban: React.FC<ObjectKanbanComponentProps> = ({
     }
 
     return [];
-  }, [schema.columns, schema.groupBy, schema.objectName, effectiveData, objectDef, translateOptions]);
+  }, [schema.columns, schema.groupBy, schema.objectName, effectiveData, objectDef, translateOptions, laneKeyedActive, keyedLanes, laneKeyList, tt]);
+
+  // ADR-0160 D4 — `laneColors` paints the lane header accent, by lane id (the
+  // key value on a keyed board). Titles and counts stay readable without it.
+  const coloredColumns = useMemo(() => {
+    const colors = schema.laneColors as Record<string, string> | undefined;
+    if (!colors) return effectiveColumns;
+    return effectiveColumns.map((col: any) => {
+      const color = colors[String(col.laneKeyValue ?? col.id)];
+      return color ? { ...col, accentColor: color } : col;
+    });
+  }, [effectiveColumns, schema.laneColors]);
 
   /**
    * objectui#11629 — the lane total each column header paints, from the
@@ -1595,7 +1721,7 @@ export const ObjectKanban: React.FC<ObjectKanbanComponentProps> = ({
   const effectiveSchema = {
       ...schema,
       data: effectiveData,
-      columns: effectiveColumns,
+      columns: coloredColumns,
       className: className || schema.className,
       ...(effectiveSwimlaneField ? { swimlaneField: effectiveSwimlaneField } : {}),
       // ⛔ No Quick Add pair rides this schema to the board. objectui#8285
@@ -1821,6 +1947,10 @@ export const ObjectKanban: React.FC<ObjectKanbanComponentProps> = ({
     fromColumnId: string;
     toColumnId: string;
     fields: RequiredWhenPromptField[];
+    /** ADR-0160 D4: the script rules the drop trips, judged again on submit. */
+    rules?: ConsideredScriptRule[];
+    record?: Record<string, unknown>;
+    toRow?: Record<string, unknown>;
   } | null>(null);
   const [pendingSubmitting, setPendingSubmitting] = useState(false);
 
@@ -1852,6 +1982,8 @@ export const ObjectKanban: React.FC<ObjectKanbanComponentProps> = ({
     if (!groupBy || !objectDef) return undefined;
     return (fromColumnId: string, toColumnId: string): boolean => {
       if (toColumnId === KANBAN_UNCOLUMNED_ID) return true;
+      // A keyed lane with no record is not a drop target (ADR-0160 D4).
+      if (String(toColumnId).startsWith(NOT_CONFIGURED_LANE_PREFIX)) return false;
       const reachable = stateMachineNextValues(objectDef, groupBy, fromColumnId);
       return reachable === null || reachable.has(String(toColumnId));
     };
@@ -1869,8 +2001,18 @@ export const ObjectKanban: React.FC<ObjectKanbanComponentProps> = ({
   const dropBlockedReason = React.useMemo(() => {
     const groupBy = schema.groupBy;
     const rules = (objectDef as { validations?: unknown } | null)?.validations;
-    if (!groupBy || !Array.isArray(rules)) return undefined;
+    if (!groupBy) return undefined;
+    if (!Array.isArray(rules) && !laneKeyedActive) return undefined;
+    if (!Array.isArray(rules)) {
+      return (_from: string, toColumnId: string) =>
+        String(toColumnId).startsWith(NOT_CONFIGURED_LANE_PREFIX)
+          ? tt('kanban.laneNotDroppable', 'This lane has no stage record in this organization.')
+          : undefined;
+    }
     return (fromColumnId: string, toColumnId: string): string | undefined => {
+      if (String(toColumnId).startsWith(NOT_CONFIGURED_LANE_PREFIX)) {
+        return tt('kanban.laneNotDroppable', 'This lane has no stage record in this organization.');
+      }
       const messages = rules.flatMap((rule) => {
         const reachable = stateMachineNextValues({ validations: [rule] }, groupBy, fromColumnId);
         if (reachable === null || reachable.has(String(toColumnId))) return [];
@@ -1879,7 +2021,7 @@ export const ObjectKanban: React.FC<ObjectKanbanComponentProps> = ({
       });
       return messages.length > 0 ? [...new Set(messages)].join(' ') : undefined;
     };
-  }, [schema.groupBy, objectDef]);
+  }, [schema.groupBy, objectDef, laneKeyedActive, tt]);
 
   // Pre-evaluate the target column's `requiredWhen` predicates and collect what
   // the move makes required BEFORE writing anything (objectui#4254). The board
@@ -1916,11 +2058,37 @@ export const ObjectKanban: React.FC<ObjectKanbanComponentProps> = ({
         groupBy,
         toColumnId,
       );
-      if (fields.length > 0) {
+      // ADR-0160 D4 — the second pass, over the blocking `script` rules that
+      // read through the lane field, with the target lane's referenced row
+      // bound as `record.<groupBy>`.
+      let scriptFields: RequiredWhenPromptField[] = [];
+      let scriptRules: ConsideredScriptRule[] = [];
+      const toRow = keyedLanes.byId.get(String(toColumnId))?.record;
+      if (laneKeyedActive && record && toRow) {
+        const found = collectScriptRulePromptFields({
+          validations: (objectDef as { validations?: unknown } | null)?.validations,
+          objectFields: objectDef?.fields,
+          record,
+          groupBy,
+          toColumnId,
+          fromRow: keyedLanes.byId.get(String(fromColumnId))?.record,
+          toRow,
+          scope: predicateScope as Record<string, unknown> | undefined,
+        });
+        scriptFields = found.fields.filter((f) => !fields.some((g) => g.name === f.name));
+        scriptRules = found.rules;
+      }
+      if (fields.length + scriptFields.length > 0) {
         // No optimistic write and no PATCH: the card sits in its source column
         // behind the modal until the user commits, so Cancel needs no rollback
         // and a refusal that never happens cannot need one either.
-        setPendingMove({ cardId, fromColumnId, toColumnId, fields });
+        setPendingMove({
+          cardId, fromColumnId, toColumnId,
+          fields: [...fields, ...scriptFields],
+          rules: scriptRules,
+          record: record as Record<string, unknown> | undefined,
+          toRow,
+        });
         // Nothing was written yet: the board announces nothing at settle. The
         // dialog, and the toast of the write it submits, speak for this move.
         return { kind: 'deferred' };
@@ -1928,7 +2096,7 @@ export const ObjectKanban: React.FC<ObjectKanbanComponentProps> = ({
 
       return persistCardMove(cardId, fromColumnId, toColumnId);
     },
-    [schema.groupBy, rawData, objectDef, persistCardMove],
+    [schema.groupBy, rawData, objectDef, persistCardMove, laneKeyedActive, keyedLanes, predicateScope],
   );
 
   // Label + localized options for each prompted field, resolved with the same
@@ -2125,6 +2293,18 @@ export const ObjectKanban: React.FC<ObjectKanbanComponentProps> = ({
           fields={pendingFields}
           submitting={pendingSubmitting}
           onCancel={() => setPendingMove(null)}
+          // ADR-0160 D4 — after the dialog fills the fields, the rules are
+          // evaluated again; one that still holds shows its message and the
+          // move is not submitted.
+          validate={(values) => {
+            const move = pendingMove;
+            const groupBy = schema.groupBy;
+            if (!groupBy || !move.rules?.length || !move.record) return undefined;
+            const after = { ...move.record, ...values };
+            const still = move.rules.find((r) =>
+              scriptRuleHolds(r, after, groupBy, move.toRow, predicateScope as Record<string, unknown> | undefined));
+            return still ? (still.message || tt('kanban.ruleStillHolds', 'This move is not allowed yet.')) : undefined;
+          }}
           onSubmit={async (values) => {
             const move = pendingMove;
             setPendingSubmitting(true);

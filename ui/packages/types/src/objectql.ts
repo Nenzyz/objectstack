@@ -4852,6 +4852,14 @@ export interface ObjectKanbanSchema extends BaseSchema {
    */
   swimlaneField?: SpecObjectKanbanProps['swimlaneField'];
   /**
+   * ADR-0160 D4 — lookup-keyed lanes: with a `lookup` / `master_detail`
+   * {@link groupBy}, the field of the referenced object whose values the
+   * `columns` lane ids hold. The board resolves them to record ids.
+   */
+  laneKey?: SpecObjectKanbanProps['laneKey'];
+  /** ADR-0160 D4 — lane header accent by lane id (hex). */
+  laneColors?: SpecObjectKanbanProps['laneColors'];
+  /**
    * The FALLBACK source of {@link ObjectKanbanSchema.swimlaneField}:
    * `ObjectKanban` reads `grouping.fields[0].field` when no `swimlaneField` is
    * authored, and reads nothing else inside the block.

@@ -5233,6 +5233,10 @@ export const ListView = React.forwardRef<ListViewHandle, ListViewProps>(({
           ...baseProps,
           groupBy: laneField,
           ...(declaredLanes ? { columns: declaredLanes } : {}),
+          // ADR-0160 D4 — a lookup-keyed board: the lane ids above are KEY
+          // values of the referenced object, which the board resolves.
+          ...((kanbanCfg as Record<string, any>).laneKey ? { laneKey: (kanbanCfg as Record<string, any>).laneKey } : {}),
+          ...((kanbanCfg as Record<string, any>).laneColors ? { laneColors: (kanbanCfg as Record<string, any>).laneColors } : {}),
           ...(titleField ? { titleField } : {}),
           cardFields,
           ...(groupingConfig ? { grouping: groupingConfig } : {}),

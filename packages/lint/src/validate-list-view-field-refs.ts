@@ -552,6 +552,33 @@ export const LIST_VIEW_KANBAN_LANE_UNKNOWN = 'list-view-kanban-lane-unknown';
 export const LIST_VIEW_KANBAN_LANE_REPEATED = 'list-view-kanban-lane-repeated';
 
 /**
+ * [ADR-0160 D5] A `kanban.lanes` entry that is not in identifier grammar on a
+ * board without `laneKey`: the spec accepts any trimmed non-empty string there
+ * (a keyed board's lanes are key values), so the display-label refusal the
+ * parse used to make lives here. Judged before every skip.
+ */
+export const LIST_VIEW_KANBAN_LANE_NOT_IDENTIFIER = 'list-view-kanban-lane-not-identifier';
+
+/**
+ * [ADR-0160 D5] `kanban.lanes` on a lookup / master_detail `groupByField`
+ * without `laneKey`, `laneKey` on a field that is not a reference, or
+ * `laneKey` without `lanes`.
+ */
+export const LIST_VIEW_KANBAN_LANE_KEY_MISUSED = 'list-view-kanban-lane-key-misused';
+
+/**
+ * [ADR-0160 D5] `laneKey` names no field of the referenced object, or a field
+ * that is not a single-valued, unique text field.
+ */
+export const LIST_VIEW_KANBAN_LANE_KEY_INVALID = 'list-view-kanban-lane-key-invalid';
+
+/**
+ * [ADR-0160 D5] A `laneColors` key that is not a listed lane (or, without
+ * `lanes`, an option value of the group field).
+ */
+export const LIST_VIEW_KANBAN_LANE_COLOR_UNKNOWN = 'list-view-kanban-lane-color-unknown';
+
+/**
  * A list view that still carries a key `@objectstack/spec` retired — reported
  * BY NAME, with the tombstone's own prescription, never as a field reference.
  *
@@ -1266,6 +1293,141 @@ export function validateListViewFieldRefs(
   };
 
   /**
+   * [ADR-0160 D5] The identifier grammar of a `kanban.lanes` entry on a board
+   * WITHOUT `laneKey`, moved here from the spec's parse so a keyed board's
+   * lanes (data such as `1_draft`) are not held to it. Needs no field map, so
+   * it runs before every skip: a display label (`In Progress`) is still
+   * refused by `os validate` and the publish gate.
+   */
+  const checkKanbanLaneGrammar = (listView: AnyRec, where: string, path: string): void => {
+    const kanban = listView.kanban;
+    if (!isRec(kanban) || !Array.isArray(kanban.lanes) || strName(kanban.laneKey) !== undefined) return;
+    kanban.lanes.forEach((lane, i) => {
+      if (typeof lane !== 'string' || /^[a-z][a-z0-9_.]*$/.test(lane)) return;
+      findings.push({
+        severity: 'error',
+        rule: LIST_VIEW_KANBAN_LANE_NOT_IDENTIFIER,
+        where: `${where} › kanban`,
+        path: `${path}.kanban.lanes[${i}]`,
+        message:
+          `lanes[${i}] "${lane}" is not an identifier (lowercase letters, digits, "_" and ".", starting with a letter): ` +
+          'a board without `laneKey` lists stored option values, not display labels.',
+        hint: 'Write the option\'s stored `value` (not its label), or set `laneKey` if the lanes are key values of a referenced object',
+      });
+    });
+  };
+
+  /** Every object's field definitions, by object and field name (ADR-0160 D5). */
+  const fieldDefs = new Map<string, Map<string, AnyRec>>();
+  for (const obj of objectsWithoutTiedFields(servedStack)) {
+    const objName = strName(obj.name);
+    if (!objName) continue;
+    const byField = new Map<string, AnyRec>();
+    for (const field of recordsOf(obj.fields)) {
+      const fieldName = strName(field.name);
+      if (fieldName) byField.set(fieldName, field);
+    }
+    fieldDefs.set(objName, byField);
+  }
+
+  /**
+   * [ADR-0160 D5] The lookup-keyed board rules, judged against the bound
+   * object. A group field or referenced object the stack does not hold is
+   * skipped ("unknowable", ADR-0072 D1). Key VALUES are data and never judged.
+   */
+  const checkKanbanLaneKeys = (listView: AnyRec, object: string, where: string, path: string): void => {
+    const kanban = listView.kanban;
+    if (!isRec(kanban)) return;
+    const groupBy = strName(kanban.groupByField);
+    const laneKey = strName(kanban.laneKey);
+    const hasLanes = Array.isArray(kanban.lanes) && kanban.lanes.length > 0;
+    const groupDef = groupBy ? fieldDefs.get(object)?.get(groupBy) : undefined;
+    const groupType = groupDef ? strName(groupDef.type) : undefined;
+    const isReference = groupType === 'lookup' || groupType === 'master_detail';
+    const push = (rule: string, sub: string, message: string, hint: string) =>
+      findings.push({ severity: 'error', rule, where: `${where} › kanban`, path: `${path}.kanban.${sub}`, message, hint });
+
+    if (laneKey !== undefined && groupType !== undefined && !isReference) {
+      push(
+        LIST_VIEW_KANBAN_LANE_KEY_MISUSED,
+        'laneKey',
+        `\`laneKey\` "${laneKey}" is set, but groupByField "${groupBy}" on "${object}" is a \`${groupType}\` field, not a lookup or master_detail, so there is no referenced object to key.`,
+        'Remove `laneKey`; a board over a select field lists the field\'s option values in `lanes`.',
+      );
+    }
+    if (laneKey === undefined && isReference && hasLanes) {
+      push(
+        LIST_VIEW_KANBAN_LANE_KEY_MISUSED,
+        'lanes',
+        `\`lanes\` is listed on groupByField "${groupBy}" of "${object}", a ${groupType}: a lane is a record id there, which an author cannot write.`,
+        'Set `laneKey` to a unique text field of the referenced object (for example `code`) and list its values in `lanes`.',
+      );
+    }
+    if (laneKey !== undefined && !hasLanes) {
+      push(
+        LIST_VIEW_KANBAN_LANE_KEY_MISUSED,
+        'laneKey',
+        `\`laneKey\` "${laneKey}" is set without \`lanes\`: there are no key values to resolve.`,
+        'List the key values in `lanes`, or remove `laneKey`.',
+      );
+    }
+
+    const target = isReference && groupDef ? strName(groupDef.reference) : undefined;
+    if (laneKey !== undefined && isReference && target) {
+      const targetDefs = fieldDefs.get(target);
+      if (targetDefs) {
+        const keyDef = targetDefs.get(laneKey);
+        if (!keyDef) {
+          push(
+            LIST_VIEW_KANBAN_LANE_KEY_INVALID,
+            'laneKey',
+            `\`laneKey\` "${laneKey}" names no field of "${target}", the object "${groupBy}" references.`,
+            `Name a field of "${target}".${suggestName(laneKey, targetDefs.keys())}`,
+          );
+        } else {
+          const keyType = strName(keyDef.type);
+          const unique = keyDef.unique === true || keyDef.unique === 'organization' || keyDef.unique === 'global';
+          if (keyType !== undefined && (!['text', 'string', 'textarea'].includes(keyType) || keyDef.multiple === true)) {
+            push(
+              LIST_VIEW_KANBAN_LANE_KEY_INVALID,
+              'laneKey',
+              `\`laneKey\` "${laneKey}" on "${target}" is a ${keyDef.multiple === true ? 'multi-value ' : ''}\`${keyType}\` field; a key must be a single-valued text field.`,
+              'Use a `text` field that identifies the stage (for example `code`).',
+            );
+          } else if (!unique) {
+            push(
+              LIST_VIEW_KANBAN_LANE_KEY_INVALID,
+              'laneKey',
+              `\`laneKey\` "${laneKey}" on "${target}" is not unique, so one key could resolve to several records.`,
+              `Declare \`unique: true\` (or \`'organization'\`) on "${target}.${laneKey}".`,
+            );
+          }
+        }
+      }
+    }
+
+    // `laneColors` keys: a listed lane; without `lanes`, an option value of the group field.
+    if (isRec(kanban.laneColors)) {
+      const listed = hasLanes
+        ? new Set((kanban.lanes as unknown[]).map(strName).filter((v): v is string => !!v))
+        : groupBy
+          ? optionValues.get(object)?.get(groupBy)
+          : undefined;
+      if (listed) {
+        for (const key of Object.keys(kanban.laneColors)) {
+          if (listed.has(key)) continue;
+          push(
+            LIST_VIEW_KANBAN_LANE_COLOR_UNKNOWN,
+            `laneColors.${key}`,
+            `\`laneColors\` key "${key}" is not ${hasLanes ? 'a listed lane' : `an option of "${object}.${groupBy}"`}, so no lane takes that color.`,
+            hasLanes ? 'Key `laneColors` by an entry of `lanes`, or drop the entry.' : 'Key `laneColors` by an option value, or drop the entry.',
+          );
+        }
+      }
+    }
+  };
+
+  /**
    * [#28018] A `kanban.lanes` value listed twice, reported at the second entry.
    * Needs no field map, so it runs before every skip.
    */
@@ -1449,6 +1611,7 @@ export function validateListViewFieldRefs(
       });
     }
     checkKanbanLaneRepeats(listView, where, path);
+    checkKanbanLaneGrammar(listView, where, path);
     if (noUniverse) return;
 
     // ── Skip 4 (this surface's own): a list view bound to a non-`object`
@@ -1541,6 +1704,7 @@ export function validateListViewFieldRefs(
     }
 
     checkKanbanLanes(listView, bound, where, path);
+    checkKanbanLaneKeys(listView, bound, where, path);
 
     // ── Filter KEYS: the view's own filter and the tab presets inside
     // `userFilters`. `walkFilterFieldKeys` handles all three authored filter

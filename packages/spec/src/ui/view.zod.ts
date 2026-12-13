@@ -2389,15 +2389,19 @@ export const KanbanConfigSchema = lazySchema(() => strictObject({
    * whose value matches no lane does today, so the board never hides a record
    * the view selects. To keep records off the board, filter the view.
    *
-   * Each entry has the grammar of a select option's stored `value`
+   * Each entry is a non-empty string with no surrounding whitespace (ADR-0160
+   * D4): with `laneKey` the entries are KEY values of the referenced object,
+   * which are data and need not be identifiers (`1_draft`). On a board without
+   * `laneKey` the entry has the grammar of a select option's stored `value`
    * (`SelectOptionSchema.value`), so a display label (`'In Progress'`) is
-   * refused here rather than drawing a lane no record can fall into. Whether
-   * each entry is an option of `groupByField`, and whether one is listed
-   * twice, is judged where `groupByField` itself is judged against the bound
-   * object (`validate-list-view-field-refs` in `@objectstack/lint`, which
-   * `os validate` and the publish gate run): membership needs the object, and
-   * keeping the duplicate check beside it leaves this key with no refinement
-   * the published JSON Schema cannot state (`dropped-refinements.baseline.json`).
+   * refused rather than drawing a lane no record can fall into; that grammar
+   * is judged with the rest of the key, where `groupByField` itself is judged
+   * against the bound object (`validate-list-view-field-refs` in
+   * `@objectstack/lint`, which `os validate` and the publish gate run, ADR-0160
+   * D5). Membership in the options, and a lane listed twice, are judged there
+   * too: membership needs the object, and keeping the checks beside it leaves
+   * this key with no refinement the published JSON Schema cannot state
+   * (`dropped-refinements.baseline.json`).
    *
    * ⛔ No spec-side default: absence keeps every board stored before this key
    * exactly as it was, one lane per option.
@@ -2407,7 +2411,10 @@ export const KanbanConfigSchema = lazySchema(() => strictObject({
    * `Uncategorized`. Without the key it draws one lane per option, in the
    * options' own order.
    */
-  lanes: z.array(SystemIdentifierSchema)
+  lanes: z.array(
+    z.string()
+      .regex(/^\S(?:[\s\S]*\S)?$/, { message: 'A `kanban.lanes` entry is a non-empty string with NO leading or trailing whitespace.' }),
+  )
     .min(1, { message: '`kanban.lanes` lists at least one lane. To draw one lane per option, omit the key.' })
     .optional()
     .describe(
@@ -2415,8 +2422,31 @@ export const KanbanConfigSchema = lazySchema(() => strictObject({
       + '(the option `value`, not its label). Omit to draw one lane per option in the options\' own '
       + 'order. A record whose value is not listed is not hidden: it lands in the `Uncategorized` '
       + 'lane, as a record whose value matches no lane does. To keep records off the board, filter '
-      + 'the view. List each value once.',
+      + 'the view. List each value once. With `laneKey` the entries are values of that key field '
+      + 'of the referenced object instead.',
     ),
+  /**
+   * ADR-0160 D4 — lookup-keyed lanes. When `groupByField` is a `lookup` or
+   * `master_detail`, the field of the REFERENCED object whose values `lanes`
+   * holds. The board resolves the listed keys to that organization's records
+   * with one read (tenant- and permission-scoped, as any lookup read), titles
+   * each lane with the record's display name, draws empty lanes, and writes
+   * the resolved record id on a drop. Which field qualifies (a unique,
+   * single-valued text field of the referenced object) is judged against the
+   * object by `validate-list-view-field-refs`.
+   */
+  laneKey: z.string().optional().describe(
+    'When groupByField is a lookup or master_detail: the field of the referenced object whose values `lanes` holds '
+    + '(a unique, single-valued text field). Requires `lanes`. Lanes are titled with the referenced records\' '
+    + 'display names, empty lanes are drawn, and a drop writes the record id.',
+  ),
+  /**
+   * ADR-0160 D4 — the lane header accent, by lane entry (a `lanes` value; an
+   * option value on a select board without `lanes`). Titles and counts stay
+   * readable without it.
+   */
+  laneColors: z.record(z.string(), z.string().regex(/^#([0-9a-fA-F]{6}|[0-9a-fA-F]{3})$/, { message: 'A `laneColors` value is a hex color (#rgb or #rrggbb).' })).optional()
+    .describe('Lane header color by lane entry (a `lanes` value; an option value on a select board without `lanes`), as hex.'),
   summarizeField: z.string().optional().describe('Field to sum at top of column (e.g. amount)'),
   /**
    * [#16894] The one item-titled view config of the family that omitted this

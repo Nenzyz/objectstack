@@ -64,6 +64,11 @@ export interface RequiredFieldsDialogProps {
   submitting?: boolean;
   onCancel: () => void;
   onSubmit: (values: Record<string, unknown>) => void;
+  /**
+   * Judged after the required fields are filled (ADR-0160 D4): a returned
+   * sentence is shown in the dialog and the move is not submitted.
+   */
+  validate?: (values: Record<string, unknown>) => string | undefined;
 }
 
 export function RequiredFieldsDialog({
@@ -72,6 +77,7 @@ export function RequiredFieldsDialog({
   submitting,
   onCancel,
   onSubmit,
+  validate,
 }: RequiredFieldsDialogProps): React.ReactElement {
   const tt = useSafeTranslate();
   // Each drop is its own collection, and that is enforced by MOUNTING rather
@@ -83,6 +89,7 @@ export function RequiredFieldsDialog({
   // True only after a submit attempt, so the dialog opens clean rather than
   // shouting "Required" at fields the user has not reached yet.
   const [showErrors, setShowErrors] = React.useState(false);
+  const [formError, setFormError] = React.useState<string | undefined>(undefined);
 
   const missing = fields.filter((f) => isMissingForRequired(values[f.name]));
 
@@ -91,6 +98,12 @@ export function RequiredFieldsDialog({
       setShowErrors(true);
       return;
     }
+    const refusal = validate?.(values);
+    if (refusal) {
+      setFormError(refusal);
+      return;
+    }
+    setFormError(undefined);
     onSubmit(values);
   };
 
@@ -164,6 +177,10 @@ export function RequiredFieldsDialog({
             );
           })}
         </div>
+
+        {formError && (
+          <p role="alert" className="text-sm text-destructive">{formError}</p>
+        )}
 
         <DialogFooter>
           <Button variant="outline" onClick={onCancel} disabled={submitting}>

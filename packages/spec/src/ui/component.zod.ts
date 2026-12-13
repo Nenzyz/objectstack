@@ -6103,6 +6103,22 @@ export const ObjectKanbanPropsSchema = lazySchema(() => strictObject({
     .describe('Object this board binds to. Optional because the component-level `dataSource` binding can supply the object instead'),
   groupBy: z.string().optional().describe('Field whose values become the board columns'),
   /**
+   * ADR-0160 D4 — lookup-keyed lanes. When `groupBy` is a `lookup` or
+   * `master_detail`, the field of the REFERENCED object whose values the
+   * `columns` lane ids hold (`kanban.laneKey` on a list view). The board
+   * resolves those key values to the organization's records with one read, so
+   * each lane's id becomes the record id, its title the record's display name;
+   * a lane with no record in this organization is drawn disabled.
+   */
+  laneKey: z.string().optional()
+    .describe('When groupBy is a lookup or master_detail: the field of the referenced object whose values the `columns` lane ids hold. The board resolves them to record ids (tenant- and permission-scoped), titles each lane with the record\'s display name and writes the id on a drop'),
+  /**
+   * ADR-0160 D4 — the lane header accent by lane id (a `columns` id; with
+   * `laneKey`, the key value). Titles and counts stay readable without it.
+   */
+  laneColors: z.record(z.string(), z.string().regex(/^#([0-9a-fA-F]{6}|[0-9a-fA-F]{3})$/, { message: 'A `laneColors` value is a hex color (#rgb or #rrggbb).' })).optional()
+    .describe('Lane header accent color by lane id (the `columns` id; with `laneKey`, the key value), as hex'),
+  /**
    * [#21464] Swimlanes: all bare value strings, or all lane objects
    * ({@link ObjectKanbanLaneSchema}) — two array shapes, not one array of
    * either, because the board dispatches on the FIRST entry (read points

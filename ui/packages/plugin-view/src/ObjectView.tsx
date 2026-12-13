@@ -2341,6 +2341,10 @@ export const ObjectView: React.FC<ObjectViewProps> = ({
           ...baseProps,
           groupBy,
           ...(declaredLanes ? { columns: declaredLanes } : {}),
+          // ADR-0160 D4 — a lookup-keyed board: the lane ids above are KEY
+          // values of the referenced object, which the board resolves.
+          ...(kanbanCfg.laneKey ? { laneKey: kanbanCfg.laneKey } : {}),
+          ...(kanbanCfg.laneColors ? { laneColors: kanbanCfg.laneColors } : {}),
           titleField: kanbanCfg.titleField || 'name',
           cardFields,
           ...(kanbanCfg.summarizeField ? { summarizeField: kanbanCfg.summarizeField } : {}),

@@ -896,7 +896,15 @@ function KanbanColumnView({
       {dropBlocked && dropBlockedReason && (
         <span id={dropReasonId} className="sr-only">{dropBlockedReason}</span>
       )}
-      <div className={cn("border-b border-border/40", isCollapsed ? "px-1 py-3" : "px-3 sm:px-4 pt-3 pb-2.5")}>
+      <div
+        className={cn("border-b border-border/40", isCollapsed ? "px-1 py-3" : "px-3 sm:px-4 pt-3 pb-2.5")}
+        // ADR-0160 D4 — `laneColors`: the header accent. Titles and counts do
+        // not depend on it.
+        data-kanban-lane-accent={(column as { accentColor?: string }).accentColor}
+        style={(column as { accentColor?: string }).accentColor
+          ? { borderTop: `3px solid ${(column as { accentColor?: string }).accentColor}` }
+          : undefined}
+      >
         <div className={cn("flex gap-2", isCollapsed ? "flex-col items-center" : "items-center justify-between")}>
           <h3 id={`kanban-col-${column.id}`} className={cn("text-xs sm:text-[13px] font-semibold tracking-tight truncate text-foreground/85 uppercase", isCollapsed && "min-w-0")}>
             <LaneHeading

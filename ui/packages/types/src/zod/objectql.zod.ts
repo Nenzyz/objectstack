@@ -3458,6 +3458,9 @@ export const ObjectKanbanSchema = BaseSchema.extend({
   cardTitle: z.string().optional().describe('Field rendered as each card title — the canonical spelling; `titleField` beside it is the legacy fallback, and the board reads `cardTitle || titleField`'),
   titleField: z.string().optional().describe('Title field'),
   cardFields: z.array(z.string()).optional().describe('Card fields'),
+  // ADR-0160 D4 — lookup-keyed lanes, as the spec's `ComponentPropsMap['object-kanban']` row declares them.
+  laneKey: z.string().optional().describe('When groupBy is a lookup or master_detail: the field of the referenced object whose values the `columns` lane ids hold. The board resolves them to record ids, titles each lane with the record\'s display name and writes the id on a drop'),
+  laneColors: z.record(z.string(), z.string().regex(/^#([0-9a-fA-F]{6}|[0-9a-fA-F]{3})$/)).optional().describe('Lane header accent color by lane id (the `columns` id; with `laneKey`, the key value), as hex'),
   // objectui#11355 — declared on both faces, as `@objectstack/spec`'s
   // `ComponentPropsMap['object-kanban']` row declares it (an optional string).
   // Until then `.passthrough()` kept an authored value unjudged.

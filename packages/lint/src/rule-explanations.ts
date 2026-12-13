@@ -4236,6 +4236,51 @@ const LIST_VIEW_KANBAN_LANE_REPEATED_EXPLANATION: RuleExplanation = {
   ],
 };
 
+const LIST_VIEW_KANBAN_LANE_NOT_IDENTIFIER_EXPLANATION: RuleExplanation = {
+  rule: 'list-view-kanban-lane-not-identifier',
+  covers: 'why a lane without laneKey is an identifier, not a label',
+  paragraphs: [
+    'On a board without `laneKey`, `kanban.lanes` lists stored option values of `groupByField`: lowercase ' +
+      'identifiers such as `in_progress`. A display label (`In Progress`) is no stored value, so the lane could ' +
+      'never receive a card.',
+    'The spec accepts any trimmed non-empty string in `lanes` because a keyed board lists key values of a ' +
+      'referenced object, which are data (`1_draft`). This rule keeps the identifier grammar for every other ' +
+      'board. An error, so the publish is refused and `os validate` and `os build` fail. Judged with no field map.',
+  ],
+};
+
+const LIST_VIEW_KANBAN_LANE_KEY_MISUSED_EXPLANATION: RuleExplanation = {
+  rule: 'list-view-kanban-lane-key-misused',
+  covers: 'why lanes over a lookup need laneKey, and it needs lanes',
+  paragraphs: [
+    'A board grouped on a `lookup` or `master_detail` stores a record id, which an author cannot write in ' +
+      '`lanes`. `laneKey` names a unique text field of the referenced object (for example `code`); `lanes` then ' +
+      'lists its values and the board resolves them to the organization\'s records.',
+    'So `lanes` on a reference without `laneKey`, `laneKey` on a field that is not a reference, and `laneKey` ' +
+      'without `lanes` are errors: each leaves a board that can draw no meaningful lane.',
+  ],
+};
+
+const LIST_VIEW_KANBAN_LANE_KEY_INVALID_EXPLANATION: RuleExplanation = {
+  rule: 'list-view-kanban-lane-key-invalid',
+  covers: 'why laneKey must name a unique text field of the target',
+  paragraphs: [
+    '`laneKey` resolves each listed key to one record of the referenced object. It must name a field of that ' +
+      'object, a single-valued text field, declared `unique` (`true`, `\'organization\'` or `\'global\'`), or one ' +
+      'key could name several records. Whether each key VALUE exists as a row is data and is never judged at build time.',
+  ],
+};
+
+const LIST_VIEW_KANBAN_LANE_COLOR_UNKNOWN_EXPLANATION: RuleExplanation = {
+  rule: 'list-view-kanban-lane-color-unknown',
+  covers: 'why each laneColors key must be a listed lane',
+  paragraphs: [
+    '`laneColors` paints a lane header by lane entry. A key that is not a listed lane (or, on a board without ' +
+      '`lanes`, an option value of the group field) colors nothing, which is almost always a misspelled lane. ' +
+      'An error, so the publish is refused and `os validate` and `os build` fail.',
+  ],
+};
+
 const LIST_VIEW_CHART_DATASET_FOREIGN_OBJECT_EXPLANATION: RuleExplanation = {
   rule: 'list-view-chart-dataset-foreign-object',
   covers: 'why a list view\'s chart must chart the object the list lists',
@@ -6475,6 +6520,10 @@ export const RULE_EXPLANATIONS: Readonly<Record<string, RuleExplanation>> = Obje
   [LIST_VIEW_CHART_DATASET_FOREIGN_OBJECT_EXPLANATION.rule]: LIST_VIEW_CHART_DATASET_FOREIGN_OBJECT_EXPLANATION,
   [LIST_VIEW_KANBAN_LANE_UNKNOWN_EXPLANATION.rule]: LIST_VIEW_KANBAN_LANE_UNKNOWN_EXPLANATION,
   [LIST_VIEW_KANBAN_LANE_REPEATED_EXPLANATION.rule]: LIST_VIEW_KANBAN_LANE_REPEATED_EXPLANATION,
+  [LIST_VIEW_KANBAN_LANE_NOT_IDENTIFIER_EXPLANATION.rule]: LIST_VIEW_KANBAN_LANE_NOT_IDENTIFIER_EXPLANATION,
+  [LIST_VIEW_KANBAN_LANE_KEY_MISUSED_EXPLANATION.rule]: LIST_VIEW_KANBAN_LANE_KEY_MISUSED_EXPLANATION,
+  [LIST_VIEW_KANBAN_LANE_KEY_INVALID_EXPLANATION.rule]: LIST_VIEW_KANBAN_LANE_KEY_INVALID_EXPLANATION,
+  [LIST_VIEW_KANBAN_LANE_COLOR_UNKNOWN_EXPLANATION.rule]: LIST_VIEW_KANBAN_LANE_COLOR_UNKNOWN_EXPLANATION,
   [LIST_VIEW_OBJECT_OUTSIDE_CLOSURE_EXPLANATION.rule]: LIST_VIEW_OBJECT_OUTSIDE_CLOSURE_EXPLANATION,
   [LIST_VIEW_OBJECT_UNKNOWN_EXPLANATION.rule]: LIST_VIEW_OBJECT_UNKNOWN_EXPLANATION,
   [TRANSLATION_TARGET_UNKNOWN_EXPLANATION.rule]: TRANSLATION_TARGET_UNKNOWN_EXPLANATION,
