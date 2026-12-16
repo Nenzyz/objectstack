@@ -1302,6 +1302,48 @@ function sectionHeadingCountRefinement(
   }
 }
 
+/**
+ * ADR-0168 D1 / D1b: one `record:details` section field, as an ENTRY OBJECT.
+ *
+ * A section's `fields[]` item is a bare name (unchanged, byte for byte) or this
+ * object: the page's own caption, a hidden caption, a column span, a read-only
+ * cell. An entry is an explicit placement: the renderer's derived title /
+ * highlights dedupe never removes it (the author's `hideFields`, `redactFields`
+ * and field-read permission still apply). `field` may be a one-hop reference
+ * path `<reference>.<field>` (ADR-0168 D1b), read-only.
+ *
+ * Declared here once so the types mirror, the lint and the renderer read one
+ * shape; `colSpan` and `span` follow `element:form`'s fields (1-4, clamped to
+ * the section's columns; `'full'` = every column) and exclude each other.
+ */
+export const RecordDetailsFieldEntry = strictObject({
+  surface: 'this `record:details` field entry',
+  history: PROPS_HISTORY,
+  aliases: {
+    name: 'field',
+  },
+}, {
+  field: z.string().min(1).describe(
+    'A field of the bound object, or a one-hop reference path `<reference>.<field>` (a lookup, master_detail or user field, then a field of its target; read-only, read from the page record\'s expanded reference under the reader\'s permissions; a refused value draws a no-access mark, never a value). More than one hop is refused by the lint.',
+  ),
+  label: I18nLabelSchema.optional().describe(
+    'The caption on THIS entry only: a string or an inline locale map (`{ en, uk }`). Default: the object field\'s caption through the existing translation chain.',
+  ),
+  hideLabel: z.boolean().optional().describe(
+    'Draw no caption row: the value sits directly under the section heading. The resolved caption stays the cell\'s accessible name; in inline-edit mode the caption is drawn (an input needs a visible label).',
+  ),
+  colSpan: z.number().int().min(1).max(4).optional().describe(
+    'Absolute column span (1-4), clamped to the section\'s column count. Not allowed beside `span` (the lint refuses both on one entry).',
+  ),
+  span: z.literal('full').optional().describe(
+    "'full': the entry takes every column of the section. Not allowed beside `colSpan` (the lint refuses both on one entry).",
+  ),
+  readonly: z.boolean().optional().describe(
+    'No inline-edit affordance on this cell, whatever the object allows.',
+  ),
+}).describe('Section field entry: `{ field, label?, hideLabel?, colSpan?, span?, readonly? }` (ADR-0168 D1)');
+export type RecordDetailsFieldEntry = z.input<typeof RecordDetailsFieldEntry>;
+
 export const RecordDetailsProps = strictObject({
   surface: 'this `record:details`',
   history: PROPS_HISTORY,
@@ -1386,7 +1428,7 @@ export const RecordDetailsProps = strictObject({
      * renderer without a member source, which is what the previously-required
      * key guaranteed.
      */
-    fields: z.array(z.string()).optional().describe('Field names rendered in this section, in order. Omit only when `group` supplies the members instead.'),
+    fields: z.array(z.union([z.string(), RecordDetailsFieldEntry])).optional().describe('Fields rendered in this section, in order: a bare field name, or an entry object `{ field, label?, hideLabel?, colSpan?, span?, readonly? }` (ADR-0168 D1; `field` may be a one-hop reference path `<reference>.<field>`, D1b). An entry is an explicit placement the title dedupe never removes. Omit only when `group` supplies the members instead.'),
     /**
      * The three presentation keys the renderer has honoured all along,
      * declared at last (#11289, maintainer ruling 2026-08-23 — direction 1:
@@ -1606,13 +1648,23 @@ export const RecordDetailsProps = strictObject({
     + "on one row, the label column fixed and the value column filling the rest. A narrow container stacks again, and the "
     + "phone read-mode row is always inline.",
   ),
-  emptyFields: z.enum(['per-section', 'header-toggle', 'edit-only']).optional().describe(
+  emptyFields: z.enum(['per-section', 'header-toggle', 'edit-only', 'show']).optional().describe(
     "How empty fields are hidden in read mode. 'per-section' (renderer default): each section that hides empty fields "
     + "draws its own 'Show N empty fields' toggle. 'header-toggle': sections draw no toggle; one toggle above the block "
     + "shows or hides every hidden empty field, counted across the sections. 'edit-only': empty fields are never shown "
     + "in read mode (print included) and no toggle is drawn; inline-edit mode shows every field as an input. A section's "
     + "`hideEmpty: true` still hides an all-empty section under every mode. Print prints every field under 'per-section' "
-    + "and 'header-toggle'. The reader's show/hide choice is remembered per object.",
+    + "and 'header-toggle'. The reader's show/hide choice is remembered per object. "
+    + "'show' (ADR-0168 D2): an empty field is never folded or hidden in read mode; it keeps its cell with the empty-value glyph, "
+    + "no 'Show N empty fields' toggle is drawn (per section or in the header), and the remembered choice is neither read nor written. "
+    + "A section's `hideEmpty: true` still hides an all-empty section.",
+  ),
+  /**
+   * ADR-0168 D9. No schema default (the renderer default is today's face), and no
+   * pixel values: the protocol declares the intent, the renderer owns the numbers.
+   */
+  density: z.enum(['comfortable', 'compact']).optional().describe(
+    "How tight the card face is. 'comfortable' (renderer default): today's padding and spacing. 'compact': tighter padding, a smaller section heading with a smaller margin, and a smaller row gap. Applies to every face (card, flat, bare) and to print.",
   ),
   /**
    * ── The record-block field-security pair (#18159, spec half of

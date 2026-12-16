@@ -405,6 +405,7 @@
     "RecordAlertProps": "src/ui/component.zod.ts#RecordAlertProps (type)",
     "RecordAlertPropsParsed": "src/ui/component.zod.ts#RecordAlertPropsParsed (type)",
     "RecordChatterProps": "src/ui/component.zod.ts#RecordChatterProps (const)",
+    "RecordDetailsFieldEntry": "src/ui/component.zod.ts#RecordDetailsFieldEntry (type)",
     "RecordDetailsProps": "src/ui/component.zod.ts#RecordDetailsProps (const)",
     "RecordHighlightsField": "src/ui/component.zod.ts#RecordHighlightsField (type)",
     "RecordHighlightsProps": "src/ui/component.zod.ts#RecordHighlightsProps (const)",

@@ -414,6 +414,8 @@
     "RecordAlertProps (type)",
     "RecordAlertPropsParsed (type)",
     "RecordChatterProps (const)",
+    "RecordDetailsFieldEntry (const)",
+    "RecordDetailsFieldEntry (type)",
     "RecordDetailsProps (const)",
     "RecordHighlightsField (const)",
     "RecordHighlightsField (type)",

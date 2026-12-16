@@ -142,6 +142,7 @@
     "ui/RecordAlertAction",
     "ui/RecordAlertProps",
     "ui/RecordChatterProps",
+    "ui/RecordDetailsFieldEntry",
     "ui/RecordDetailsProps",
     "ui/RecordHighlightsField",
     "ui/RecordHighlightsProps",

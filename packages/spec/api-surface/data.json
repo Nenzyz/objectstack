@@ -1062,6 +1062,7 @@
     "likePatternToRegExp (function)",
     "likePatternToRegexSource (function)",
     "lintAuthoredRecordKeys (function)",
+    "lowerDottedRelationFilterPaths (function)",
     "lowerFilterCondition (function)",
     "markFilterSubtreeProvenance (function)",
     "masterDetailRequiredOmitted (function)",

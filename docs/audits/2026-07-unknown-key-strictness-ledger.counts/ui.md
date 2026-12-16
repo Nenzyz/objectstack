@@ -21,7 +21,7 @@ The `strict` column is the one the campaign schedules against; it counts both th
 
 | Dir | Sites | strict | passthrough | catchall | strip |
 |---|---|---|---|---|---|
-| `ui/` | 229 | 218 | 6 | 0 | 5 |
+| `ui/` | 230 | 219 | 6 | 0 | 5 |
 
 ## `ui/` — sites
 
@@ -36,7 +36,7 @@ classify and is not listed (it becomes reportable the day it grows its first sit
 | `app.zod.ts` | 20 |
 | `bulk-action.zod.ts` | 6 |
 | `chart.zod.ts` | 8 |
-| `component.zod.ts` | 81 |
+| `component.zod.ts` | 82 |
 | `dashboard.zod.ts` | 11 |
 | `dataset.zod.ts` | 5 |
 | `i18n.zod.ts` | 1 |
@@ -47,7 +47,7 @@ classify and is not listed (it becomes reportable the day it grows its first sit
 | `sharing.zod.ts` | 1 |
 | `view.zod.ts` | 60 |
 | `widget.zod.ts` | 1 |
-| **total** | **229** |
+| **total** | **230** |
 
 ## `ui/` — open
 
@@ -55,7 +55,7 @@ Per file, how many of its sites still silently discard unknown keys. The `Class`
 column that decides the bucket split is hand-written in the ledger; the arithmetic
 over it is here.
 
-**5 strip of 229**, in 4 file(s).
+**5 strip of 230**, in 4 file(s).
 
 | File | Strip | Sites |
 |---|---|---|
@@ -63,7 +63,7 @@ over it is here.
 | `app.zod.ts` | 1 | 20 |
 | `view.zod.ts` | 2 | 60 |
 | `widget.zod.ts` | 1 | 1 |
-| **total** | **5** | **229** |
+| **total** | **5** | **230** |
 
 | Bucket | Sites |
 |---|---|

@@ -1047,6 +1047,7 @@
     "likePatternToRegExp": "src/data/filter.zod.ts#likePatternToRegExp (function)",
     "likePatternToRegexSource": "src/data/filter.zod.ts#likePatternToRegexSource (function)",
     "lintAuthoredRecordKeys": "src/data/authoring-key-lint.ts#lintAuthoredRecordKeys (function)",
+    "lowerDottedRelationFilterPaths": "src/data/filter-dotted-head.ts#lowerDottedRelationFilterPaths (function)",
     "lowerFilterCondition": "src/data/filter-lowering.ts#lowerFilterCondition (function)",
     "markFilterSubtreeProvenance": "src/data/filter-subtree-provenance.ts#markFilterSubtreeProvenance (function)",
     "masterDetailRequiredOmitted": "src/data/master-detail-required-omission.ts#masterDetailRequiredOmitted (function)",

@@ -43,7 +43,7 @@ describe('record:details presentation knobs', () => {
   it.each([
     ['presentation', ['flat', 'card'], 'boxed'],
     ['labelLayout', ['stacked', 'inline'], 'horizontal'],
-    ['emptyFields', ['per-section', 'header-toggle', 'edit-only'], 'always'],
+    ['emptyFields', ['per-section', 'header-toggle', 'edit-only', 'show'], 'always'],
   ] as const)('%s accepts its members and refuses an unknown one', (key, members, bad) => {
     for (const m of members) expect(RecordDetailsProps.safeParse({ [key]: m }).success).toBe(true);
     expect(RecordDetailsProps.safeParse({ [key]: bad }).success).toBe(false);
