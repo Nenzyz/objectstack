@@ -4869,6 +4869,40 @@ const PAGE_SECTION_COUNT_NOT_MULTI_VALUE_EXPLANATION: RuleExplanation = {
   ],
 };
 
+const PAGE_FIELD_PATH_INVALID_EXPLANATION: RuleExplanation = {
+  rule: 'page-field-path-invalid',
+  covers: 'which `<reference>.<field>` paths a record page can read',
+  paragraphs: [
+    'A `record:details` field may be a one-hop path `<reference>.<field>`: a single-value `lookup`, `master_detail` ' +
+      'or `user` field of the bound object, then a field of the object it references. The value is read from the ' +
+      'record the page already read with that reference expanded, under the reader\'s own permissions.',
+    'Refused, each naming the segment at fault: more than one hop, a first segment that is no field of the bound ' +
+      'object, a first segment that is not a single-value reference, and a second segment that is no field of the ' +
+      'referenced object. Not reported: a bound or referenced object this stack does not declare.',
+  ],
+};
+
+const PAGE_DETAILS_ENTRY_SPAN_CONFLICT_EXPLANATION: RuleExplanation = {
+  rule: 'page-details-entry-span-conflict',
+  covers: 'why a details entry takes `colSpan` or `span`, not both',
+  paragraphs: [
+    'A `record:details` entry sets its width with `colSpan` (1-4 columns, clamped to the section\'s columns) or ' +
+      '`span: \'full\'` (every column). Both on one entry say the same thing two ways and can disagree.',
+    'Keep one. The schema cannot carry this rule (a refinement is dropped from the published JSON Schema), so it is checked here.',
+  ],
+};
+
+const PAGE_DETAILS_CARD_IN_CARD_EXPLANATION: RuleExplanation = {
+  rule: 'page-details-card-in-card',
+  covers: 'why a card-face details block does not sit alone in a card',
+  paragraphs: [
+    'A `record:details` with the card face draws its own bordered card, section heading included. Placed as the only ' +
+      'content of a `page:card`, the page draws two frames round one panel.',
+    'Drop the `page:card`, move its `visibleWhen` onto the `record:details` node and use the section heading as the title. ' +
+      'A `presentation: \'flat\'` details block carries no frame of its own and is fine inside a card.',
+  ],
+};
+
 const PAGE_PATH_STAGEKEY_INVALID_EXPLANATION: RuleExplanation = {
   rule: 'page-path-stagekey-invalid',
   covers: 'which field can key a stage path over a lookup',
@@ -6542,6 +6576,9 @@ export const RULE_EXPLANATIONS: Readonly<Record<string, RuleExplanation>> = Obje
   [LIVENESS_LEDGER_UNREADABLE_EXPLANATION.rule]: LIVENESS_LEDGER_UNREADABLE_EXPLANATION,
   [PAGE_FIELD_UNKNOWN_EXPLANATION.rule]: PAGE_FIELD_UNKNOWN_EXPLANATION,
   [PAGE_SECTION_COUNT_NOT_MULTI_VALUE_EXPLANATION.rule]: PAGE_SECTION_COUNT_NOT_MULTI_VALUE_EXPLANATION,
+  [PAGE_FIELD_PATH_INVALID_EXPLANATION.rule]: PAGE_FIELD_PATH_INVALID_EXPLANATION,
+  [PAGE_DETAILS_ENTRY_SPAN_CONFLICT_EXPLANATION.rule]: PAGE_DETAILS_ENTRY_SPAN_CONFLICT_EXPLANATION,
+  [PAGE_DETAILS_CARD_IN_CARD_EXPLANATION.rule]: PAGE_DETAILS_CARD_IN_CARD_EXPLANATION,
   [PAGE_PATH_STAGEKEY_INVALID_EXPLANATION.rule]: PAGE_PATH_STAGEKEY_INVALID_EXPLANATION,
   [PAGE_PATH_STAGES_UNKEYED_EXPLANATION.rule]: PAGE_PATH_STAGES_UNKEYED_EXPLANATION,
   [PAGE_PATH_STAGE_DUPLICATE_EXPLANATION.rule]: PAGE_PATH_STAGE_DUPLICATE_EXPLANATION,

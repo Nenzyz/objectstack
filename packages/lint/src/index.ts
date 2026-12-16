@@ -696,6 +696,9 @@ export {
   PAGE_PATH_STAGES_UNKEYED,
   PAGE_PATH_STAGE_DUPLICATE,
   PAGE_PATH_ALTERNATIVE_INVALID,
+  PAGE_FIELD_PATH_INVALID,
+  PAGE_DETAILS_ENTRY_SPAN_CONFLICT,
+  PAGE_DETAILS_CARD_IN_CARD,
 } from './validate-page-field-bindings.js';
 export type { PageFieldFinding, PageFieldSeverity } from './validate-page-field-bindings.js';
 

@@ -124,6 +124,25 @@ export const PAGE_PATH_STAGES_UNKEYED = 'page-path-stages-unkeyed';
 export const PAGE_PATH_STAGE_DUPLICATE = 'page-path-stage-duplicate';
 export const PAGE_PATH_ALTERNATIVE_INVALID = 'page-path-alternative-invalid';
 
+/**
+ * [ADR-0168 D1, D1b, D9] Three ids on `record:details` section fields and card
+ * face.
+ *
+ * - `page-field-path-invalid` (`error`): a `<reference>.<field>` path that is
+ *   not exactly one hop through a single-value `lookup`, `master_detail` or
+ *   `user` field of the bound object to a field of its target. Each refusal
+ *   names the segment at fault. A target object this stack does not declare is
+ *   unknowable and not reported.
+ * - `page-details-entry-span-conflict` (`error`): an entry carrying both
+ *   `colSpan` and `span`, which say the same thing two ways. Checked here and
+ *   not in the schema: a refinement is dropped from the published JSON Schema.
+ * - `page-details-card-in-card` (`warning`): a `page:card` whose only child is
+ *   a card-face `record:details`, which draws two frames round one panel.
+ */
+export const PAGE_FIELD_PATH_INVALID = 'page-field-path-invalid';
+export const PAGE_DETAILS_ENTRY_SPAN_CONFLICT = 'page-details-entry-span-conflict';
+export const PAGE_DETAILS_CARD_IN_CARD = 'page-details-card-in-card';
+
 export type PageFieldSeverity = 'error' | 'warning';
 
 export interface PageFieldFinding {
@@ -792,6 +811,135 @@ function isPageSortRef(ref: FieldRef, propsPath: string): boolean {
   return ref.path === sortPath || ref.path.startsWith(`${sortPath}[`) || ref.path.startsWith(`${sortPath}.`);
 }
 
+/** Field types a one-hop path may start from (single-value only). */
+const PATH_REFERENCE_TYPES: ReadonlySet<string> = new Set(['lookup', 'master_detail', 'user']);
+
+/**
+ * [ADR-0168 D1, D1b] Judge the field items of one `record:details` block: every
+ * dotted name against the one-hop rule, and every entry object's span keys.
+ * Runs on unvalidated props, so a non-object / non-string item is skipped.
+ */
+export function checkRecordDetailsEntries(
+  props: AnyRec,
+  base: string,
+  objectName: string | undefined,
+  defs: ReadonlyMap<string, ReadonlyMap<string, AnyRec>>,
+  where: string,
+): PageFieldFinding[] {
+  const findings: PageFieldFinding[] = [];
+  const push = (rule: string, path: string, message: string, hint: string) =>
+    findings.push({ severity: 'error', rule, where, path, message, hint });
+  const boundDefs = objectName ? defs.get(objectName) : undefined;
+
+  const judgePath = (name: string, path: string) => {
+    const segments = name.split('.');
+    if (segments.length > 2) {
+      push(
+        PAGE_FIELD_PATH_INVALID,
+        path,
+        `"${name}" is ${segments.length - 1} hops long; a field path is exactly one hop (\`<reference>.<field>\`).`,
+        `Write one hop, for example "${segments[0]}.${segments[1]}". A value two references away needs a field on the nearer object.`,
+      );
+      return;
+    }
+    const [reference, targetField] = segments;
+    if (!reference || !targetField) {
+      push(PAGE_FIELD_PATH_INVALID, path, `"${name}" is not a \`<reference>.<field>\` path: a segment is empty.`, 'Write both segments.');
+      return;
+    }
+    if (!boundDefs) return; // the bound object is not declared in this stack: unknowable
+    const refDef = boundDefs.get(reference);
+    if (!refDef) {
+      push(
+        PAGE_FIELD_PATH_INVALID,
+        path,
+        `"${name}": "${reference}" is not a field on object "${objectName}".`,
+        `Name a reference field of "${objectName}": ${suggestName(reference, boundDefs.keys())}`,
+      );
+      return;
+    }
+    const refType = strName(refDef.type);
+    if (refType === undefined || !PATH_REFERENCE_TYPES.has(refType) || refDef.multiple === true) {
+      push(
+        PAGE_FIELD_PATH_INVALID,
+        path,
+        `"${name}": "${reference}" on object "${objectName}" is ${
+          refDef.multiple === true ? 'a multi-value ' : 'a '
+        }\`${refType ?? 'untyped'}\` field, not a single-value lookup, master_detail or user reference.`,
+        'A path starts from a single-value reference. Use the reference field itself to show the related record.',
+      );
+      return;
+    }
+    const target = refType === 'user' ? (strName(refDef.reference) ?? 'sys_user') : strName(refDef.reference);
+    const targetDefs = target ? defs.get(target) : undefined;
+    if (!targetDefs) return; // the target object is not declared in this stack: unknowable
+    if (!targetDefs.has(targetField) && !SYSTEM_FIELDS.has(targetField)) {
+      push(
+        PAGE_FIELD_PATH_INVALID,
+        path,
+        `"${name}": "${targetField}" is not a field on object "${target}", which "${reference}" references.`,
+        `Name a field of "${target}": ${suggestName(targetField, targetDefs.keys())}`,
+      );
+    }
+  };
+
+  const sections = Array.isArray(props.sections) ? (props.sections as unknown[]) : [];
+  for (let si = 0; si < sections.length; si++) {
+    const section = sections[si];
+    if (!isRec(section) || !Array.isArray(section.fields)) continue;
+    for (let fi = 0; fi < section.fields.length; fi++) {
+      const item = section.fields[fi];
+      const itemPath = `${base}.sections[${si}].fields[${fi}]`;
+      if (typeof item === 'string') {
+        if (item.includes('.')) judgePath(item, itemPath);
+        continue;
+      }
+      if (!isRec(item)) continue;
+      const name = strName(item.field);
+      if (name && name.includes('.')) judgePath(name, `${itemPath}.field`);
+      if (item.colSpan !== undefined && item.span !== undefined) {
+        push(
+          PAGE_DETAILS_ENTRY_SPAN_CONFLICT,
+          itemPath,
+          `the entry for "${name ?? '?'}" declares both \`colSpan\` and \`span\`, which say the same thing two ways.`,
+          "Keep one: `colSpan: 2` for an absolute span, or `span: 'full'` for every column.",
+        );
+      }
+    }
+  }
+  return findings;
+}
+
+/**
+ * [ADR-0168 D9] A `page:card` whose ONLY child is a card-face `record:details`
+ * draws two frames round one panel. `presentation: 'flat'` is the frameless face
+ * and is fine. Returns the finding, or `null`.
+ */
+export function checkDetailsCardInCard(
+  props: AnyRec,
+  base: string,
+  where: string,
+): PageFieldFinding | null {
+  const children = Array.isArray(props.children) ? props.children : [];
+  if (children.length !== 1) return null;
+  const only = children[0];
+  if (!isRec(only) || only.type !== 'record:details') return null;
+  const inner = isRec(only.properties) ? only.properties : {};
+  if (inner.presentation === 'flat') return null;
+  return {
+    severity: 'warning',
+    rule: PAGE_DETAILS_CARD_IN_CARD,
+    where,
+    path: `${base}.children[0]`,
+    message:
+      'this `page:card` holds one card-face `record:details`, so the page draws two frames round one panel ' +
+      '(the card, and the details block\'s own card).',
+    hint:
+      'Drop the `page:card`, move its `visibleWhen` onto the `record:details` node, and use the section heading as ' +
+      'the title; or set `presentation: \'flat\'` on the `record:details`.',
+  };
+}
+
 export function validatePageFieldBindings(stack: AnyRec): PageFieldFinding[] {
   const findings: PageFieldFinding[] = [];
   if (!stack || typeof stack !== 'object') return findings;
@@ -860,9 +1008,20 @@ export function validatePageFieldBindings(stack: AnyRec): PageFieldFinding[] {
         continue;
       }
 
+      // [ADR-0168 D9] Two frames round one panel.
+      if (type === 'page:card') {
+        const cardInCard = checkDetailsCardInCard(props, base, where);
+        if (cardInCard) findings.push(cardInCard);
+      }
+
       const refs = componentFieldRefs(type, props, base);
       if (!refs) continue; // unregistered / non-field component — skip silently
       checkRefs(refs, objectName, where);
+
+      // [ADR-0168 D1, D1b] One-hop reference paths and entry spans.
+      if (type === 'record:details') {
+        findings.push(...checkRecordDetailsEntries(props, base, objectName, fieldDefs, where));
+      }
 
       // [ADR-0160 D5] A path's stage declarations, judged against the bound object.
       if (type === 'record:path') {
