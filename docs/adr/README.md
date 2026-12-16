@@ -13,11 +13,11 @@
 
 ## Summary
 
-160 records under `docs/adr/` (155 numbers), 11 under `ui/docs/adr/` (listed separately below).
+161 records under `docs/adr/` (156 numbers), 11 under `ui/docs/adr/` (listed separately below).
 
 | Status | Records |
 |---|---|
-| Accepted | 137 |
+| Accepted | 138 |
 | Proposed | 9 |
 | Superseded | 4 |
 | Draft | 3 |
@@ -26,7 +26,7 @@
 | Amended | 1 |
 | Partially implemented | 1 |
 | Revised | 1 |
-| **Total** | **160** |
+| **Total** | **161** |
 
 ## Shared numbers
 
@@ -226,7 +226,8 @@ A bare `ADR-0006` names the decision; its current text is [0006-project-environm
 | [ADR-0156](./0156-compiled-metadata-answer-cache-every-source-counts-its-own-changes.md) | A compiled metadata answer is cached only when every source it reads counts its own changes, and a bound cove… | Accepted — 2026-11-16 — maintainer ruling on #34206, comment 6920925378, v… | 2026-11-16 | — | — |
 | [ADR-0157](./0157-package-declared-design-codec.md) | A package that authors its metadata in TypeScript declares a design codec, a dev-only service the designer ca… | Proposed — 2026-12-10. Fork-only for now (operator decision D4); written s… | 2026-12-10 | — | — |
 | [ADR-0159](./0159-list-folders-dynamic-and-static-folders-shared-by-grants-declared-by-packages.md) | List folders: dynamic and static folders, shared by grants, declared by packages | Accepted — 2026-12-11, on the operator's rulings of the same day: Q1 yes,… | 2026-12-11 | — | — |
-| [ADR-0160](./0160-lookup-keyed-stages-path-and-board-over-a-reference-field.md) | Lookup-keyed stages: the stage path and the stage board over a reference field | Accepted — 2026-12-13. Fork-only for now; written so it can be offered ups… | 2026-12-13 | — | — |
+| [ADR-0160](./0160-lookup-keyed-stages-path-and-board-over-a-reference-field.md) | Lookup-keyed stages: the stage path and the stage board over a reference field | Accepted — 2026-12-13; operator accepted Q1–Q3 as recommended. Fork-only f… | 2026-12-13 | — | — |
+| [ADR-0168](./0168-record-page-card-primitives-field-entries-metrics-and-a-toggleable-aside.md) | Record-page card primitives: field entries, one-hop reference paths, empty fields shown, conditional field st… | Proposed — 2026-12-17. Fork-only for now; written so it can be offered ups… | 2026-12-17 | — | — |
 
 ## ObjectUI registry — `ui/docs/adr/` (`ui-` prefix)
 
