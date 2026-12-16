@@ -781,6 +781,8 @@ export interface DetailViewSchema extends BaseSchema {
   presentation?: z.input<typeof SpecRecordDetailsProps>['presentation'];
   labelLayout?: z.input<typeof SpecRecordDetailsProps>['labelLayout'];
   emptyFields?: z.input<typeof SpecRecordDetailsProps>['emptyFields'];
+  /** ADR-0168 D9 — set by record:details from its own `density`; absent = comfortable. */
+  density?: z.input<typeof SpecRecordDetailsProps>['density'];
   /**
    * Show back button
    * @default true

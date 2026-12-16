@@ -564,6 +564,7 @@ export type {
 export type {
   RecordComponentAriaProps,
   RecordDetailsComponentProps,
+  RecordDetailsFieldEntry,
   RecordHighlightsComponentProps,
   RecordRelatedListComponentProps,
   RecordActivityComponentProps,

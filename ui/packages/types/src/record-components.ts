@@ -94,6 +94,28 @@ export interface RecordComponentAriaProps {
 // ============================================================================
 
 /**
+ * One `record:details` section field as an ENTRY OBJECT
+ * (`@objectstack/spec` `RecordDetailsFieldEntry`, ADR-0168 D1 / D1b). A section's
+ * `fields[]` item is a bare name or this object; an entry is an explicit
+ * placement that the renderer's title / highlights dedupe never removes. `field`
+ * may be a one-hop reference path `<reference>.<field>` (read-only).
+ */
+export interface RecordDetailsFieldEntry {
+  /** A field of the bound object, or a one-hop reference path `<reference>.<field>`. */
+  field: string;
+  /** Caption on this entry only: a string or an inline locale map. */
+  label?: I18nLabel;
+  /** Draw no caption row; the caption stays the cell's accessible name. */
+  hideLabel?: boolean;
+  /** Absolute column span (1-4), clamped to the section's columns. Not beside `span`. */
+  colSpan?: 1 | 2 | 3 | 4;
+  /** `'full'`: every column of the section. Not beside `colSpan`. */
+  span?: 'full';
+  /** No inline-edit affordance on this cell. */
+  readonly?: boolean;
+}
+
+/**
  * Props for the record:details page component.
  * Displays a record's fields in a structured detail layout.
  * Aligned with @objectstack/spec RecordDetailsProps.
@@ -152,8 +174,11 @@ export interface RecordDetailsComponentProps {
      * carrying both). It was required here while `RecordDetailsRenderer` read
      * `group` nowhere, so this type refused the exact shape the spec declares
      * and a TypeScript author could not write the group-reference form at all.
+     *
+     * Each item is a bare name or a {@link RecordDetailsFieldEntry} object
+     * (ADR-0168 D1).
      */
-    fields?: string[];
+    fields?: Array<string | RecordDetailsFieldEntry>;
     /**
      * Reference a declared field GROUP instead of enumerating members
      * (`@objectstack/spec` 17.3.0, objectstack#13855, ADR-0085 §5).
@@ -300,7 +325,9 @@ export interface RecordDetailsComponentProps {
   /** Label placement — spec `RecordDetailsProps.labelLayout`. Renderer default: 'stacked'. */
   labelLayout?: 'stacked' | 'inline';
   /** Empty-field control — spec `RecordDetailsProps.emptyFields`. Renderer default: 'per-section'. */
-  emptyFields?: 'per-section' | 'header-toggle' | 'edit-only';
+  emptyFields?: 'per-section' | 'header-toggle' | 'edit-only' | 'show';
+  /** Card-face density — spec `RecordDetailsProps.density` (ADR-0168 D9). Renderer default: 'comfortable'. */
+  density?: 'comfortable' | 'compact';
   /**
    * Fold the body's field list through the viewer's FIELD-read permissions
    * before rendering (`@objectstack/spec` `RecordDetailsProps.enforceFieldSecurity`,
