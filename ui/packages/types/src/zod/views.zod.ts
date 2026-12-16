@@ -77,6 +77,11 @@ export const DetailViewFieldSchema = z.looseObject({
   readonly: z.boolean().optional().describe('Whether field is read-only'),
   visible: z.union([z.boolean(), z.string()]).optional().describe('Field visibility condition'),
   span: z.number().optional().describe('Span across columns (for grid layout)'),
+  entry: z.boolean().optional().describe('Placed by an entry object, not a bare name (ADR-0168 D1)'),
+  spanFull: z.boolean().optional().describe('Span every column of the section (ADR-0168 D1 `span: full`)'),
+  hideLabel: z.boolean().optional().describe('Draw no caption row; the caption stays the accessible name (ADR-0168 D1)'),
+  labelAuthored: z.boolean().optional().describe('`label` was authored on this entry and outranks the translation bundle (ADR-0168 D1)'),
+  refused: z.boolean().optional().describe('The reader may not read this reference-path value; the cell draws the no-access mark (ADR-0168 D1b)'),
   /**
    * The spec's AUTHORING option schema, by reference (objectui#10296, ruling F1
    * on objectui#7759) — ⛔ never the declaration's element type

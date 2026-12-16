@@ -48,7 +48,7 @@ describe('labelLayout', () => {
     cleanup();
     const inline = render(<DetailSection section={sec()} data={data} labelLayout="inline" />);
     expect(inline.container.querySelector('.group.min-w-0.space-y-1\\.5')).toBeNull();
-    const row = inline.container.querySelector('[class*="@md:grid-cols-[minmax(7rem,38%)_1fr]"]')!;
+    const row = inline.container.querySelector('[class*="@[12rem]:grid-cols-[minmax(5rem,40%)_1fr]"]')!;
     expect(row).not.toBeNull();
     expect(row.firstElementChild!.textContent).toBe('a');
     expect(row.textContent).toContain('one');

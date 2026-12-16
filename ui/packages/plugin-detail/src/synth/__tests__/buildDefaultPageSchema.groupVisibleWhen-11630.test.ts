@@ -105,7 +105,9 @@ describe('the synthesized record:details body references groups (objectui#11630)
     expect(issuesOf({ sections: [{ name: 'pro', label: 'Pro details', fields: ['pro_a'], visibleWhen: BARE }] }))
       .toEqual(['unrecognized_keys @ sections.0 [visibleWhen]']);
     expect(issuesOf({ sections: [{ name: 'pro', label: 'Pro details', fields: [{ name: 'pro_a', label: 'Pro A' }] }] }))
-      .toEqual(['invalid_type @ sections.0.fields.0']);
+      // ADR-0168 D1: an item is a bare name or an entry object, so an object
+      // without `field` is refused by the union, at the same position.
+      .toEqual(['invalid_union @ sections.0.fields.0']);
   });
 });
 

@@ -1949,6 +1949,7 @@ const uk = {
     showEmptyFields_other: 'Показати порожніх полів: {{count}}',
     hideEmptyFields: 'Сховати порожні поля',
     noValue: 'Немає значення',
+    noAccess: 'Немає доступу',
     unresolvedReference: "Нерозв'язане посилання: {{value}} не переведено в користувача",
     unresolvedLookupReference: "Нерозв'язане посилання: {{value}} не переведено в запис на цьому екрані",
     restrictedLookupReference: 'Обмежений запис',

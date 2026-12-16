@@ -1580,6 +1580,7 @@ const es = {
     showEmptyFields_other: "Mostrar {{count}} campos vacíos",
     hideEmptyFields: "Ocultar campos vacíos",
     noValue: "Sin valor",
+    noAccess: "Sin acceso",
     unresolvedReference: "Referencia sin resolver: {{value}} no se resolvió como un usuario",
     unresolvedLookupReference: "Referencia sin resolver: {{value}} no se resolvió como un registro en esta pantalla",
     restrictedLookupReference: "Registro restringido",

@@ -36,6 +36,14 @@ import { DetailView } from '../DetailView';
 import { hasCellValue } from '../emptiness';
 import { RecordPageProvenanceContext } from '../recordPageProvenance';
 import { RecordFieldAccessForRecord } from '../recordFieldAccess';
+import { enrichDetailField } from '../fieldEnrichment';
+import {
+  collectPathTargets,
+  isFieldEntryObject,
+  parseReferencePath,
+  readReferencePath,
+  useReferenceTargetSchemas,
+} from '../referencePath';
 import { deriveFieldGroupDetailEntries, type FieldGroupDetailEntry } from '../synth/buildDefaultPageSchema';
 import { useRecordAriaProps } from './recordComponentAria';
 import { recordBindingBlock } from './recordBinding';
@@ -99,6 +107,14 @@ const splitDesigner = (props: Record<string, any>) => {
  * this renderer cannot fix for the author).
  */
 const reportedUnresolvedGroups = new Set<string>();
+
+/** `<object>.<path>` reference paths that name no single-value reference, already reported. */
+const reportedInvalidPaths = new Set<string>();
+
+/** Test seam — forget which invalid reference paths have been reported. */
+export function resetInvalidReferencePathReports(): void {
+  reportedInvalidPaths.clear();
+}
 
 /**
  * Report a `group` that names no entry in the object's `fieldGroups`.
@@ -388,13 +404,28 @@ const RecordDetailsBody: React.FC<RecordDetailsRendererProps> = ({
   const objectName = ctx?.objectName || '';
   const perms = usePermissions();
   const { readableFields } = useFieldPermissions(objectName);
-  const { sectionLabel } = useSafeFieldLabel();
+  const { sectionLabel, fieldLabel } = useSafeFieldLabel();
   const { language } = useObjectTranslation();
   // The host predicate scope (`current_user`, `features`, …) a section's
   // `visibleWhen` binds beside `record` — the hook the entry form reads for the
   // same predicate (objectui#11630). Called here with the other hooks because
   // the returns below are conditional.
   const predicateScope = usePredicateScope();
+
+  // ADR-0168 D1b: the schemas of the objects this block's reference paths read,
+  // so each path cell is typed and captioned like the target's own field. A hook,
+  // so it sits with the others, above every conditional return.
+  const pathTargets = React.useMemo(
+    () => collectPathTargets(
+      [
+        ...(Array.isArray(schema.sections) ? (schema.sections as any[]) : []),
+        { fields: Array.isArray(schema.fields) ? schema.fields : [] },
+      ],
+      (ctx as any)?.objectSchema?.fields,
+    ),
+    [schema.sections, schema.fields, ctx],
+  );
+  const pathTargetSchemas = useReferenceTargetSchemas((ctx as any)?.dataSource, pathTargets);
 
   // Phase N.4b: field names registered live by a mounted `record:highlights`
   // instance via HighlightFieldsContext (used to dedupe them out of the grid).
@@ -489,13 +520,17 @@ const RecordDetailsBody: React.FC<RecordDetailsRendererProps> = ({
   const filterList = (list: any[] | undefined): any[] | undefined => {
     if (!list) return list;
     if (!enforceFLS && redact.length === 0) return list;
-    const names = list.map(fieldName).filter((n): n is string => !!n);
+    // ADR-0168 D1b: a reference path is read under the reader's permissions at
+    // the cell (a refused value draws the no-access mark), so field security
+    // does not fold it away; `redactFields` still removes it by its exact name.
+    const names = list.map(fieldName).filter((n): n is string => !!n && !parseReferencePath(n));
     const allowed = new Set(
       (enforceFLS && objectName ? readableFields(names) : names)
         .filter((n) => !redact.includes(n)),
     );
     return list.filter((e) => {
       const n = fieldName(e);
+      if (n && parseReferencePath(n)) return !redact.includes(n);
       // Fail CLOSED on an entry this fold cannot NAME (objectui#9054). The
       // else-branch used to KEEP such an entry, so anything that is not a bare
       // string, `{ field }`, `{ name }` or `{ fieldName }` escaped BOTH
@@ -579,8 +614,73 @@ const RecordDetailsBody: React.FC<RecordDetailsRendererProps> = ({
     return label ? { ...entry, label } : entry;
   };
 
+  /**
+   * ADR-0168 D1b: a one-hop reference path cell. The value is read from the
+   * page record's expanded reference under the reader's permissions; its type,
+   * options and caption are the TARGET field's (translated as the target
+   * object's field); it is read-only. A refused value carries `refused` and no
+   * value, so the cell draws the no-access mark, never the id or the empty glyph.
+   */
+  const withReferencePath = (field: any): any => {
+    const path = parseReferencePath(field?.name);
+    if (!path) return field;
+    const read = readReferencePath({
+      path,
+      record: data,
+      objectName,
+      objectFields: objSchemaFields,
+      perms: perms as any,
+    });
+    if (read.status === 'invalid') {
+      const key = `${objectName}.${field.name}`;
+      if (!reportedInvalidPaths.has(key)) {
+        reportedInvalidPaths.add(key);
+        console.error(
+          `[record:details] "${field.name}" on object "${objectName}" is not a one-hop reference path: `
+          + `"${path.reference}" is not a single-value lookup, master_detail or user field. `
+          + '(`@objectstack/lint` reports this as `page-field-path-invalid`.)',
+        );
+      }
+      return { ...field, readonly: true };
+    }
+    const targetDef = pathTargetSchemas[read.targetObject]?.fields?.[path.field];
+    const base: any = enrichDetailField({ ...field }, targetDef);
+    if (!field.labelAuthored) {
+      base.label = fieldLabel(read.targetObject, path.field, pickLocalized(targetDef?.label, language) || path.field);
+      base.labelAuthored = true;
+    }
+    base.readonly = true;
+    if (read.status === 'refused') base.refused = true;
+    else if (read.status === 'ok') base.value = read.value;
+    return base;
+  };
+
+  /**
+   * ADR-0168 D1: an entry OBJECT is an explicit placement. It becomes the
+   * internal field shape the section draws: the entry's own caption (outranking
+   * the translation bundle's key), its span, its read-only flag, its hidden
+   * caption. Marked `entry` so the title / highlights dedupe leaves it alone.
+   */
+  const entryField = (entry: { field: string } & Record<string, any>): any => {
+    const { field: name, label, hideLabel, colSpan, span, readonly } = entry;
+    let out: any = { name, entry: true };
+    if (hideLabel === true) out.hideLabel = true;
+    if (typeof colSpan === 'number') out.span = colSpan;
+    if (span === 'full') out.spanFull = true;
+    if (readonly === true) out.readonly = true;
+    const authored = label !== undefined ? pickLocalized(label, language) : '';
+    if (authored) {
+      out.label = authored;
+      out.labelAuthored = true;
+    } else {
+      out = withDeclaredLabel(out);
+    }
+    return withReferencePath(out);
+  };
+
   const normaliseField = (entry: any): any => {
-    if (typeof entry === 'string') return withDeclaredLabel({ name: entry });
+    if (typeof entry === 'string') return withReferencePath(withDeclaredLabel({ name: entry }));
+    if (isFieldEntryObject(entry)) return entryField(entry);
     if (entry && typeof entry === 'object' && !entry.name && entry.field) {
       return withDeclaredLabel({ ...entry, name: entry.field });
     }
@@ -614,11 +714,12 @@ const RecordDetailsBody: React.FC<RecordDetailsRendererProps> = ({
   // `z.array(z.string())` and refuses them on parse (see the mirror's own
   // note on `hideFields`); this reader stays tolerant of what already reaches
   // it at runtime, which is why the callbacks below keep their `any`.
-  const hideFieldNames = new Set<string>(
+  const authoredHideNames = new Set<string>(
     (Array.isArray(schema.hideFields) ? schema.hideFields : [])
       .map((n: any) => (typeof n === 'string' ? n : fieldName(n)))
       .filter((n: any): n is string => !!n),
   );
+  const hideFieldNames = new Set<string>(authoredHideNames);
   for (const n of liveHighlightNames) hideFieldNames.add(n);
 
   // Phase P.0: also hide the field that's already shown as the page H1
@@ -871,7 +972,12 @@ const RecordDetailsBody: React.FC<RecordDetailsRendererProps> = ({
     if (!list || hideFieldNames.size === 0) return list;
     return list.filter((e) => {
       const n = fieldName(e);
-      return n ? !hideFieldNames.has(n) : true;
+      if (!n) return true;
+      // ADR-0168 D1: an entry object is an explicit placement. The DERIVED
+      // dedupe (the page title, the live highlights) never removes it; the
+      // author's own `hideFields` still does.
+      if (e && e.entry === true) return !authoredHideNames.has(n);
+      return !hideFieldNames.has(n);
     });
   };
 
@@ -1170,6 +1276,8 @@ const RecordDetailsBody: React.FC<RecordDetailsRendererProps> = ({
     presentation: schema.presentation,
     labelLayout: schema.labelLayout,
     emptyFields: schema.emptyFields,
+    // ADR-0168 D9 — the card face's density, the author's intent.
+    density: schema.density,
     inlineEdit: inlineEditDefault,
   };
 

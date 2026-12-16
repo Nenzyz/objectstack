@@ -197,6 +197,32 @@ export interface DetailViewField {
    */
   span?: number;
   /**
+   * The field was placed by an entry object (ADR-0168 D1), not a bare name: the
+   * cell carries `data-detail-entry` and the title dedupe never removed it.
+   */
+  entry?: boolean;
+  /**
+   * Span every column of the section, whatever the grid resolves to
+   * (ADR-0168 D1: a `record:details` entry's `span: 'full'`).
+   */
+  spanFull?: boolean;
+  /**
+   * Draw no caption row (ADR-0168 D1 `hideLabel`); the caption stays the cell's
+   * accessible name, and inline-edit mode draws it.
+   */
+  hideLabel?: boolean;
+  /**
+   * `label` was written by the page author on this entry (ADR-0168 D1): it
+   * outranks the translation bundle's key for the object field, on this entry only.
+   */
+  labelAuthored?: boolean;
+  /**
+   * The reader may not read this value (ADR-0168 D1b): a one-hop reference path
+   * whose reference, target row or target field is refused. The cell draws the
+   * no-access mark and carries no value.
+   */
+  refused?: boolean;
+  /**
    * Options for select/lookup fields
    */
   options?: SelectOptionMetadata[];

@@ -2002,6 +2002,7 @@ export const DetailView: React.FC<DetailViewProps> = ({
                     dataSource={dataSource}
                     presentation={schema.presentation}
                     labelLayout={schema.labelLayout}
+                    density={schema.density}
                     emptyFields={schema.emptyFields}
                   />
                 </SectionBoundary>
@@ -2023,6 +2024,7 @@ export const DetailView: React.FC<DetailViewProps> = ({
                 dataSource={dataSource}
                 presentation={schema.presentation}
                 labelLayout={schema.labelLayout}
+                density={schema.density}
                 emptyFields={schema.emptyFields}
               />
             )}
@@ -2158,6 +2160,7 @@ export const DetailView: React.FC<DetailViewProps> = ({
                       dataSource={dataSource}
                       presentation={schema.presentation}
                       labelLayout={schema.labelLayout}
+                      density={schema.density}
                       emptyFields={schema.emptyFields}
                     />
                   </SectionBoundary>
@@ -2191,6 +2194,7 @@ export const DetailView: React.FC<DetailViewProps> = ({
               dataSource={dataSource}
               presentation={schema.presentation}
               labelLayout={schema.labelLayout}
+              density={schema.density}
               emptyFields={schema.emptyFields}
             />
           )}

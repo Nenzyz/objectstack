@@ -25,7 +25,7 @@ import {
   useIsMobile,
   LazyIcon,
 } from '@object-ui/components';
-import { ChevronDown, ChevronRight, Copy, Check, Eye, EyeOff, Pencil } from 'lucide-react';
+import { ChevronDown, ChevronRight, Copy, Check, Eye, EyeOff, Lock, Pencil } from 'lucide-react';
 import {
   SchemaRenderer,
   toRenderableSchema,
@@ -186,6 +186,8 @@ export interface DetailSectionProps {
   labelLayout?: 'stacked' | 'inline';
   /** `record:details.emptyFields` — absent = per-section. */
   emptyFields?: EmptyFieldsMode;
+  /** `record:details.density` (ADR-0168 D9) — absent = comfortable. */
+  density?: 'comfortable' | 'compact';
 }
 
 export const DetailSection: React.FC<DetailSectionProps> = ({
@@ -203,6 +205,7 @@ export const DetailSection: React.FC<DetailSectionProps> = ({
   presentation,
   labelLayout,
   emptyFields,
+  density,
 }) => {
   const [collapsedState, setIsCollapsed] = React.useState(section.defaultCollapsed ?? false);
   // objectui#11958 — on a page that declares `print`, a collapsible section
@@ -226,6 +229,10 @@ export const DetailSection: React.FC<DetailSectionProps> = ({
   });
   const frameless = face === 'flat';
   const inlineLabels = labelLayout === 'inline';
+  // ADR-0168 D9: the card face's tightness is the author's intent; the numbers
+  // are this renderer's. Absent keeps today's classes byte for byte.
+  const compact = density === 'compact';
+  const densityAttr = compact ? { 'data-density': 'compact' } : {};
   // The record page's two-column tier caps the grid at two (objectstack#27524).
   const framelessColumnCap = React.useContext(DetailsColumnCapContext);
   const [copiedField, setCopiedField] = React.useState<string | null>(null);
@@ -476,7 +483,9 @@ export const DetailSection: React.FC<DetailSectionProps> = ({
 
     // Calculate responsive span class so col-span never exceeds the visible
     // column count at each breakpoint, preventing implicit columns on mobile.
-    const spanClass = getResponsiveSpanClass(field.span, effectiveColumns);
+    // ADR-0168 D1: an entry's `span: 'full'` takes every column the grid resolves
+    // to; `colSpan` arrives as `field.span` and is clamped by the same function.
+    const spanClass = getResponsiveSpanClass(field.spanFull ? effectiveColumns : field.span, effectiveColumns);
 
     // Enrich field with objectSchema metadata once — used by both the
     // read-only cell renderer and the inline-edit widget so that things
@@ -542,6 +551,20 @@ export const DetailSection: React.FC<DetailSectionProps> = ({
     const canInlineEditField = fieldEditable && !!onEnterInlineEdit;
 
     const displayValue = (() => {
+      // ADR-0168 D1b: a reference path the reader may not read draws a muted
+      // no-access mark, never a value, never the empty-value glyph, never an id.
+      if (field.refused) {
+        return (
+          <span
+            data-refused="true"
+            className="inline-flex items-center gap-1 text-sm text-muted-foreground"
+            title={t('detail.noAccess', { defaultValue: 'No access' })}
+          >
+            <Lock className="h-3 w-3" aria-hidden />
+            {t('detail.noAccess', { defaultValue: 'No access' })}
+          </span>
+        );
+      }
       const isEmpty = !hasCellValue(value);
       if (isEmpty) {
         // The SHARED placeholder (objectui#8506). The span that stood here
@@ -743,7 +766,12 @@ export const DetailSection: React.FC<DetailSectionProps> = ({
     // click-to-copy only applies to non-editable fields.
     const copyInteractive = copyOffered && !canInlineEditField;
     const isCopied = copiedField === field.name;
-    const fieldLabelText = fieldLabel(objectName || '', field.name, field.label || field.name);
+    // ADR-0168 D1: a caption the page author wrote on this entry (or the target
+    // field's own caption for a reference path) is not looked up again under the
+    // bound object's field key, which would let the bundle outrank the entry.
+    const fieldLabelText = field.labelAuthored
+      ? (field.label || field.name)
+      : fieldLabel(objectName || '', field.name, field.label || field.name);
 
     // iOS-style grouped-inset row (mobile, read mode): label left, value right,
     // hairline-separated rows inside the section card. The native-feeling
@@ -775,22 +803,39 @@ export const DetailSection: React.FC<DetailSectionProps> = ({
     // value (raw JSON, a GPS pair, a URL) sets the track's min width and
     // overflows into the neighbouring cell — visible once columns narrow
     // (objectui#2578). Allowing the item to shrink lets the value wrap.
+    // ADR-0168 D1: `hideLabel` draws no caption row; the caption stays the
+    // cell's accessible name. Inline-edit mode draws it (an input needs a
+    // visible label).
+    const captionHidden = field.hideLabel === true && !(isEditing && fieldEditable);
     return (
       <div
         key={field.name}
+        // An entry object is an explicit placement (ADR-0168 D1); a bare name
+        // carries no marker, so its DOM is byte for byte what it was.
+        {...(field.entry ? { 'data-detail-entry': field.name } : {})}
+        {...(captionHidden ? { role: 'group', 'aria-label': fieldLabelText } : {})}
         className={cn(
-          inlineLabels
-            ? 'group min-w-0 grid grid-cols-1 gap-1 @md:grid-cols-[minmax(7rem,38%)_1fr] @md:items-baseline @md:gap-3'
-            : 'space-y-1.5 group min-w-0',
+          inlineLabels && !captionHidden
+            // ADR-0168 D9: the label column starts at a container width the
+            // narrowest profile rail reaches (a 16rem rail less its card
+            // padding), not at the 28rem `@md` it used to, so an inline-label
+            // card in a rail keeps its rows; the column is capped at 40%.
+            ? 'group min-w-0 grid grid-cols-1 gap-1 @[12rem]:grid-cols-[minmax(5rem,40%)_1fr] @[12rem]:items-baseline @[12rem]:gap-3'
+            : compact ? 'space-y-1 group min-w-0' : 'space-y-1.5 group min-w-0',
           spanClass,
         )}
       >
         {/* The label as authored, in the header highlights' style: no case
             transform, which only Latin text takes, so a translated label and
             an untranslated one beside it read in one style. */}
-        <div className={cn('text-xs font-medium text-muted-foreground', inlineLabels && '@md:text-sm @md:truncate')}>
-          {fieldLabel(objectName || '', field.name, field.label || field.name)}
-        </div>
+        {!captionHidden && (
+          <div
+            className={cn('text-xs font-medium text-muted-foreground', inlineLabels && '@[12rem]:text-sm @[12rem]:truncate')}
+            title={inlineLabels ? fieldLabelText : undefined}
+          >
+            {fieldLabelText}
+          </div>
+        )}
         {isEditing && fieldEditable ? (
           <div className="min-h-[44px] sm:min-h-0">
             <InlineFieldInput
@@ -971,12 +1016,12 @@ export const DetailSection: React.FC<DetailSectionProps> = ({
           className={frameless ? cn(
             // Container queries, not viewport breakpoints: the details column
             // is narrow on a wide screen (objectstack#27055).
-            'grid gap-x-4 gap-y-2.5',
+            compact ? 'grid gap-x-3 gap-y-1.5' : 'grid gap-x-4 gap-y-2.5',
             effectiveColumns === 1 ? 'grid-cols-1' :
             effectiveColumns === 2 ? 'grid-cols-1 @sm:grid-cols-2' :
             'grid-cols-1 @sm:grid-cols-2 @lg:grid-cols-3'
           ) : cn(
-            "grid gap-3 sm:gap-4",
+            compact ? "grid gap-2 sm:gap-3" : "grid gap-3 sm:gap-4",
             effectiveColumns === 1 ? "grid-cols-1" :
             effectiveColumns === 2 ? "grid-cols-1 md:grid-cols-2" :
             effectiveColumns === 3 ? "grid-cols-1 md:grid-cols-2 lg:grid-cols-3" :
@@ -1017,9 +1062,11 @@ export const DetailSection: React.FC<DetailSectionProps> = ({
   // plain heading — the author's declaration holds on every face. An untitled
   // section is the grid alone.
   if (frameless) {
-    const titleRow = 'flex min-h-11 sm:min-h-9 w-full items-center justify-between gap-2 py-1.5 text-left text-[13px] font-semibold text-foreground';
+    const titleRow = compact
+      ? 'flex min-h-9 sm:min-h-8 w-full items-center justify-between gap-2 py-1 text-left text-xs font-semibold text-foreground'
+      : 'flex min-h-11 sm:min-h-9 w-full items-center justify-between gap-2 py-1.5 text-left text-[13px] font-semibold text-foreground';
     return (
-      <section className={cn('@container min-w-0', className)} data-detail-section-face="frameless">
+      <section className={cn('@container min-w-0', className)} data-detail-section-face="frameless" {...densityAttr}>
         {section.title && !section.collapsible && (
           <div className={cn('border-b border-border', headerColorClass(section.headerColor))}>
             <h3 className={titleRow}>
@@ -1063,7 +1110,7 @@ export const DetailSection: React.FC<DetailSectionProps> = ({
   // auto-generated single section (no need for a "Details" wrapper around
   // a single block of fields).
   if (face === 'bare') {
-    return <div className={cn('@container', className)} data-detail-section-face="bare">{content}</div>;
+    return <div className={cn('@container', className)} data-detail-section-face="bare" {...densityAttr}>{content}</div>;
   }
 
   // objectui#12732 — on a print page a collapsible section takes this branch
@@ -1072,10 +1119,10 @@ export const DetailSection: React.FC<DetailSectionProps> = ({
   // description) instead of the disclosure button, chevron and hover chrome.
   if (!section.collapsible || isPrintPage) {
     return (
-      <Card data-detail-section-face="card" className={cn(section.showBorder === false ? 'border-none shadow-none' : '', className)}>
+      <Card data-detail-section-face="card" {...densityAttr} className={cn(section.showBorder === false ? 'border-none shadow-none' : '', className)}>
         {section.title && (
-          <CardHeader className={cn('py-3 px-4 sm:py-4 sm:px-6', headerColorClass(section.headerColor))}>
-            <CardTitle className="flex items-center justify-between text-base font-semibold tracking-tight">
+          <CardHeader className={cn(compact ? 'py-2 px-3 sm:py-2.5 sm:px-4' : 'py-3 px-4 sm:py-4 sm:px-6', headerColorClass(section.headerColor))}>
+            <CardTitle className={cn('flex items-center justify-between font-semibold tracking-tight', compact ? 'text-sm' : 'text-base')}>
               <div className="flex items-center gap-2">
                 {section.icon && <SectionIcon name={section.icon} />}
                 <span>{section.title}</span>
@@ -1086,7 +1133,7 @@ export const DetailSection: React.FC<DetailSectionProps> = ({
             )}
           </CardHeader>
         )}
-        <CardContent className="@container pt-3 sm:pt-4 px-3 sm:px-6 pb-4 sm:pb-5">
+        <CardContent className={cn('@container', compact ? 'pt-2 sm:pt-2.5 px-3 sm:px-4 pb-3' : 'pt-3 sm:pt-4 px-3 sm:px-6 pb-4 sm:pb-5')}>
           {content}
         </CardContent>
       </Card>
@@ -1104,7 +1151,7 @@ export const DetailSection: React.FC<DetailSectionProps> = ({
         one. `className` stays on the outer `Collapsible`: relocating it is a
         different behaviour, unmeasured by that card.
       */}
-      <Card data-detail-section-face="card" className={cn(section.showBorder === false ? 'border-none shadow-none' : '')}>
+      <Card data-detail-section-face="card" {...densityAttr} className={cn(section.showBorder === false ? 'border-none shadow-none' : '')}>
         {/*
           objectui#12625 — the disclosure is a NATIVE button inside the
           header, not the header itself. `CollapsibleTrigger asChild` on the
@@ -1117,10 +1164,10 @@ export const DetailSection: React.FC<DetailSectionProps> = ({
           anywhere on the header still toggles, as before.
         */}
         <CardHeader className={cn(
-          "relative py-3 px-4 sm:py-4 sm:px-6 cursor-pointer hover:bg-muted/50 transition-colors",
+          compact ? "relative py-2 px-3 sm:py-2.5 sm:px-4 cursor-pointer hover:bg-muted/50 transition-colors" : "relative py-3 px-4 sm:py-4 sm:px-6 cursor-pointer hover:bg-muted/50 transition-colors",
           headerColorClass(section.headerColor)
         )}>
-          <CardTitle className="text-base font-semibold tracking-tight">
+          <CardTitle className={cn('font-semibold tracking-tight', compact ? 'text-sm' : 'text-base')}>
             <CollapsibleTrigger asChild>
               <button
                 type="button"
@@ -1145,7 +1192,7 @@ export const DetailSection: React.FC<DetailSectionProps> = ({
           )}
         </CardHeader>
         <CollapsibleContent>
-          <CardContent className="@container pt-3 sm:pt-4 px-3 sm:px-6 pb-4 sm:pb-5">
+          <CardContent className={cn('@container', compact ? 'pt-2 sm:pt-2.5 px-3 sm:px-4 pb-3' : 'pt-3 sm:pt-4 px-3 sm:px-6 pb-4 sm:pb-5')}>
             {content}
           </CardContent>
         </CollapsibleContent>

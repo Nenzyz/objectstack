@@ -170,7 +170,7 @@ export function hasCellValue(value: unknown): boolean {
 }
 
 /** How a `record:details` block hides empty fields (spec `RecordDetailsProps.emptyFields`). */
-export type EmptyFieldsMode = 'per-section' | 'header-toggle' | 'edit-only';
+export type EmptyFieldsMode = 'per-section' | 'header-toggle' | 'edit-only' | 'show';
 
 /**
  * The ONE read-mode empty-field decision for a section. `DetailSection` draws
@@ -184,6 +184,10 @@ export type EmptyFieldsMode = 'per-section' | 'header-toggle' | 'edit-only';
  * - `foldSection`: a kept all-empty section drawn as heading + fold row.
  * - `alwaysHide`: `'edit-only'` in read mode (print included) hides every
  *   empty field with no way to show them.
+ *
+ * ADR-0168 D2: under `'show'` an empty field is never folded or hidden, so the
+ * density heuristic and the all-empty fold are both off; only an authored
+ * `hideEmpty: true` on an all-empty section still hides the section.
  */
 export function sectionEmptyFold(
   section: { fields: ReadonlyArray<{ name: string; value?: unknown }>; hideEmpty?: boolean },
@@ -204,9 +208,10 @@ export function sectionEmptyFold(
   const alwaysHide = ctx.mode === 'edit-only' && !ctx.isEditing;
   const minFields = ctx.isMobile ? 3 : 4;
   const ratio = ctx.isMobile ? 0.2 : 0.25;
+  const showAll = ctx.mode === 'show';
   const shouldAutoHide =
-    !alwaysHide && !ctx.isPrintPage && !ctx.isEditing && total >= minFields && emptyCount / total >= ratio && filledCount > 0;
+    !showAll && !alwaysHide && !ctx.isPrintPage && !ctx.isEditing && total >= minFields && emptyCount / total >= ratio && filledCount > 0;
   const hideSection = (section.hideEmpty === true && allEmpty && !ctx.isEditing) || (alwaysHide && allEmpty);
-  const foldSection = !alwaysHide && allEmpty && !hideSection && !ctx.isEditing && !ctx.isPrintPage;
+  const foldSection = !showAll && !alwaysHide && allEmpty && !hideSection && !ctx.isEditing && !ctx.isPrintPage;
   return { emptyCount, filledCount, shouldAutoHide, hideSection, foldSection, alwaysHide };
 }
