@@ -2175,7 +2175,9 @@ export const RelatedList: React.FC<RelatedListProps> = ({
         if (!key) return true;
         // ADR-0168 D3: a path column is as present as its reference is set.
         const path = parseReferencePath(String(key));
-        if (path) return relatedData.some((r) => !isValueEmpty(r?.[path.reference]));
+        if (path && referenceTargetOf((objectSchema?.fields as any)?.[path.reference])) {
+          return relatedData.some((r) => !isValueEmpty(r?.[path.reference]));
+        }
         return relatedData.some((r) => !isValueEmpty(r?.[key]));
       });
     };
@@ -2360,6 +2362,9 @@ export const RelatedList: React.FC<RelatedListProps> = ({
        const path = typeof named === 'string' ? parseReferencePath(named) : null;
        if (!path || !named) return null;
        const targetObject = referenceTargetOf((objectSchema?.fields as any)?.[path.reference]);
+       // Only a declared single-value reference starts a path; any other dotted
+       // name keeps the shape it always had (a caller-supplied accessor).
+       if (!targetObject) return null;
        const targetDef = targetObject ? pathTargetSchemas[targetObject]?.fields?.[path.field] : undefined;
        const authored = c && typeof c === 'object' ? columnHeader(c) : undefined;
        const header =
