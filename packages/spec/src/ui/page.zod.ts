@@ -241,7 +241,7 @@ export const PageComponentType = z.enum([
   // default-page synthesizer emits it — it was authorable only through the
   // open string arm below, which is what let its props bag dodge the #5068
   // gate's dispatch.
-  'record:details', 'record:highlights', 'record:related_list', 'record:activity', 'record:chatter', 'record:discussion', 'record:path', 'record:alert', 'record:quick_actions', 'record:reference_rail', 'record:history',
+  'record:details', 'record:highlights', 'record:related_list', 'record:activity', 'record:chatter', 'record:discussion', 'record:path', 'record:alert', 'record:quick_actions', 'record:reference_rail', 'record:history', 'record:metrics',
   // #22472 (the spec half of the objectui#12045 ruling 6079807016, letter 乙):
   // the approval decision panel of a `sys_approval_request` record page — the
   // request's decision progress and its declared decision actions in one node.

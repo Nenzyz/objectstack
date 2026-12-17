@@ -2653,6 +2653,79 @@ export const RecordHistoryProps = strictObject({
 export type RecordHistoryProps = z.input<typeof RecordHistoryProps>;
 
 /**
+ * ADR-0168 D5 — `record:metrics`: a row of 1-6 figure tiles about THIS record.
+ *
+ * Each tile's `value` is one of three arms: a field of the record, an aggregate
+ * over rows tied to the record (tied exactly as `record:related_list` ties them:
+ * `relationshipField` on `object` stores the page record's
+ * `relationshipValueField`, default `id`), or whole days since a date (`daysSince`,
+ * of a field of the record, or of an aggregate over tied rows). The aggregate
+ * read goes through the data door, scoped like any list read.
+ */
+export const RECORD_METRICS_MAX_TILES = 6;
+export const RecordMetricsFormat = z.enum(['number', 'currency', 'percent', 'date', 'days']);
+export const RecordMetricsColor = z.enum(['neutral', 'info', 'success', 'warning', 'danger']);
+const RecordMetricsAggregateFn = z.enum(['count', 'sum', 'avg', 'min', 'max']);
+
+const recordMetricsAggregateShape = {
+  object: z.string().min(1).describe('The object whose rows are aggregated.'),
+  field: z.string().min(1).optional().describe('The field aggregated; required for every aggregate but `count`.'),
+  relationshipField: z.string().min(1).describe('Field on `object` that stores this record (or, with `relationshipValueField`, this record\'s value of that field).'),
+  relationshipValueField: z.string().min(1).optional().describe("Parent-record field whose value `relationshipField` stores (default 'id'), as `record:related_list`."),
+  filter: z.array(ViewFilterElementSchema).optional().describe('Additional filter criteria for the aggregated rows (the array `record:related_list` takes).'),
+};
+
+const RecordMetricsAggregate = strictObject({ surface: 'this `record:metrics` aggregate' }, {
+  aggregate: RecordMetricsAggregateFn.describe('count | sum | avg | min | max'),
+  ...recordMetricsAggregateShape,
+}).superRefine((v, ctx) => {
+  if (v.aggregate !== 'count' && !v.field) {
+    ctx.addIssue({ code: 'custom', path: ['field'], message: `\`field\` is required for the \`${v.aggregate}\` aggregate (only \`count\` needs none).` });
+  }
+});
+
+const RecordMetricsDaysSinceAggregate = strictObject({ surface: 'this `record:metrics` daysSince aggregate' }, {
+  aggregate: z.enum(['min', 'max']).describe('min | max: the earliest or latest date among the tied rows.'),
+  ...recordMetricsAggregateShape,
+}).superRefine((v, ctx) => {
+  if (!v.field) ctx.addIssue({ code: 'custom', path: ['field'], message: '`field` (a date field) is required for a `daysSince` aggregate.' });
+});
+
+const RecordMetricsDaysSinceField = strictObject({ surface: 'this `record:metrics` daysSince' }, {
+  field: z.string().min(1).describe('A date field of this record.'),
+});
+
+export const RecordMetricsValue = z.union([
+  strictObject({ surface: 'this `record:metrics` tile value' }, {
+    field: z.string().min(1).describe('A field (or a one-hop reference path) of this record.'),
+  }),
+  RecordMetricsAggregate,
+  strictObject({ surface: 'this `record:metrics` tile value' }, {
+    daysSince: z.union([RecordMetricsDaysSinceField, RecordMetricsDaysSinceAggregate])
+      .describe('Whole days from a date to today, in the reader\'s time zone.'),
+  }),
+]);
+
+export const RecordMetricsTile = strictObject({ surface: 'this `record:metrics` tile' }, {
+  label: I18nLabelSchema.describe('Tile caption.'),
+  value: RecordMetricsValue,
+  format: RecordMetricsFormat.optional().describe('Default: from the field type, else `number`.'),
+  color: RecordMetricsColor.optional().describe('Accent colour token; never the only carrier of the value.'),
+  icon: z.string().optional().describe('A lucide icon name.'),
+  description: I18nLabelSchema.optional().describe('Secondary line under the value.'),
+});
+
+export const RecordMetricsProps = strictObject({
+  surface: 'this `record:metrics`',
+  history: PROPS_HISTORY,
+  guidanceSets: COMPONENT_LEVEL_GUIDANCE,
+}, {
+  tiles: z.array(RecordMetricsTile).min(1).max(RECORD_METRICS_MAX_TILES)
+    .describe('ADR-0168 D5. 1-6 figure tiles about this record. Valid on `type: record` pages only.'),
+});
+export type RecordMetricsProps = z.input<typeof RecordMetricsProps>;
+
+/**
  * [#21142] What the missing row cost: `record:line_items` was the one type on
  * the string-arm registration ledger (`component-type-vocabulary.ts`), so the
  * component-props gate skipped its props bag as unregistered. The showcase
@@ -8812,6 +8885,7 @@ export const ComponentPropsMap = {
   'record:alert': RecordAlertProps,
   'record:quick_actions': RecordQuickActionsProps,
   'record:history': RecordHistoryProps,
+  'record:metrics': RecordMetricsProps,
   // #21142 — a registered `record:*` renderer without a row, though not the
   // last one: `record:approvals` and `record:attachments` (#22537, below) were
   // registered without rows too. This one sat on the string-arm registration
