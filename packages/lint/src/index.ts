@@ -699,6 +699,7 @@ export {
   PAGE_FIELD_PATH_INVALID,
   PAGE_DETAILS_ENTRY_SPAN_CONFLICT,
   PAGE_DETAILS_CARD_IN_CARD,
+  PAGE_DETAILS_REQUIRED_WHEN_UNENFORCED,
 } from './validate-page-field-bindings.js';
 export type { PageFieldFinding, PageFieldSeverity } from './validate-page-field-bindings.js';
 

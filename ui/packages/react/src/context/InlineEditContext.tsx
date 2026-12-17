@@ -288,7 +288,21 @@ export interface InlineEditContextValue {
    * save bar). Pass `null` when the refusal was not field-scoped.
    */
   setFieldErrors: (errors: Record<string, string> | null) => void;
+  /**
+   * ADR-0168 D8: a body that knows rules the save must hold to (a `record:details`
+   * entry's `requiredWhen`, an object field's `requiredWhen`) registers a check
+   * here. Each check reads the staged draft and answers `{ field: message }` for
+   * what it refuses, or `null`. The save bar asks {@link validate} BEFORE the
+   * write and stops on a refusal. A courtesy layer: the server stays the
+   * validation authority (ADR-0124).
+   */
+  registerValidator: (check: InlineEditValidator) => () => void;
+  /** Run every registered check over `draft`; the merged refusals, or `null`. */
+  validate: (draft: Record<string, any>) => Record<string, string> | null;
 }
+
+/** One registered pre-save check (ADR-0168 D8). */
+export type InlineEditValidator = (draft: Record<string, any>) => Record<string, string> | null | undefined;
 
 const InlineEditContext = React.createContext<InlineEditContextValue | null>(null);
 
@@ -365,6 +379,23 @@ export const InlineEditProvider: React.FC<InlineEditProviderProps> = ({
   const [saving, setSaving] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = React.useState<Record<string, string> | null>(null);
+  // ADR-0168 D8: pre-save checks registered by the body. A ref, not state: a
+  // registration must not re-render the session.
+  const validators = React.useRef(new Set<InlineEditValidator>());
+  const registerValidator = React.useCallback((check: InlineEditValidator) => {
+    validators.current.add(check);
+    return () => {
+      validators.current.delete(check);
+    };
+  }, []);
+  const validate = React.useCallback((staged: Record<string, any>) => {
+    let refused: Record<string, string> | null = null;
+    for (const check of validators.current) {
+      const errors = check(staged);
+      if (errors && Object.keys(errors).length > 0) refused = { ...(refused ?? {}), ...errors };
+    }
+    return refused;
+  }, []);
 
   const enter = React.useCallback(
     (field?: string) => {
@@ -419,8 +450,10 @@ export const InlineEditProvider: React.FC<InlineEditProviderProps> = ({
       setSaving,
       setError,
       setFieldErrors,
+      registerValidator,
+      validate,
     }),
-    [editing, canEdit, locked, pending, approvalReadAnswered, approvalProgress, approvalIsSubmitter, approvalRecallDrawnByHost, lockedReason, draft, autoFocusField, saving, error, fieldErrors, enter, setField, teardown],
+    [registerValidator, validate, editing, canEdit, locked, pending, approvalReadAnswered, approvalProgress, approvalIsSubmitter, approvalRecallDrawnByHost, lockedReason, draft, autoFocusField, saving, error, fieldErrors, enter, setField, teardown],
   );
 
   return <InlineEditContext.Provider value={value}>{children}</InlineEditContext.Provider>;

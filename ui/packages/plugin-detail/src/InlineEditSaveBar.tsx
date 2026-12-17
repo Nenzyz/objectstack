@@ -436,6 +436,17 @@ export const InlineEditSaveBar: React.FC<InlineEditSaveBarProps> = ({
       inline.reset();
       return;
     }
+    // ADR-0168 D8: the checks the body registered (`requiredWhen`, on the page's
+    // entry or the object's field) run BEFORE the write. A refusal is published
+    // per field, beside its input, exactly where a server refusal lands; nothing
+    // is written. This is a courtesy, not a rule evaluator of the bar's own: the
+    // body decides, and the server still judges what the object declares.
+    const refused = inline.validate?.(draft);
+    if (refused) {
+      inline.setError(null);
+      inline.setFieldErrors(refused);
+      return;
+    }
     inline.setSaving(true);
     inline.setError(null);
     inline.setFieldErrors(null);

@@ -46,8 +46,8 @@ import { ActivityTimeline } from './ActivityTimeline';
 import { HistoryTimeline } from './HistoryTimeline';
 import { RecordMetaFooter } from './RecordMetaFooter';
 import { RecordPageProvenanceContext } from './recordPageProvenance';
-import { SchemaRenderer, SchemaErrorBoundary, toRenderableSchema, useSafeFieldLabel, useDataInvalidation, useInlineEdit, useRowPredicate, resolveApprovalLock, usePrintPage, useRecordContext } from '@object-ui/react';
-import { buildExpandFields, declaredNameField, getRecordDisplayName, formatTitleTemplate, recordDelete, recordDisplayValueAt, resolveAffordance, toDisplayDate, userActionPredicates, withoutDeniedFields } from '@object-ui/core';
+import { SchemaRenderer, SchemaErrorBoundary, toRenderableSchema, useSafeFieldLabel, useDataInvalidation, useInlineEdit, useRowPredicate, resolveApprovalLock, usePrintPage, useRecordContext, usePredicateScope, usePageVariables } from '@object-ui/react';
+import { buildExpandFields, evalPageSectionVisible, pageConditionRecord, pageConditionScope, declaredNameField, getRecordDisplayName, formatTitleTemplate, recordDelete, recordDisplayValueAt, resolveAffordance, toDisplayDate, userActionPredicates, withoutDeniedFields } from '@object-ui/core';
 import { usePermissions } from '@object-ui/permissions';
 import { useLocalization, useDisplayLocale, resolveFieldCurrency, recordCurrencyPath } from '@object-ui/i18n';
 import type { DetailViewSchema, DataSource, ActionSchema, SchemaNode } from '@object-ui/types';
@@ -57,6 +57,7 @@ import { useRecordEditable } from './useRecordEditable';
 import { getCellRenderer, resolveCellRendererType, coerceToSafeValue, formatPercent, percentCellScale } from '@object-ui/fields';
 import { resolveFieldScale } from '@objectstack/spec/data';
 import { hasCellValue } from './emptiness';
+import { requiredFieldErrors } from './fieldConditions';
 import { enrichDetailField } from './fieldEnrichment';
 import { chipTakesCellRenderer } from './summaryChipRenderers';
 import { summaryChipPercentPoints } from './summaryChipPercent';
@@ -559,9 +560,26 @@ export const DetailView: React.FC<DetailViewProps> = ({
   const editDisabled = editPredicates?.disabledWhen != null && editDisabledPred;
   const deleteDisabled = deletePredicates?.disabledWhen != null && deleteDisabledPred;
 
+  // ADR-0168 D8: a section's page `visibleWhen`, decided over the live record (the
+  // saved row merged with the inline draft) in the page-component environment, so
+  // an input change re-decides it at once. A section that declares none is not
+  // touched and the section list keeps its identity.
+  const predicateScope = usePredicateScope();
+  const pageVariables = usePageVariables().variables;
+  const gatedSections = React.useMemo(() => {
+    const sections = gatedSchema.sections;
+    if (!Array.isArray(sections) || !sections.some((s: any) => s?.visibleWhen != null)) return sections;
+    const record = pageConditionRecord({ ...data, ...editedValues }, objectSchema?.fields);
+    const scope = pageConditionScope(predicateScope, pageVariables);
+    return sections.filter((s: any) =>
+      evalPageSectionVisible(s?.visibleWhen, record, scope, `section '${s?.name ?? s?.label ?? ''}' of record:details on object '${gatedSchema.objectName ?? ''}'`),
+    );
+  }, [gatedSchema.sections, gatedSchema.objectName, data, editedValues, objectSchema, predicateScope, pageVariables]);
+
   const schema = React.useMemo<DetailViewSchema>(
     () => ({
       ...gatedSchema,
+      sections: gatedSections,
       // The predicate is a FOURTH conjunct — the permission/writability gates
       // above are untouched, so a predicate that holds can never resurrect a
       // button the user is not allowed to press.
@@ -570,6 +588,7 @@ export const DetailView: React.FC<DetailViewProps> = ({
     }),
     [
       gatedSchema,
+      gatedSections,
       objectAllowsUpdate,
       canEditRecord,
       editVisible,
@@ -579,6 +598,36 @@ export const DetailView: React.FC<DetailViewProps> = ({
     ],
   );
 
+
+  // ADR-0168 D8: the pre-save check this body contributes to the shared session.
+  // Registered once; it reads the latest sections, record and scope through a ref,
+  // so a re-render never re-registers it.
+  const requiredCheckRef = React.useRef<(staged: Record<string, any>) => Record<string, string>>(() => ({}));
+  requiredCheckRef.current = (staged) => {
+    const fields = sectionFieldEntries(schema.sections as any[])
+      .map((f: any) => (typeof f === 'string' ? { name: f } : f))
+      .filter((f: any) => f && typeof f.name === 'string');
+    const objectName = schema.objectName ?? '';
+    return requiredFieldErrors({
+      fields,
+      merged: { ...data, ...staged },
+      stored: data ?? {},
+      objectSchema,
+      predicateScope,
+      pageVariables,
+      where: `object '${objectName}'`,
+      label: (name) => {
+        const declared = fields.find((f: any) => f.name === name)?.label ?? objectSchema?.fields?.[name]?.label ?? name;
+        return fieldLabel(objectName, name, typeof declared === 'string' ? declared : name);
+      },
+      message: (label) => t('validation.required', { field: label, defaultValue: `${label} is required` }),
+    });
+  };
+  const registerInlineValidator = inline?.registerValidator;
+  React.useEffect(() => {
+    if (!registerInlineValidator || !inlineEdit) return undefined;
+    return registerInlineValidator((staged) => requiredCheckRef.current(staged));
+  }, [registerInlineValidator, inlineEdit]);
 
   // Fire onDataLoaded whenever the record changes so hosts can publish it
   // (e.g. to the navigation breadcrumb or document title).

@@ -142,6 +142,14 @@ export const PAGE_PATH_ALTERNATIVE_INVALID = 'page-path-alternative-invalid';
 export const PAGE_FIELD_PATH_INVALID = 'page-field-path-invalid';
 export const PAGE_DETAILS_ENTRY_SPAN_CONFLICT = 'page-details-entry-span-conflict';
 export const PAGE_DETAILS_CARD_IN_CARD = 'page-details-card-in-card';
+/**
+ * - `page-details-required-when-unenforced` (`warning`, ADR-0168 D8): a page
+ *   entry's `requiredWhen` on a field for which the object declares no
+ *   `requiredWhen`, no `required` and no validation rule naming it. The page rule
+ *   draws the marker and refuses the client save only; the server enforces what
+ *   the object declares, so the two must agree.
+ */
+export const PAGE_DETAILS_REQUIRED_WHEN_UNENFORCED = 'page-details-required-when-unenforced';
 
 export type PageFieldSeverity = 'error' | 'warning';
 
@@ -825,26 +833,30 @@ export function checkRecordDetailsEntries(
   objectName: string | undefined,
   defs: ReadonlyMap<string, ReadonlyMap<string, AnyRec>>,
   where: string,
+  // [ADR-0168 D8] object name -> the field names its validation rules name. Absent
+  // means the caller did not build the index; the `requiredWhen` agreement then
+  // goes unasked rather than being guessed.
+  validationFields?: ReadonlyMap<string, ReadonlySet<string>>,
 ): PageFieldFinding[] {
   const findings: PageFieldFinding[] = [];
-  const push = (rule: string, path: string, message: string, hint: string) =>
-    findings.push({ severity: 'error', rule, where, path, message, hint });
+  const push = (rule: string, path: string, message: string, hint: string, severity: PageFieldSeverity = 'error') =>
+    findings.push({ severity, rule, where, path, message, hint });
   const boundDefs = objectName ? defs.get(objectName) : undefined;
 
-  const judgePath = (name: string, path: string) => {
+  const judgePath = (name: string, path: string, shown: string = name) => {
     const segments = name.split('.');
     if (segments.length > 2) {
       push(
         PAGE_FIELD_PATH_INVALID,
         path,
-        `"${name}" is ${segments.length - 1} hops long; a field path is exactly one hop (\`<reference>.<field>\`).`,
+        `"${shown}" is ${segments.length - 1} hops long; a field path is exactly one hop (\`<reference>.<field>\`).`,
         `Write one hop, for example "${segments[0]}.${segments[1]}". A value two references away needs a field on the nearer object.`,
       );
       return;
     }
     const [reference, targetField] = segments;
     if (!reference || !targetField) {
-      push(PAGE_FIELD_PATH_INVALID, path, `"${name}" is not a \`<reference>.<field>\` path: a segment is empty.`, 'Write both segments.');
+      push(PAGE_FIELD_PATH_INVALID, path, `"${shown}" is not a \`<reference>.<field>\` path: a segment is empty.`, 'Write both segments.');
       return;
     }
     if (!boundDefs) return; // the bound object is not declared in this stack: unknowable
@@ -853,7 +865,7 @@ export function checkRecordDetailsEntries(
       push(
         PAGE_FIELD_PATH_INVALID,
         path,
-        `"${name}": "${reference}" is not a field on object "${objectName}".`,
+        `"${shown}": "${reference}" is not a field on object "${objectName}".`,
         `Name a reference field of "${objectName}": ${suggestName(reference, boundDefs.keys())}`,
       );
       return;
@@ -863,7 +875,7 @@ export function checkRecordDetailsEntries(
       push(
         PAGE_FIELD_PATH_INVALID,
         path,
-        `"${name}": "${reference}" on object "${objectName}" is ${
+        `"${shown}": "${reference}" on object "${objectName}" is ${
           refDef.multiple === true ? 'a multi-value ' : 'a '
         }\`${refType ?? 'untyped'}\` field, not a single-value lookup, master_detail or user reference.`,
         'A path starts from a single-value reference. Use the reference field itself to show the related record.',
@@ -877,15 +889,36 @@ export function checkRecordDetailsEntries(
       push(
         PAGE_FIELD_PATH_INVALID,
         path,
-        `"${name}": "${targetField}" is not a field on object "${target}", which "${reference}" references.`,
+        `"${shown}": "${targetField}" is not a field on object "${target}", which "${reference}" references.`,
         `Name a field of "${target}": ${suggestName(targetField, targetDefs.keys())}`,
       );
+    }
+  };
+
+  // [ADR-0168 D8] A page predicate reads `record.<reference>.<field>` one hop through
+  // an expanded reference. Judge every such read in a predicate's source: more hops,
+  // a missing segment and a multi-value reference are refused by name; an own column
+  // (`record.status`) and a prefix that is not a reference are not paths.
+  const predicateSource = (v: unknown): string | undefined =>
+    typeof v === 'string' ? v : isRec(v) && typeof v.source === 'string' ? v.source : undefined;
+  const judgePredicate = (value: unknown, path: string) => {
+    const source = predicateSource(value);
+    if (!source) return;
+    for (const m of source.matchAll(/\brecord\.([A-Za-z_]\w*)\.([A-Za-z_]\w*)((?:\.[A-Za-z_]\w*)*)/g)) {
+      const [whole, reference] = m;
+      const refDef = boundDefs?.get(reference);
+      const refType = refDef ? strName(refDef.type) : undefined;
+      // A declared non-reference prefix (an address, a json column) may hold a
+      // nested value: not this rule's to judge.
+      if (refDef && refType !== undefined && !PATH_REFERENCE_TYPES.has(refType)) continue;
+      judgePath(whole.slice('record.'.length), path, whole);
     }
   };
 
   const sections = Array.isArray(props.sections) ? (props.sections as unknown[]) : [];
   for (let si = 0; si < sections.length; si++) {
     const section = sections[si];
+    if (isRec(section)) judgePredicate(section.visibleWhen, `${base}.sections[${si}].visibleWhen`);
     if (!isRec(section) || !Array.isArray(section.fields)) continue;
     for (let fi = 0; fi < section.fields.length; fi++) {
       const item = section.fields[fi];
@@ -897,6 +930,24 @@ export function checkRecordDetailsEntries(
       if (!isRec(item)) continue;
       const name = strName(item.field);
       if (name && name.includes('.')) judgePath(name, `${itemPath}.field`);
+      for (const key of ['visibleWhen', 'readonlyWhen', 'requiredWhen'] as const) {
+        judgePredicate(item[key], `${itemPath}.${key}`);
+      }
+      // [ADR-0168 D8] The page's `requiredWhen` is a courtesy; the object enforces.
+      if (item.requiredWhen != null && name && !name.includes('.') && boundDefs && validationFields) {
+        const def = boundDefs.get(name);
+        const enforced =
+          !def || def.required === true || def.requiredWhen != null || (objectName ? validationFields.get(objectName)?.has(name) : false);
+        if (!enforced) {
+          push(
+            PAGE_DETAILS_REQUIRED_WHEN_UNENFORCED,
+            `${itemPath}.requiredWhen`,
+            `the entry for "${name}" declares \`requiredWhen\`, but object "${objectName}" declares no \`requiredWhen\`, no \`required\` and no validation rule for "${name}": the page marks the field and refuses the client save, and the server accepts the write.`,
+            `Declare the same condition on the object (\`${name}.requiredWhen\` or a validation rule naming "${name}"), so the server enforces what the page asks.`,
+            'warning',
+          );
+        }
+      }
       if (item.colSpan !== undefined && item.span !== undefined) {
         push(
           PAGE_DETAILS_ENTRY_SPAN_CONFLICT,
@@ -960,6 +1011,19 @@ export function validatePageFieldBindings(stack: AnyRec): PageFieldFinding[] {
   const objectGraph = indexObjectGraph(served);
   // [ADR-0160 D5] Raw field definitions, for the keyed `record:path` rules.
   const fieldDefs = indexFieldDefs(served);
+  // [ADR-0168 D8] object -> the fields its validation rules name (`fields[]` or `field`).
+  const validationFields = new Map<string, Set<string>>();
+  for (const obj of recordsOf(served.objects)) {
+    const name = strName(obj?.name);
+    if (!name || !Array.isArray(obj.validations)) continue;
+    const named = new Set<string>();
+    for (const rule of obj.validations as unknown[]) {
+      if (!isRec(rule)) continue;
+      if (typeof rule.field === 'string') named.add(rule.field);
+      if (Array.isArray(rule.fields)) for (const f of rule.fields) if (typeof f === 'string') named.add(f);
+    }
+    validationFields.set(name, named);
+  }
 
   const pages = recordsOf(stack.pages);
   for (let pi = 0; pi < pages.length; pi++) {
@@ -1020,7 +1084,7 @@ export function validatePageFieldBindings(stack: AnyRec): PageFieldFinding[] {
 
       // [ADR-0168 D1, D1b] One-hop reference paths and entry spans.
       if (type === 'record:details') {
-        findings.push(...checkRecordDetailsEntries(props, base, objectName, fieldDefs, where));
+        findings.push(...checkRecordDetailsEntries(props, base, objectName, fieldDefs, where, validationFields));
       }
 
       // [ADR-0160 D5] A path's stage declarations, judged against the bound object.

@@ -4903,6 +4903,18 @@ const PAGE_DETAILS_CARD_IN_CARD_EXPLANATION: RuleExplanation = {
   ],
 };
 
+const PAGE_DETAILS_REQUIRED_WHEN_UNENFORCED_EXPLANATION: RuleExplanation = {
+  rule: 'page-details-required-when-unenforced',
+  covers: 'why a page `requiredWhen` should have a matching object rule',
+  paragraphs: [
+    'A `record:details` entry\'s `requiredWhen` draws the required marker and refuses the inline save in the browser. ' +
+      'It is a courtesy: the server enforces only what the object declares, so a write that skips the page (an import, ' +
+      'an API call, another page) is accepted with the field empty.',
+    'Declare the same condition on the object: `requiredWhen` on the field, `required: true`, or a validation rule that ' +
+      'names the field. The warning goes away once the object says it too, and the page and the server then agree.',
+  ],
+};
+
 const PAGE_PATH_STAGEKEY_INVALID_EXPLANATION: RuleExplanation = {
   rule: 'page-path-stagekey-invalid',
   covers: 'which field can key a stage path over a lookup',
@@ -6579,6 +6591,7 @@ export const RULE_EXPLANATIONS: Readonly<Record<string, RuleExplanation>> = Obje
   [PAGE_FIELD_PATH_INVALID_EXPLANATION.rule]: PAGE_FIELD_PATH_INVALID_EXPLANATION,
   [PAGE_DETAILS_ENTRY_SPAN_CONFLICT_EXPLANATION.rule]: PAGE_DETAILS_ENTRY_SPAN_CONFLICT_EXPLANATION,
   [PAGE_DETAILS_CARD_IN_CARD_EXPLANATION.rule]: PAGE_DETAILS_CARD_IN_CARD_EXPLANATION,
+  [PAGE_DETAILS_REQUIRED_WHEN_UNENFORCED_EXPLANATION.rule]: PAGE_DETAILS_REQUIRED_WHEN_UNENFORCED_EXPLANATION,
   [PAGE_PATH_STAGEKEY_INVALID_EXPLANATION.rule]: PAGE_PATH_STAGEKEY_INVALID_EXPLANATION,
   [PAGE_PATH_STAGES_UNKEYED_EXPLANATION.rule]: PAGE_PATH_STAGES_UNKEYED_EXPLANATION,
   [PAGE_PATH_STAGE_DUPLICATE_EXPLANATION.rule]: PAGE_PATH_STAGE_DUPLICATE_EXPLANATION,
