@@ -148,7 +148,7 @@ type _EveryMemberTypeMirrorsSpec = Expect<Equal<MemberTypeMirrors[keyof MemberTy
  */
 const MIRRORED_SECTION_KEYS = [
   'name', 'label', 'columns', 'group', 'fields', 'hideEmpty', 'collapsible',
-  'showBorder', 'defaultCollapsed', 'icon', 'description', 'headerColor', 'count',
+  'showBorder', 'defaultCollapsed', 'icon', 'description', 'headerColor', 'count', 'visibleWhen', // visibleWhen: ADR-0168 D8
 ] as const;
 type _ListIsTheTypesKeySet = Expect<Equal<(typeof MIRRORED_SECTION_KEYS)[number], keyof Section>>;
 
