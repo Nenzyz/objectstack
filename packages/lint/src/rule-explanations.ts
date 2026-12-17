@@ -4966,6 +4966,15 @@ const PAGE_METRICS_EXPLANATIONS: RuleExplanation[] = [
   },
 ];
 
+const PAGE_ASIDE_DEFAULT_OPEN_WITHOUT_ASIDE_EXPLANATION: RuleExplanation = {
+  rule: 'page-aside-default-open-without-aside',
+  covers: 'why asideDefaultOpen needs a profile-rail page that places an aside',
+  paragraphs: [
+    'A `profile-rail` page may place an `aside`: a side panel closed by default, drawing no column until a reader presses one of its toggles. `asideDefaultOpen: true` opens the aside\'s first tab the first time a reader opens the page.',
+    'On a page with no `aside`, or on another template, the key would parse and open nothing. Add an `aside` region (a `page:tabs` makes each tab a toggle) to a `profile-rail` page, or delete the key.',
+  ],
+};
+
 const PAGE_PATH_STAGEKEY_INVALID_EXPLANATION: RuleExplanation = {
   rule: 'page-path-stagekey-invalid',
   covers: 'which field can key a stage path over a lookup',
@@ -6644,6 +6653,7 @@ export const RULE_EXPLANATIONS: Readonly<Record<string, RuleExplanation>> = Obje
   [PAGE_DETAILS_CARD_IN_CARD_EXPLANATION.rule]: PAGE_DETAILS_CARD_IN_CARD_EXPLANATION,
   ...Object.fromEntries(PAGE_METRICS_EXPLANATIONS.map((e) => [e.rule, e])),
   [PAGE_DETAILS_REQUIRED_WHEN_UNENFORCED_EXPLANATION.rule]: PAGE_DETAILS_REQUIRED_WHEN_UNENFORCED_EXPLANATION,
+  [PAGE_ASIDE_DEFAULT_OPEN_WITHOUT_ASIDE_EXPLANATION.rule]: PAGE_ASIDE_DEFAULT_OPEN_WITHOUT_ASIDE_EXPLANATION,
   [PAGE_PATH_STAGEKEY_INVALID_EXPLANATION.rule]: PAGE_PATH_STAGEKEY_INVALID_EXPLANATION,
   [PAGE_PATH_STAGES_UNKEYED_EXPLANATION.rule]: PAGE_PATH_STAGES_UNKEYED_EXPLANATION,
   [PAGE_PATH_STAGE_DUPLICATE_EXPLANATION.rule]: PAGE_PATH_STAGE_DUPLICATE_EXPLANATION,

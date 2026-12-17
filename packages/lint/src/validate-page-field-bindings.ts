@@ -171,6 +171,13 @@ export const PAGE_METRICS_RELATIONSHIP_INVALID = 'page-metrics-relationship-inva
 export const PAGE_METRICS_AGGREGATE_FIELD_REQUIRED = 'page-metrics-aggregate-field-required';
 export const PAGE_METRICS_TOO_MANY_TILES = 'page-metrics-too-many-tiles';
 
+/**
+ * [ADR-0168 D6] `page-aside-default-open-without-aside` (`error`): `asideDefaultOpen: true` on a
+ * page that is not a `profile-rail` page placing a non-empty `aside` region. The key would parse
+ * and open nothing.
+ */
+export const PAGE_ASIDE_DEFAULT_OPEN_WITHOUT_ASIDE = 'page-aside-default-open-without-aside';
+
 export type PageFieldSeverity = 'error' | 'warning';
 
 export interface PageFieldFinding {
@@ -1230,6 +1237,26 @@ export function validatePageFieldBindings(stack: AnyRec): PageFieldFinding[] {
     const page = pages[pi];
     if (!page || typeof page !== 'object') continue;
     const pageName = strName(page.name) ?? `#${pi}`;
+
+    // [ADR-0168 D6] asideDefaultOpen needs a profile-rail page that places an aside.
+    if (page.asideDefaultOpen === true) {
+      const hasAside = recordsOf(page.regions).some(
+        (r) => typeof r?.name === 'string' && r.name.toLowerCase() === 'aside' && Array.isArray(r.components) && r.components.length > 0,
+      );
+      const template = strName(page.template);
+      if (template !== 'profile-rail' || !hasAside) {
+        findings.push({
+          severity: 'error',
+          rule: PAGE_ASIDE_DEFAULT_OPEN_WITHOUT_ASIDE,
+          where: `page "${pageName}"`,
+          path: 'asideDefaultOpen',
+          message: template !== 'profile-rail'
+            ? `\`asideDefaultOpen\` opens the aside of a \`profile-rail\` page, and this page's template is "${template ?? 'default'}".`
+            : '`asideDefaultOpen` opens the first tab of the page\'s `aside`, and this `profile-rail` page places no `aside` region with components.',
+          hint: 'Add an `aside` region holding a `page:tabs` to a `profile-rail` page, or delete `asideDefaultOpen`.',
+        });
+      }
+    }
 
     const checkRefs = (refs: readonly FieldRef[], objectName: string | undefined, where: string) => {
       findings.push(

@@ -706,6 +706,7 @@ export {
   PAGE_METRICS_RELATIONSHIP_INVALID,
   PAGE_METRICS_AGGREGATE_FIELD_REQUIRED,
   PAGE_METRICS_TOO_MANY_TILES,
+  PAGE_ASIDE_DEFAULT_OPEN_WITHOUT_ASIDE,
 } from './validate-page-field-bindings.js';
 export type { PageFieldFinding, PageFieldSeverity } from './validate-page-field-bindings.js';
 
