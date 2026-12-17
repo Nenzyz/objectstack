@@ -449,6 +449,7 @@ export const fieldForm = defineForm({
         { field: 'hidden', colSpan: 1, helpText: 'Hide field from default UI views' },
         { field: 'searchable', colSpan: 1, helpText: 'Include in global search results' },
         { field: 'sortable', colSpan: 1, helpText: 'Allow sorting lists by this field' },
+        { field: 'translatable', colSpan: 1, helpText: 'One value per supported locale (text and textarea only): the column keeps the base data locale, reads serve the reader\'s locale (ADR-0169)' },
         // #19332 G1b — the three field-level predicates. Same keys, same node, as
         // the object designer's per-field rows (`object.form.ts`,
         // `fields.visibleWhen` / `readonlyWhen` / `requiredWhen`), so they copy

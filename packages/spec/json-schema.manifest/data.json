@@ -142,6 +142,8 @@
     "data/QueryTransportParams",
     "data/QueryWithTransport",
     "data/RangeOperator",
+    "data/RecordTranslationEntry",
+    "data/RecordTranslationsMap",
     "data/RecycleBinClearedReference",
     "data/RecycleBinEntry",
     "data/RecycleBinRetentionDays",

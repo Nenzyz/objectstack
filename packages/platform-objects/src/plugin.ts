@@ -10,6 +10,7 @@ import { SysExchangeRate } from './system/sys-exchange-rate.object.js';
 import { SysTrustedKey } from './system/sys-trusted-key.object.js';
 import { SysLifecycleState } from './system/sys-lifecycle-state.object.js';
 import { SysRecycleBin } from './system/sys-recycle-bin.object.js';
+import { SysRecordTranslation } from './system/sys-record-translation.object.js';
 import { SysSeedLandedKey } from './system/sys-seed-landed-key.object.js';
 import { attestFreshDatastore } from './system/migration-flag.js';
 import type {
@@ -71,6 +72,10 @@ import { SEED_SETTLEMENT_SERVICE } from '@objectstack/spec/contracts';
  *    engine, present in every composition, so it registers with the engine-
  *    facing infrastructure, on the project database. A composition without it
  *    keeps no snapshot, and the engine says so once per object.
+ *  - **`sys_record_translation`** — the per-locale values of `translatable`
+ *    fields (ADR-0169 D2). Its only reader and writer is the ObjectQL engine
+ *    (the `find` / `findOne` overlay and the record write path), present in
+ *    every composition, so it registers with the engine-facing infrastructure.
  *  - **`sys_seed_landed_key`** — which declared seed rows landed in each
  *    organization (#31021), so a seed replay does not insert again a row a
  *    person deleted. Its only reader and writer is the seed loader, on the
@@ -222,7 +227,7 @@ export class PlatformObjectsPlugin {
         version: this.version,
         type: 'plugin',
         scope: 'system',
-        objects: [SysMigration, SysMigrationJournal, SysSecret, SysExchangeRate, SysTrustedKey, SysLifecycleState, SysRecycleBin, SysSeedLandedKey],
+        objects: [SysMigration, SysMigrationJournal, SysSecret, SysExchangeRate, SysTrustedKey, SysLifecycleState, SysRecycleBin, SysRecordTranslation, SysSeedLandedKey],
       });
       ctx?.getService?.('manifest')?.register?.({
         ...ACTIVATION_LEDGER_MANIFEST,

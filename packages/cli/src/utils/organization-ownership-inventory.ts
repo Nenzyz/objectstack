@@ -858,6 +858,12 @@ export const ORGANIZATION_OWNERSHIP_INVENTORY: readonly InventoryEntry[] = [
   // organization). The record an entry names is gone, so no parent row
   // anchors an entry.
   { object: 'sys_recycle_bin', census: PMAIN, fate: 'attribution', citation: `${CENSUS_MAIN} (in reach, added since the first census); ${D10_SINGLE}`, anchors: [] },
+  // The per-locale values of translatable fields (`@objectstack/platform-objects`,
+  // ADR-0169 D2): the engine writes each row with the organization of the record
+  // it translates and none for a deployment-level record, so a NULL row has no
+  // producer beyond a record that carries none. A translation names its record
+  // by (object, id), so no parent row anchors it.
+  { object: 'sys_record_translation', census: PMAIN, fate: 'attribution', citation: `${CENSUS_MAIN} (in reach, added since the first census); ${D10_SINGLE}`, anchors: [] },
   // The record of landed seed rows (`@objectstack/platform-objects`, #31021):
   // the seed loader writes each row with the organization the load seeds and
   // writes none when the load seeds no organization, so a NULL row has no

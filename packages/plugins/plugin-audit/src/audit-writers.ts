@@ -348,6 +348,7 @@ const SKIP_OBJECTS = new Set<string>([
   // read only through the bin's own doors, under the live object's field-level
   // security; a purge by a person is an event-specific writer's to record.
   'sys_recycle_bin',             // deleted-record snapshots (reaped by TTL)
+  'sys_record_translation',      // [ADR-0169 D2] per-locale values of translatable fields: the record's own write is what the audit records
   'ai_traces',                   // LLM trace telemetry
   // [ADR-0057 §3.3] The lifecycle sweeper's own clock state (one row per
   // datastore, `managedBy: 'engine-owned'`), written ONLY by objectql's

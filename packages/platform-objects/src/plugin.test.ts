@@ -9,9 +9,9 @@ import { describe, it, expect } from 'vitest';
 // why this file's `update` entry sat in the gate's DEBT ledger until #5619 sank
 // the predicate into a package that depends on neither side.
 import { assertEngineFindOnePredicate, assertEngineUpdateDispatch } from '@objectstack/metadata-core';
-import { ObjectSchema, RECYCLE_BIN_ENTRY_FIELDS, RECYCLE_BIN_OBJECT } from '@objectstack/spec/data';
+import { ObjectSchema, RECORD_TRANSLATION_FIELDS, RECORD_TRANSLATION_OBJECT, RECYCLE_BIN_ENTRY_FIELDS, RECYCLE_BIN_OBJECT } from '@objectstack/spec/data';
 import { PlatformObjectsPlugin } from './plugin.js';
-import { SysExchangeRate, SysLifecycleState, SysMetadataActivation, SysMigration, SysMigrationJournal, SysRecycleBin, SysSecret, SysSeedLandedKey, SysTrustedKey } from './system/index.js';
+import { SysExchangeRate, SysLifecycleState, SysMetadataActivation, SysMigration, SysMigrationJournal, SysRecycleBin, SysRecordTranslation, SysSecret, SysSeedLandedKey, SysTrustedKey } from './system/index.js';
 
 /**
  * Hand-rolled fake PluginContext (mirrors the service-plugin tests) — this
@@ -47,7 +47,7 @@ function makeCtx() {
 }
 
 describe('PlatformObjectsPlugin: platform-infrastructure object registration (#4243, #4270)', () => {
-  it('registers SysMigration, SysMigrationJournal, SysSecret, SysExchangeRate, SysTrustedKey, SysLifecycleState, SysRecycleBin and SysSeedLandedKey through the manifest service', async () => {
+  it('registers SysMigration, SysMigrationJournal, SysSecret, SysExchangeRate, SysTrustedKey, SysLifecycleState, SysRecycleBin, SysRecordTranslation and SysSeedLandedKey through the manifest service', async () => {
     const ctx = makeCtx();
     const manifests: any[] = [];
     ctx.registerService('manifest', { register: (m: any) => manifests.push(m) });
@@ -57,7 +57,7 @@ describe('PlatformObjectsPlugin: platform-infrastructure object registration (#4
     const infra = manifests.find((m) => m.id === 'com.objectstack.platform-objects');
     expect(infra).toBeDefined();
     expect(infra.scope).toBe('system');
-    expect(infra.objects).toEqual([SysMigration, SysMigrationJournal, SysSecret, SysExchangeRate, SysTrustedKey, SysLifecycleState, SysRecycleBin, SysSeedLandedKey]);
+    expect(infra.objects).toEqual([SysMigration, SysMigrationJournal, SysSecret, SysExchangeRate, SysTrustedKey, SysLifecycleState, SysRecycleBin, SysRecordTranslation, SysSeedLandedKey]);
     expect(infra.objects.map((o: any) => o.name)).toEqual([
       'sys_migration',
       // ADR-0119 D2 (#4617). Registered UNCONDITIONALLY, alongside the flag
@@ -81,6 +81,9 @@ describe('PlatformObjectsPlugin: platform-infrastructure object registration (#4
       // delete for any business object, so it registers with the engine's
       // infrastructure rather than with any one capability plugin.
       'sys_recycle_bin',
+      // [ADR-0169 D2] The per-locale values of `translatable` fields, written and
+      // read only by the engine, inside the record's own unit of work.
+      'sys_record_translation',
       // [#31021] Which declared seed rows landed in each organization, read
       // and written only by the seed loader, beside the rows it describes.
       'sys_seed_landed_key',
@@ -100,6 +103,20 @@ describe('PlatformObjectsPlugin: platform-infrastructure object registration (#4
     expect(entryFields).toEqual(spec.fields);
     expect(organization_id).toMatchObject({ type: 'lookup', reference: 'sys_organization', deleteBehavior: 'cascade' });
     expect(SysRecycleBin.name).toBe(RECYCLE_BIN_OBJECT);
+  });
+
+  // [ADR-0169 D2] The store and the spec share one field list, as the recycle
+  // bin and its entry schema do; the object spells each field through its
+  // builder (a spread is unreadable to the source scans).
+  it("sys_record_translation declares exactly the spec's fields, plus its tenant column, and has no data API", () => {
+    const { organization_id, ...fields } = SysRecordTranslation.fields as Record<string, unknown>;
+    const spec = ObjectSchema.create({ name: RECORD_TRANSLATION_OBJECT, label: 'Record Translation', fields: { ...RECORD_TRANSLATION_FIELDS } });
+    expect(fields).toEqual(spec.fields);
+    expect(organization_id).toMatchObject({ type: 'lookup', reference: 'sys_organization', deleteBehavior: 'cascade' });
+    expect(SysRecordTranslation.name).toBe(RECORD_TRANSLATION_OBJECT);
+    expect(SysRecordTranslation.managedBy).toBe('engine-owned');
+    expect(SysRecordTranslation.enable).toMatchObject({ apiEnabled: false, apiMethods: [] });
+    expect(SysRecordTranslation.indexes).toContainEqual({ fields: ['object_name', 'record_id', 'field_name', 'locale'], unique: 'organization' });
   });
 
   // [#31021] The record of landed seed rows: the seed loader writes
