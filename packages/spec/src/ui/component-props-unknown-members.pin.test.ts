@@ -288,6 +288,13 @@ on(['object-form', 'object-master-detail-form'], [
   'sections[].visibleWhen.ast', ...FORM_FIELD_AST_PATHS.map((p) => `sections[].fields[].${p}`),
 ], EXPRESSION_AST);
 
+// ADR-0168 D8: a `record:details` section and each field entry carry their own
+// `visibleWhen`, and an entry also `requiredWhen` and `readonlyWhen`.
+on(['record:details'], [
+  'sections[].visibleWhen.ast', 'sections[].fields[].visibleWhen.ast',
+  'sections[].fields[].requiredWhen.ast', 'sections[].fields[].readonlyWhen.ast',
+], EXPRESSION_AST);
+
 // The action blocks' runner-forwarded members — and, since the S-final stage,
 // each `action:group` / `action:menu` member's, which the container forwards
 // the same way (`buildActionGroupMember` / `buildActionMenuMember`).

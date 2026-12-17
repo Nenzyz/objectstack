@@ -1340,6 +1340,8 @@ export const PRINT_REFUSED_PAGE_COMPONENT_TYPES: ReadonlyMap<string, string> = n
   ['record:related_list', 'draws only the first `limit` related records (5 unless set) behind a "View all" link, so a printed copy carries a window of the rows, never all of them'],
   ['record:history', 'draws a window of the history feed (`limit`, 50 unless set), so a printed copy carries only part of it'],
   ['record:activity', 'draws a window of the activity feed (`limit`) with comment and reaction controls, so a printed copy carries only part of it'],
+  // ADR-0168 D5: the tiles' figures are aggregate reads made after the page draws.
+  ['record:metrics', 'reads each aggregate tile live, one query per tile after the page draws, so a printed copy depends on when each read finishes; put the figures in `record:details` fields to print them'],
   ['object-grid', 'pages its rows (`pagination` / `pageSize`), so a printed copy carries only the page on screen'],
   ['list-view', 'pages its rows (`pagination`), so a printed copy carries only the page on screen'],
   ['object-timeline', 'draws a window of its items (`limit`) along a time axis scrolled to the visible range'],
