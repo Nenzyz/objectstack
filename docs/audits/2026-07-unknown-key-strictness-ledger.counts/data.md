@@ -21,7 +21,7 @@ The `strict` column is the one the campaign schedules against; it counts both th
 
 | Dir | Sites | strict | passthrough | catchall | strip |
 |---|---|---|---|---|---|
-| `data/` | 179 | 108 | 2 | 0 | 69 |
+| `data/` | 180 | 108 | 2 | 0 | 70 |
 
 ## `data/` — sites
 
@@ -37,7 +37,7 @@ classify and is not listed (it becomes reportable the day it grows its first sit
 | `declared-entry.zod.ts` | 3 |
 | `driver-nosql.zod.ts` | 10 |
 | `driver-sql.zod.ts` | 2 |
-| `driver.zod.ts` | 9 |
+| `driver.zod.ts` | 10 |
 | `driver/memory.zod.ts` | 6 |
 | `driver/mongo.zod.ts` | 1 |
 | `driver/mssql.zod.ts` | 1 |
@@ -63,7 +63,7 @@ classify and is not listed (it becomes reportable the day it grows its first sit
 | `seed-loader.zod.ts` | 12 |
 | `seed.zod.ts` | 2 |
 | `validation.zod.ts` | 6 |
-| **total** | **179** |
+| **total** | **180** |
 
 ## `data/` — open
 
@@ -71,14 +71,14 @@ Per file, how many of its sites still silently discard unknown keys. The `Class`
 column that decides the bucket split is hand-written in the ledger; the arithmetic
 over it is here.
 
-**69 strip of 179**, in 12 file(s).
+**70 strip of 180**, in 12 file(s).
 
 | File | Strip | Sites |
 |---|---|---|
 | `data-engine.zod.ts` | 6 | 6 |
 | `driver-nosql.zod.ts` | 10 | 10 |
 | `driver-sql.zod.ts` | 2 | 2 |
-| `driver.zod.ts` | 9 | 9 |
+| `driver.zod.ts` | 10 | 10 |
 | `external-catalog.zod.ts` | 4 | 4 |
 | `field.zod.ts` | 1 | 16 |
 | `filter.zod.ts` | 11 | 13 |
@@ -87,13 +87,13 @@ over it is here.
 | `record-translation.zod.ts` | 1 | 1 |
 | `recycle-bin.zod.ts` | 5 | 5 |
 | `seed-loader.zod.ts` | 12 | 12 |
-| **total** | **69** | **179** |
+| **total** | **70** | **180** |
 
 | Bucket | Sites |
 |---|---|
 | authorable — the ruling's forced scope | 0 |
 | unresolved — needs a per-schema verdict | 0 |
-| wire / open — out of forced scope | 68 |
+| wire / open — out of forced scope | 69 |
 | no door — no carrier, ADR-0049 territory | 1 |
 | no gate — carrier live, no parse | 0 |
 | covered — no carrier, no parse, guarded at every consumer | 0 |

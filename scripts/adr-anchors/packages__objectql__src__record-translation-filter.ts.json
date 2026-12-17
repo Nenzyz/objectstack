@@ -1,0 +1,7 @@
+{
+  "file": "packages/objectql/src/record-translation-filter.ts",
+  "adrs": [
+    "ADR-0169"
+  ],
+  "invariant": "A condition on a translatable field matches the reader's resolved-locale value OR the base column, lowered in the engine's one where-lowering stage (`resolveRelateThenLowerWhere`) before the shared lowering, so `find`, `count` and `aggregate` agree and `$search` (which expands to `$icontains` first) follows with no change of its own. A negated operator is the `$not` of its positive twin; range operators and `$null` read the column only; a reader who resolves to the base sees the filter unchanged and issues no store read. The order on a translatable field reaches only a driver that declares `supports.translatedSort`, as `DriverOptions.translatedOrder`; every other driver orders by the column."
+}
