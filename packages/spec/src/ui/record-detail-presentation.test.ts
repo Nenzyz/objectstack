@@ -15,8 +15,8 @@ const page = (regions: unknown[], template = 'profile-rail') => ({
 });
 
 describe('profile-rail template', () => {
-  it('is registered with header / sidebar / main', () => {
-    expect(PAGE_TEMPLATE_SLOTS['profile-rail']).toEqual(['header', 'sidebar', 'main']);
+  it('is registered with header / sidebar / main / aside (ADR-0168 D6)', () => {
+    expect(PAGE_TEMPLATE_SLOTS['profile-rail']).toEqual(['header', 'sidebar', 'main', 'aside']);
     expect(PageTemplateSchema.safeParse('profile-rail').success).toBe(true);
   });
 
@@ -24,7 +24,7 @@ describe('profile-rail template', () => {
     expect(PageSchema.safeParse(page([region('sidebar'), region('main')])).success).toBe(true);
   });
 
-  it.each(['aside', 'footer'])('refuses a %s region, at the region name', (name) => {
+  it.each(['footer'])('refuses a %s region, at the region name', (name) => {
     const r = PageSchema.safeParse(page([region('main'), region(name)]));
     expect(r.success).toBe(false);
     if (!r.success) {

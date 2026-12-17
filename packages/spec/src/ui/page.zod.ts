@@ -1567,9 +1567,10 @@ export function checkPagePrintComposition(
  *  - `default` — header / sidebar / main / aside / footer (sidebar and aside
  *    beside main, header and footer spanning it);
  *  - `header-sidebar-main` — header / sidebar / main;
- *  - `profile-rail` — header / sidebar / main; the sidebar is a sticky profile
- *    rail (identity, highlights, quick actions) beside a `main` workspace,
- *    usually a `page:tabs`;
+ *  - `profile-rail` — header / sidebar / main / aside; the sidebar is a sticky
+ *    profile rail (identity, highlights, quick actions) beside a `main`
+ *    workspace, usually a `page:tabs`; the aside is a TOGGLEABLE panel, closed
+ *    by default and drawing no column while closed (ADR-0168 D6);
  *  - `three-column` — the same five as `default`;
  *  - `dashboard` — header / footer, and an OPEN GRID: every other region,
  *    whatever its name, is a grid cell. By design it places any name.
@@ -1583,7 +1584,7 @@ export function checkPagePrintComposition(
 export const PAGE_TEMPLATE_SLOTS = {
   default: ['header', 'sidebar', 'main', 'aside', 'footer'],
   'header-sidebar-main': ['header', 'sidebar', 'main'],
-  'profile-rail': ['header', 'sidebar', 'main'],
+  'profile-rail': ['header', 'sidebar', 'main', 'aside'],
   'three-column': ['header', 'sidebar', 'main', 'aside', 'footer'],
   dashboard: ['header', 'footer'],
 } as const satisfies Readonly<Record<string, readonly string[]>>;
@@ -1612,7 +1613,7 @@ const PAGE_TEMPLATE_RETIRED_GUIDANCE = {
 export const PageTemplateSchema = lazySchema(() => enumWithRetiredValues(
   Object.keys(PAGE_TEMPLATE_SLOTS) as [PageTemplate, ...PageTemplate[]],
   PAGE_TEMPLATE_RETIRED_GUIDANCE,
-).describe("Page layout template — one the console registers: 'default' (header, sidebar, main, aside, footer), 'header-sidebar-main' (header, sidebar, main), 'profile-rail' (header, sidebar as a sticky rail, main; meant for record pages), 'three-column' (header, sidebar, main, aside, footer) or 'dashboard' (header, footer, and every other region a grid cell)."));
+).describe("Page layout template — one the console registers: 'default' (header, sidebar, main, aside, footer), 'header-sidebar-main' (header, sidebar, main), 'profile-rail' (header, sidebar as a sticky rail, main, and a toggleable aside that takes no column while closed; meant for record pages), 'three-column' (header, sidebar, main, aside, footer) or 'dashboard' (header, footer, and every other region a grid cell)."));
 
 /**
  * The `isDefault` placement check attached to {@link PageSchema} (maintainer
@@ -2019,6 +2020,15 @@ export const PageSchema = lazySchema(() => strictObject({
   // recordReview / blankLayout fields removed — the record_review/blank page
   // types have no renderer and were dropped from PageTypeSchema (framework#2265);
   // objectui dropped all references in objectui#1949.
+
+  /**
+   * ADR-0168 D6 — open the first tab of a `profile-rail` page's `aside` on a
+   * reader's first visit. Closed is the default; the reader's own choice is a
+   * per-object workspace preference, never metadata. Meaningful only with
+   * `template: 'profile-rail'` and an `aside` region (the lint refuses it
+   * otherwise).
+   */
+  asideDefaultOpen: z.boolean().optional().describe("Open the first tab of a `profile-rail` page's `aside` the first time a reader opens the page (closed otherwise; a reader's own choice is kept per object). Valid only with `template: 'profile-rail'` and an `aside` region — the lint refuses it elsewhere."),
 
   /** Layout Template */
   template: PageTemplateSchema.default('default').describe("Layout template — 'default', 'header-sidebar-main', 'profile-rail', 'three-column' or 'dashboard'. Each places its own regions (PAGE_TEMPLATE_SLOTS); a region the template does not place, or a second region filling the same slot, is refused at the region's name."),

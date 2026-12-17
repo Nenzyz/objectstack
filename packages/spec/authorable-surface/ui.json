@@ -1086,6 +1086,7 @@
     "ui/Page:_provenance",
     "ui/Page:apps",
     "ui/Page:aria",
+    "ui/Page:asideDefaultOpen",
     "ui/Page:assignedProfiles [RETIRED]",
     "ui/Page:description",
     "ui/Page:icon",
