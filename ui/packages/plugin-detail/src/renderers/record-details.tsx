@@ -34,6 +34,7 @@ import {
 } from '@object-ui/core';
 import { DetailView } from '../DetailView';
 import { hasCellValue } from '../emptiness';
+import { readRecordProfile, collectProfileTargets } from '../recordProfile';
 import { RecordPageProvenanceContext } from '../recordPageProvenance';
 import { RecordFieldAccessForRecord } from '../recordFieldAccess';
 import { enrichDetailField } from '../fieldEnrichment';
@@ -416,13 +417,19 @@ const RecordDetailsBody: React.FC<RecordDetailsRendererProps> = ({
   // so each path cell is typed and captioned like the target's own field. A hook,
   // so it sits with the others, above every conditional return.
   const pathTargets = React.useMemo(
-    () => collectPathTargets(
-      [
+    () => {
+      const sectionList = [
         ...(Array.isArray(schema.sections) ? (schema.sections as any[]) : []),
         { fields: Array.isArray(schema.fields) ? schema.fields : [] },
-      ],
-      (ctx as any)?.objectSchema?.fields,
-    ),
+      ];
+      const objectFields = (ctx as any)?.objectSchema?.fields;
+      // ADR-0168 D10: a profile entry on a reference reads the target's schema too
+      // (its `imageField`, name field and subtitle field types).
+      return [...new Set([
+        ...collectPathTargets(sectionList, objectFields),
+        ...collectProfileTargets(sectionList, objectFields),
+      ])].sort();
+    },
     [schema.sections, schema.fields, ctx],
   );
   const pathTargetSchemas = useReferenceTargetSchemas((ctx as any)?.dataSource, pathTargets);
@@ -674,6 +681,10 @@ const RecordDetailsBody: React.FC<RecordDetailsRendererProps> = ({
     if (entry.visibleWhen != null) out.visibleWhen = entry.visibleWhen;
     if (entry.requiredWhen != null) out.requiredWhen = entry.requiredWhen;
     if (entry.readonlyWhen != null) out.readonlyWhen = entry.readonlyWhen;
+    // ADR-0168 D10: a compact profile is read here, under the reader's
+    // permissions, and drawn by `DetailSection`. Anything it cannot profile
+    // (not a single-value reference, not the title field) is an ordinary entry.
+    const subtitleFields = Array.isArray(entry.subtitleFields) ? (entry.subtitleFields as string[]) : undefined;
     const authored = label !== undefined ? pickLocalized(label, language) : '';
     if (authored) {
       out.label = authored;
@@ -681,7 +692,32 @@ const RecordDetailsBody: React.FC<RecordDetailsRendererProps> = ({
     } else {
       out = withDeclaredLabel(out);
     }
+    if (entry.display === 'profile') return withProfile(out, subtitleFields);
     return withReferencePath(out);
+  };
+
+  /**
+   * ADR-0168 D10: attach a compact profile read to a `display: 'profile'` entry.
+   * A refused read carries `refused` and no profile (the cell draws the no-access
+   * mark: no name, no image URL, no id); an empty one carries neither and falls
+   * through to the ordinary empty-value path.
+   */
+  const withProfile = (field: any, subtitleFields: string[] | undefined): any => {
+    const read = readRecordProfile({
+      field: field.name,
+      subtitleFields,
+      record: data,
+      objectName,
+      objectSchema: objSchema,
+      targetSchemas: pathTargetSchemas,
+      perms: perms as any,
+    });
+    if (read.status === 'invalid') return field;
+    const out: any = { ...field, display: 'profile' };
+    if (subtitleFields) out.subtitleFields = subtitleFields;
+    if (read.status === 'refused') out.refused = true;
+    else if (read.status === 'ok') out.profile = read.profile;
+    return out;
   };
 
   const normaliseField = (entry: any): any => {

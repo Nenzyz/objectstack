@@ -152,6 +152,26 @@ export type ViewType = NonNullable<SpecListView['type']> | 'list' | 'detail';
 export type TreeViewConfig = NonNullable<SpecListView['tree']>;
 
 /**
+ * ADR-0168 D10: one resolved compact profile (the page record's own, or a
+ * single-value reference's). `refused` never reaches this shape: a refused read
+ * sets `DetailViewField.refused` and carries no profile.
+ */
+export interface DetailViewFieldProfile {
+  /** The profiled record's object. */
+  objectName: string;
+  /** The profiled record's id; the link target of a reference profile. */
+  recordId?: string | number;
+  /** The page's own record: the name is not linked. */
+  own?: boolean;
+  /** The record's display name (ADR-0079). */
+  name: string;
+  /** The image URL read from the object's `imageField`, when readable and set. */
+  imageUrl?: string;
+  /** The readable, non-empty subtitle values, in `subtitleFields` order. */
+  subtitles: Array<{ name: string; value: unknown; field?: Record<string, any> }>;
+}
+
+/**
  * Detail View Field Configuration
  */
 export interface DetailViewField {
@@ -222,6 +242,19 @@ export interface DetailViewField {
    * no-access mark and carries no value.
    */
   refused?: boolean;
+  /**
+   * ADR-0168 D10: `'profile'` draws a compact record profile (image or initials,
+   * linked name, subtitle line) instead of a caption and a value.
+   */
+  display?: 'profile';
+  /** ADR-0168 D10: up to three field names of the profiled object, one muted line. */
+  subtitleFields?: string[];
+  /**
+   * ADR-0168 D10: the profile `record:details` read for a `display: 'profile'`
+   * entry, under the reader's permissions (the renderer computes it; authors
+   * never write it).
+   */
+  profile?: DetailViewFieldProfile;
   /**
    * ADR-0168 D8: an entry's page-level predicates, evaluated by `DetailSection`
    * in the page-component environment over the live (draft-merged) record.

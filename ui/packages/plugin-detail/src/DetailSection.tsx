@@ -57,6 +57,7 @@ import type { DetailViewSection as DetailViewSectionType, DetailViewField, Field
 import { applyDetailAutoLayout } from './autoLayout';
 import { useDetailTranslation } from './useDetailTranslation';
 import { NoAccessMark } from './NoAccessMark';
+import { RecordProfileCell } from './RecordProfileCell';
 import { useSafeFieldLabel } from '@object-ui/react';
 import { NON_EDITABLE_SYSTEM_FIELDS } from './systemFields';
 import { InlineFieldInput } from './InlineFieldInput';
@@ -631,6 +632,12 @@ export const DetailSection: React.FC<DetailSectionProps> = ({
             title={t('detail.noValue', { defaultValue: 'No value' })}
           />
         );
+      }
+      // ADR-0168 D10: a `display: 'profile'` entry draws its compact profile
+      // (read under the reader's permissions by `record:details`) in place of the
+      // value. A refused read drew the no-access mark above; an empty one the glyph.
+      if (field.display === 'profile' && field.profile) {
+        return <RecordProfileCell profile={field.profile} />;
       }
       // A polymorphic pointer pair (`referenceVia`, objectui#12045): the field's
       // value is a record id of the object the SIBLING column names on this

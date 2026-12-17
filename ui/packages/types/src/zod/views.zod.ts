@@ -85,6 +85,9 @@ export const DetailViewFieldSchema = z.looseObject({
   requiredWhen: z.union([z.string(), z.looseObject({ dialect: z.string().optional(), source: z.string() })]).optional().describe('Entry predicate: required marker and inline-save refusal while TRUE (ADR-0168 D8)'),
   readonlyWhen: z.union([z.string(), z.looseObject({ dialect: z.string().optional(), source: z.string() })]).optional().describe('Entry predicate: no inline-edit affordance while TRUE (ADR-0168 D8)'),
   refused: z.boolean().optional().describe('The reader may not read this reference-path value; the cell draws the no-access mark (ADR-0168 D1b)'),
+  display: z.literal('profile').optional().describe('Draw a compact record profile instead of a caption and a value (ADR-0168 D10)'),
+  subtitleFields: z.array(z.string()).max(3).optional().describe('Field names of the profiled object drawn in the profile\'s subtitle line (ADR-0168 D10)'),
+  profile: z.any().optional().describe('The resolved profile the renderer read for a `display: profile` entry (ADR-0168 D10); renderer-computed, never authored'),
   /**
    * The spec's AUTHORING option schema, by reference (objectui#10296, ruling F1
    * on objectui#7759) — ⛔ never the declaration's element type

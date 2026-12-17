@@ -120,6 +120,10 @@ export interface RecordDetailsFieldEntry {
   requiredWhen?: EvaluatedExpressionInput;
   /** ADR-0168 D8: no inline-edit affordance while TRUE. */
   readonlyWhen?: EvaluatedExpressionInput;
+  /** ADR-0168 D10: `'profile'` draws a compact record profile (image or initials, linked name, subtitle) in place of caption and value. */
+  display?: 'profile';
+  /** ADR-0168 D10: up to three field names of the profiled object, drawn in one muted line. Only with `display: 'profile'`. */
+  subtitleFields?: string[];
 }
 
 /**

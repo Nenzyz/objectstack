@@ -1087,6 +1087,7 @@ export type {
   TreeViewConfig,
   DetailViewSchema,
   DetailViewField,
+  DetailViewFieldProfile,
   DetailViewSection,
   DetailViewTab,
   SectionGroup,
