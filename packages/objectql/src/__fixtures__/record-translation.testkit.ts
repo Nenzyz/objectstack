@@ -113,6 +113,11 @@ export function makeRecordingDriver() {
     async bulkCreate(object: string, rows: Row[]) { return Promise.all(rows.map((r) => this.create(object, r))); },
     async bulkUpdate() { return []; },
     async bulkDelete() {},
+    async deleteMany(object: string, ast: any) {
+      const hit = Array.from(storeFor(object).values()).filter((r) => matches(r, ast?.where));
+      for (const r of hit) storeFor(object).delete(r.id);
+      return hit.length;
+    },
     async updateMany(object: string, ast: any, data: Row) {
       const rows = await this.find(object, ast);
       for (const r of rows) storeFor(object).set(r.id, { ...r, ...data, id: r.id });

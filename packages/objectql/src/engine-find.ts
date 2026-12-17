@@ -52,7 +52,7 @@ import {
   withoutFormulaWidening, writeFailureLogMeta,
 } from './engine-top-level.js';
 import type { EngineReadOptions, OperationContext } from './engine-top-level.js';
-import { overlayRecordTranslations, projectionNeedsRecordId } from './record-translation.js';
+import { overlayRecordTranslations, projectionNeedsRecordId, pruneTranslationsToReadable } from './record-translation.js';
 import type { ObjectQL } from './engine.js';
 
 /**
@@ -593,7 +593,7 @@ export class FindFacet {
             // formulas, `expand`, file references and `afterFind` read it.
             await overlayRecordTranslations({
               driverOf: (o) => this.getDriver(o), object, schema: _findSchema, rows: result,
-              context: opCtx.context, i18n: this.facade.recordDataLocales, translations: _findTranslations,
+              context: opCtx.context, i18n: this.facade.recordDataLocales, translations: _findTranslations, driverOptions,
             });
           }
 
@@ -669,6 +669,9 @@ export class FindFacet {
 
     // [#22300] The formula widening is cut back off the answer here, after the
     // middleware chain — every internal consumer above read the full row.
+    // [ADR-0169 D2] Field security masks on the way out of the chain: the all-locales
+    // map is cut back to the fields the caller still holds.
+    if (_findTranslations === 'all') pruneTranslationsToReadable(opCtx.result, _findSchema);
     return rowsWithoutFormulaWidening(opCtx.result as any[], _findWidened);
   }
 
@@ -882,7 +885,7 @@ export class FindFacet {
       if (result != null) {
         await overlayRecordTranslations({
           driverOf: (o) => this.getDriver(o), object: objectName, schema: _findOneSchema, rows: [result],
-          context: opCtx.context, i18n: this.facade.recordDataLocales, translations: _findOneTranslations,
+          context: opCtx.context, i18n: this.facade.recordDataLocales, translations: _findOneTranslations, driverOptions,
         });
       }
 
@@ -944,6 +947,7 @@ export class FindFacet {
     });
 
     // [#22300] Same cut as `find`, same position: after the middleware chain.
+    if (_findOneTranslations === 'all') pruneTranslationsToReadable(opCtx.result, _findOneSchema);
     return withoutFormulaWidening(opCtx.result, _findOneWidened);
   }
 }

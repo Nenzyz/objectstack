@@ -85,6 +85,8 @@ import {
   RELATION_GROUP_JOINS, relationFieldsJudgedAsGroupKeys, relationGroupByRequestOf, relationGroupJoinsAtBoundary,
   relationGroupDriverRefusal, relationGroupRegistryDecline, withoutJudgedRelationFields, type PlannedRelationGroup,
 } from './relation-group-join.js';
+import { RECORD_TRANSLATION_OBJECT } from '@objectstack/spec/data';
+import { removeRecordTranslations, translatableFieldNames } from './record-translation.js';
 import { ObjectQLStatics as ObjectQL } from './engine.js';
 import type { ObjectQL as ObjectQLClass } from './engine.js';
 
@@ -663,7 +665,17 @@ export class DeleteAndAggregateFacet {
                   // (not found) and an off-contract count of 0 (kept) name no
                   // deletion an undo could reverse, and their entry is
                   // withdrawn.
-                  if (removed !== false && (removed as unknown) !== 0) binEntryId = entry?.id;
+                  if (removed !== false && (removed as unknown) !== 0) {
+                    binEntryId = entry?.id;
+                    // [ADR-0169 D2] The record's translations go with it, in this unit
+                    // of work; the recycle-bin entry above already carries them.
+                    if (translatableFieldNames(deleteSchema).length > 0) {
+                      await removeRecordTranslations({
+                        driverOf: (o) => this.getDriver(o), object, recordIds: [hookContext.input.id],
+                        driverOptions: this.buildDriverOptions(RECORD_TRANSLATION_OBJECT, writeContext),
+                      });
+                    }
+                  }
                   else await entry?.withdraw();
                   return removed;
                 } catch (e) {
@@ -723,6 +735,13 @@ export class DeleteAndAggregateFacet {
                // read carries them below, and with no walk the per-row hook
                // read serves when it was made. An object no roll-up aggregates
                // reads nothing new.
+               // [ADR-0169 D2] A predicate delete removes the translations of the rows it
+               // removes: their ids are read first (through this write's AST and options),
+               // and only for an object that declares a translatable field.
+               const _txIdsOfPredicate = translatableFieldNames(deleteSchema).length > 0
+                 ? (((await driver.find(object, { ...opCtx.ast!, fields: ['id'] }, driverOptions)) ?? []) as Array<{ id?: unknown }>)
+                     .map((r) => r?.id).filter((v) => v != null)
+                 : undefined;
                const summaryKeyColumns = this.summaryForeignKeyColumns(object);
                const plan = this.planCascadeAtomicity(object);
                if (plan === 'none') {
@@ -802,6 +821,12 @@ export class DeleteAndAggregateFacet {
                    this.warnCascadeNotAtomic(object);
                    result = await runPredicateDelete(opCtx.context);
                  }
+               }
+               if (_txIdsOfPredicate && _txIdsOfPredicate.length > 0) {
+                 await removeRecordTranslations({
+                   driverOf: (o) => this.getDriver(o), object, recordIds: _txIdsOfPredicate,
+                   driverOptions: this.buildDriverOptions(RECORD_TRANSLATION_OBJECT, opCtx.context),
+                 });
                }
                isPredicateWrite = true;
           }

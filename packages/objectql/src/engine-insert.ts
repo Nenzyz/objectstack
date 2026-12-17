@@ -1622,7 +1622,7 @@ export class InsertFacet {
           if (_insertWrites.size > 0) {
             await overlayRecordTranslations({
               driverOf: (o) => this.getDriver(o), object, schema: schemaForValidation,
-              rows: answered.filter(Boolean), context: opCtx.context, i18n: this.facade.recordDataLocales,
+              rows: answered.filter(Boolean), context: opCtx.context, i18n: this.facade.recordDataLocales, driverOptions,
             });
           }
         }

@@ -70,9 +70,9 @@ interface OverlayInput {
   i18n: DataLocaleConfig | undefined;
   /** `'all'`: attach `$translations` (D3, AC-F8). */
   translations?: 'all';
+  /** The record read's own driver options: the store read is scoped to the tenant the record read is (D2). */
+  driverOptions?: unknown;
 }
-
-const tenantOf = (row: Record<string, any>): string => (row.organization_id ?? '') as string;
 
 /**
  * Overlay translations on `rows`, in place (ADR-0169 D3). One batched store read
@@ -104,22 +104,37 @@ export async function overlayRecordTranslations(input: OverlayInput): Promise<vo
         record_id: { $in: ids },
       },
     },
+    input.driverOptions,
   );
-  const byKey = new Map<string, string>();
-  for (const t of stored) byKey.set(`${tenantOf(t)}|${t.record_id}|${t.field_name}|${t.locale}`, t.value);
-  const keyOf = (row: Record<string, any>, field: string, loc: string) => `${tenantOf(row)}|${row.id}|${field}|${loc}`;
+  // [ADR-0169 D2] A translation is its record's tenant's. The store read above
+  // carries the record read's own driver options, so a tenant-scoped driver
+  // already returns this tenant's rows; a row that names its organization also
+  // takes only the entries that name the same one.
+  const byKey = new Map<string, Array<Record<string, any>>>();
+  for (const t of stored) {
+    const k = `${t.record_id}|${t.field_name}|${t.locale}`;
+    const list = byKey.get(k);
+    if (list) list.push(t); else byKey.set(k, [t]);
+  }
+  const valueOf = (row: Record<string, any>, field: string, loc: string): string | undefined => {
+    const list = byKey.get(`${row.id}|${field}|${loc}`);
+    if (!list) return undefined;
+    const own = row.organization_id;
+    const hit = own === undefined ? list[0] : list.find((t) => (t.organization_id ?? null) === (own ?? null));
+    return hit?.value;
+  };
   for (const row of rows) {
     if (all) {
       const map: RecordTranslationsMap = baseOnlyMap(row, fields, i18n);
       for (const f of fields) for (const loc of locales) {
-        const v = byKey.get(keyOf(row, f, loc));
+        const v = valueOf(row, f, loc);
         if (v !== undefined && map[f]) map[f][loc] = v;
       }
       row[RECORD_TRANSLATIONS_ROW_KEY] = map;
     }
     if (!locale) continue;
     for (const f of fields) {
-      const v = byKey.get(keyOf(row, f, locale));
+      const v = valueOf(row, f, locale);
       if (typeof v === 'string' && f in row) row[f] = v;
     }
   }
@@ -304,4 +319,49 @@ export function storedExpressionView(args: {
     if (!(field in plan.data) && args.prior && field in args.prior) view[field] = args.prior[field];
   }
   return view;
+}
+
+/**
+ * Cut `$translations` back to what the caller may read (ADR-0169 D2, AC-F5).
+ * Field-level security removes a field from a result AFTER the engine's read
+ * (the security middleware masks on the way out), and the overlay ran before
+ * it, so the all-locales map is pruned here, on the answer: an entry stays only
+ * for a field the row still carries and that declares no masking rule (a
+ * masked value's translations would be unmasked values).
+ */
+export function pruneTranslationsToReadable(
+  rows: unknown,
+  schema: { fields?: Record<string, any> } | undefined,
+): void {
+  const list = Array.isArray(rows) ? rows : rows && typeof rows === 'object' ? [rows] : [];
+  for (const row of list as Array<Record<string, any>>) {
+    const map = row?.[RECORD_TRANSLATIONS_ROW_KEY];
+    if (!map || typeof map !== 'object') continue;
+    for (const field of Object.keys(map)) {
+      if (!(field in row) || schema?.fields?.[field]?.maskingRule != null) delete map[field];
+    }
+  }
+}
+
+/**
+ * Remove every translation of the given records of `object` (ADR-0169 D2): a
+ * record's translations are deleted with it, in the delete's own unit of work.
+ * Raw through the store's driver, with the record write's own driver options.
+ */
+export async function removeRecordTranslations(args: {
+  driverOf: (object: string) => any;
+  object: string;
+  recordIds: ReadonlyArray<unknown>;
+  driverOptions?: unknown;
+}): Promise<void> {
+  const ids = args.recordIds.filter((id) => id !== undefined && id !== null).map(String);
+  if (ids.length === 0) return;
+  const driver = args.driverOf(RECORD_TRANSLATION_OBJECT);
+  const where = { object_name: args.object, record_id: ids.length === 1 ? ids[0] : { $in: ids } };
+  if (typeof driver.deleteMany === 'function') {
+    await driver.deleteMany(RECORD_TRANSLATION_OBJECT, { object: RECORD_TRANSLATION_OBJECT, where }, args.driverOptions);
+    return;
+  }
+  const rows = (await driver.find(RECORD_TRANSLATION_OBJECT, { object: RECORD_TRANSLATION_OBJECT, where }, args.driverOptions)) ?? [];
+  for (const row of rows as Array<{ id: unknown }>) await driver.delete(RECORD_TRANSLATION_OBJECT, row.id, args.driverOptions);
 }

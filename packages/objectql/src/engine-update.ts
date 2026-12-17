@@ -1723,7 +1723,7 @@ export class UpdateFacet {
                if (_txPlan.writes.length > 0 && result) {
                  await overlayRecordTranslations({
                    driverOf: (o) => this.getDriver(o), object, schema: updateSchema, rows: [result as any],
-                   context: opCtx.context, i18n: this.facade.recordDataLocales,
+                   context: opCtx.context, i18n: this.facade.recordDataLocales, driverOptions,
                  });
                }
                // [#27495] The handle the stored row named before, where this
