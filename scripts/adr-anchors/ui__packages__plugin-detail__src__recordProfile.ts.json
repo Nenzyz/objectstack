@@ -1,0 +1,7 @@
+{
+  "file": "ui/packages/plugin-detail/src/recordProfile.ts",
+  "adrs": [
+    "ADR-0168"
+  ],
+  "invariant": "A compact record profile (D10) is read from the page record's expanded reference, or from the record itself for the title field, under the reader's permissions: an unreadable reference field, target object, or name field is `refused` (no name, no image URL, no id), a set but unexpanded reference is `refused` too (the bare id is never drawn), an empty one is `empty`, and a subtitle field the reader may not read is left out, never shown. The image is the target object's `imageField` only; initials are the fallback. Reading the target's data any other way, or drawing the id when the row did not expand, reopens the leak the refusal mark closes."
+}
