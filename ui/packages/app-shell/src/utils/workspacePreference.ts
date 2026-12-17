@@ -152,6 +152,30 @@ export const RECORD_RELATED_COLUMN_PREFERENCE = defineWorkspacePreference<Prefer
 });
 
 /**
+ * The reader's choice for a `profile-rail` page's toggleable `aside`, per
+ * object (scope `object:OBJECT_NAME`, ADR-0168 D6): `{"open":"TAB_KEY"|null,"v":1}`
+ * — the open tab, or `null` for "closed". Same store as the right-column
+ * switch above. With no choice the host passes {@link NO_ASIDE_CHOICE} and
+ * the page's `asideDefaultOpen` decides.
+ */
+export interface AsideChoice {
+  readonly open: string | null;
+}
+
+/** The "reader never chose" value — compared by identity. */
+export const NO_ASIDE_CHOICE: AsideChoice = Object.freeze({ open: null });
+
+export const RECORD_ASIDE_PREFERENCE = defineWorkspacePreference<AsideChoice>({
+  name: 'record.aside',
+  codec: versionedPreferenceCodec<AsideChoice>({
+    version: 1,
+    toRecord: (choice) => ({ open: choice.open }),
+    fromRecord: (record) =>
+      record.open === null ? { open: null } : typeof record.open === 'string' && record.open ? { open: record.open } : undefined,
+  }),
+});
+
+/**
  * Whether deciding a request on its page opens the next one of the approvals
  * queue it was opened from (objectstack#34586) — the reader's 「处理后打开下一条」,
  * across requests (scope `user`). With no choice: on.
