@@ -48,7 +48,7 @@ describe('AC-S1: a locale map seeds one row, the base column and the translation
   });
 
   it('serves each reader their language afterwards', async () => {
-    const { engine, ...stub } = await makeFixtureEngine();
+    const { engine } = await makeFixtureEngine();
     await loadSeed(engine, [mapSeed()]);
     const rows = await engine.find('lz_fixture_status', { where: { code: 'todo' } }, { context: ALICE });
     expect(rows[0].name).toBe('Не розпочато');

@@ -107,9 +107,13 @@ export async function lowerTranslatedFilters<W>(input: TranslatedFilterInput<W>)
     const out: Record<string, unknown> = {};
     for (const [key, value] of Object.entries(node)) {
       if (key === '$and' || key === '$or' || key === '$nor') {
-        const list = Array.isArray(value) ? await Promise.all(value.map(walk)) : value;
-        if (Array.isArray(value) && list.some((x, i) => x !== value[i])) changed = true;
-        out[key] = list;
+        if (Array.isArray(value)) {
+          const list: unknown[] = await Promise.all(value.map(walk));
+          if (list.some((x, i) => x !== value[i])) changed = true;
+          out[key] = list;
+        } else {
+          out[key] = value;
+        }
       } else if (key === '$not') {
         const next = await walk(value);
         if (next !== value) changed = true;
