@@ -34,8 +34,8 @@
  * itself below.
  */
 
-import { useEffect, useMemo, useState } from 'react';
-import { defaultRecordPageObject } from '@objectstack/spec/ui';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { defaultRecordPageObject, pageServesCreate } from '@objectstack/spec/ui';
 import { useMetadata } from '../context/AppShellContext.js';
 
 export interface PageAssignmentOptions {
@@ -111,6 +111,86 @@ function matchesAssignment(_page: any, _opts: PageAssignmentOptions): boolean {
 }
 
 /**
+ * The record page the record route opens for `objectName` in `app`, out of
+ * `pages`, or `null`. THE selection ladder, shared by `usePageAssignment` and
+ * the New entrances (ADR-0158 D2: no second rule): the page scoped to the app
+ * decides first, then the object's declared `isDefault` page, then declaration
+ * order.
+ */
+export function resolveRecordPage(
+  pages: readonly any[],
+  objectName: string | undefined | null,
+  app?: string,
+  opts: PageAssignmentOptions = {},
+): any | null {
+    const candidates = pages.filter(p => {
+      if (!p) return false;
+      // `type` is the ONE discriminator: only `type: 'record'` is a
+      // user-facing record-detail page, and every other page type
+      // (`home` / `app` / `utility` / `list`) is skipped.
+      //
+      // `pageType` is deliberately NOT read (objectui#9674). `PageSchema` is
+      // a `strictObject` that refuses `pageType` by name — it is a declared
+      // ALIAS of `type`, and a page carrying it is a hard parse error that
+      // names `type` as the key to write — so no page that parses carries it,
+      // and reading it would teach the refused spelling onward. A consumer-side
+      // alias for a refused key is the fallback AGENTS.md #0.1 rules out. The
+      // designer-side `'record_detail'` is not expressible either: it left
+      // `PageTypeSchema` (framework#2265), so `type: 'record_detail'` is an
+      // invalid enum value.
+      if (!isRecordPageOf(p, objectName)) return false;
+      return matchesAssignment(p, opts);
+    });
+
+    if (!candidates.length) return null;
+
+    // The page scoped to the record's app decides first (`PageSchema.apps`,
+    // maintainer ruling A on objectstack#28979): inside an app a record page
+    // names, that page opens. The spec refuses a second page naming the same
+    // app for the same object at the same doors that refuse a second default,
+    // through the same reading (`defaultRecordPageObject` with the app passed),
+    // so the first match is the only one. With no app named, or no page
+    // scoped to it, the default slot below decides, as it always has.
+    if (app) {
+      const scoped = candidates.find(p => defaultRecordPageObject(p, app) === objectName);
+      if (scoped) return scoped;
+    }
+
+    // The object's DEFAULT record page decides; with none, declaration order.
+    //
+    // At most one `isDefault: true` record page may exist for an object in a
+    // deployment. That is the spec's rule on `PageSchema.isDefault` (maintainer
+    // ruling A on objectstack#23015, record 6134056653), and the platform
+    // refuses a second default, naming both pages, at every door that can add
+    // one: `defineStack` / `composeStacks` (so `os validate` and a source boot),
+    // package registration, and metadata save. So this hook honours the flag
+    // with NO tie-break of its own. It asks `defaultRecordPageObject`, the one
+    // reading of "the default record page of an object" each of those doors
+    // asks, so the page the platform judges to be the default is the page that
+    // opens. Replacing a platform record page stays an ADR-0005 overlay by name
+    // (the same page, not a second default) or host composition; neither a
+    // second default nor an earlier position in the served list overrides one.
+    //
+    // Boundary, stated rather than left implicit: at a cold boot every package
+    // registers before the environment's stored pages hydrate, so a stored
+    // default saved while no package held that object's default, and a package
+    // that adds one later, both reach the registry unrefused
+    // (objectstack#23213, closed not_planned). This hook invents no precedence
+    // for that pair (no layer, package or recency rung); served order stays the
+    // only order it has, so the first default served wins.
+    //
+    // Among pages that are not the default, declaration order is the last
+    // resort: the first match wins. This used to sort on a `priority` key read
+    // off the candidate. No author could ever set it: `PageSchema` is a
+    // `strictObject` and does not declare `priority`, so a page carrying one is
+    // a HARD PARSE ERROR, not a page that sorts first. Every candidate therefore
+    // read `0`, the comparator returned `0` for every pair, and a stable sort
+    // left declaration order untouched — the sort documented an affordance the
+    // schema refuses (objectui#7298).
+    return candidates.find(p => defaultRecordPageObject(p) === objectName) ?? candidates[0];
+}
+
+/**
  * Resolve the record PageSchema for the given object name. Returns `null`
  * when no record Page is configured, signalling the caller to fall back
  * to the auto-generated detail view.
@@ -158,71 +238,7 @@ export function usePageAssignment(
       return pages.find(p => p?.name === opts.pageName) ?? null;
     }
 
-    const candidates = pages.filter(p => {
-      if (!p) return false;
-      // `type` is the ONE discriminator: only `type: 'record'` is a
-      // user-facing record-detail page, and every other page type
-      // (`home` / `app` / `utility` / `list`) is skipped.
-      //
-      // `pageType` is deliberately NOT read (objectui#9674). `PageSchema` is
-      // a `strictObject` that refuses `pageType` by name — it is a declared
-      // ALIAS of `type`, and a page carrying it is a hard parse error that
-      // names `type` as the key to write — so no page that parses carries it,
-      // and reading it would teach the refused spelling onward. A consumer-side
-      // alias for a refused key is the fallback AGENTS.md #0.1 rules out. The
-      // designer-side `'record_detail'` is not expressible either: it left
-      // `PageTypeSchema` (framework#2265), so `type: 'record_detail'` is an
-      // invalid enum value.
-      if (!isRecordPageOf(p, objectName)) return false;
-      return matchesAssignment(p, opts);
-    });
-
-    if (!candidates.length) return null;
-
-    // The page scoped to the record's app decides first (`PageSchema.apps`,
-    // maintainer ruling A on objectstack#28979): inside an app a record page
-    // names, that page opens. The spec refuses a second page naming the same
-    // app for the same object at the same doors that refuse a second default,
-    // through the same reading (`defaultRecordPageObject` with the app passed),
-    // so the first match is the only one. With no app named, or no page
-    // scoped to it, the default slot below decides, as it always has.
-    if (opts.app) {
-      const scoped = candidates.find(p => defaultRecordPageObject(p, opts.app) === objectName);
-      if (scoped) return scoped;
-    }
-
-    // The object's DEFAULT record page decides; with none, declaration order.
-    //
-    // At most one `isDefault: true` record page may exist for an object in a
-    // deployment. That is the spec's rule on `PageSchema.isDefault` (maintainer
-    // ruling A on objectstack#23015, record 6134056653), and the platform
-    // refuses a second default, naming both pages, at every door that can add
-    // one: `defineStack` / `composeStacks` (so `os validate` and a source boot),
-    // package registration, and metadata save. So this hook honours the flag
-    // with NO tie-break of its own. It asks `defaultRecordPageObject`, the one
-    // reading of "the default record page of an object" each of those doors
-    // asks, so the page the platform judges to be the default is the page that
-    // opens. Replacing a platform record page stays an ADR-0005 overlay by name
-    // (the same page, not a second default) or host composition; neither a
-    // second default nor an earlier position in the served list overrides one.
-    //
-    // Boundary, stated rather than left implicit: at a cold boot every package
-    // registers before the environment's stored pages hydrate, so a stored
-    // default saved while no package held that object's default, and a package
-    // that adds one later, both reach the registry unrefused
-    // (objectstack#23213, closed not_planned). This hook invents no precedence
-    // for that pair (no layer, package or recency rung); served order stays the
-    // only order it has, so the first default served wins.
-    //
-    // Among pages that are not the default, declaration order is the last
-    // resort: the first match wins. This used to sort on a `priority` key read
-    // off the candidate. No author could ever set it: `PageSchema` is a
-    // `strictObject` and does not declare `priority`, so a page carrying one is
-    // a HARD PARSE ERROR, not a page that sorts first. Every candidate therefore
-    // read `0`, the comparator returned `0` for every pair, and a stable sort
-    // left declaration order untouched — the sort documented an affordance the
-    // schema refuses (objectui#7298).
-    return candidates.find(p => defaultRecordPageObject(p) === objectName) ?? candidates[0];
+    return resolveRecordPage(pages, objectName, opts.app, opts);
   }, [meta.pages, objectName, opts.pageName, opts.recordType, opts.profile, opts.app, opts.formFactor]);
 
   // Discriminate by `kind`: full pages populate `page`, slotted pages
@@ -242,6 +258,36 @@ export function usePageAssignment(
     loading: meta.loading || !ensured,
     error: ensureError ?? meta.error ?? null,
   };
+}
+
+/**
+ * Whether `objectName`'s New opens a record page in create mode (ADR-0158): the
+ * record page the record route opens for the object in `app` declares
+ * `serves: ['create']`. Returns the function every New entrance asks, so there
+ * is one reading.
+ *
+ * Synchronous when the `page` metadata type is loaded. When it is not, the
+ * answer is a promise that awaits `ensureType('page')` and reads the items it
+ * returns, so a first click is never decided on an empty cache. A caller that
+ * cannot await treats a promise as "ask again after it settles".
+ */
+export function useRecordPageServesCreate(): (
+  objectName: string | undefined | null,
+  app?: string,
+) => boolean | Promise<boolean> {
+  const meta = useMetadata();
+  const metaRef = useRef(meta);
+  metaRef.current = meta;
+  return useCallback((objectName, app) => {
+    if (!objectName) return false;
+    const current = metaRef.current;
+    const read = (pages: readonly any[]) =>
+      pageServesCreate(resolveRecordPage(pages, objectName, app));
+    const loaded = current.getTypeStatus ? current.getTypeStatus('page') === 'ready' : Array.isArray(current.pages) && current.pages.length > 0;
+    if (loaded) return read(Array.isArray(current.pages) ? current.pages : []);
+    if (!current.ensureType) return false;
+    return current.ensureType('page').then(items => read(Array.isArray(items) ? items : []));
+  }, []);
 }
 
 export default usePageAssignment;

@@ -128,7 +128,7 @@ export function misplacedDefaultPageRefusal(page: unknown): string | undefined {
   const p = page as Record<string, unknown>;
   const type = p.type === undefined ? PAGE_TYPE_DEFAULT : p.type;
   const placed = type === 'record' && typeof p.object === 'string' && p.object !== '';
-  if (placed) return undefined;
+  if (placed) return servesPlacementRefusal(p, type);
   if (p.isDefault === true) {
     if (type === 'record') {
       return '`isDefault: true` is refused on a record page bound to no `object` since @objectstack/spec 18: it makes a record page the '
@@ -141,7 +141,7 @@ export function misplacedDefaultPageRefusal(page: unknown): string | undefined {
       + 'first in the app\'s `navigation`; the root landing follows the app\'s own `isDefault`. Delete '
       + '`isDefault` from this page.';
   }
-  if (p.apps === undefined) return undefined;
+  if (p.apps === undefined) return servesPlacementRefusal(p, type);
   if (type === 'record') {
     return '`apps` is refused on a record page bound to no `object`: it names the apps whose routes open this page '
       + 'for the object it binds, and this page binds none. Bind the page (`object: \'<object name>\'`), or delete `apps`.';
@@ -149,4 +149,42 @@ export function misplacedDefaultPageRefusal(page: unknown): string | undefined {
   return `\`apps\` is refused on a \`type: '${String(type)}'\` page: it names the apps whose routes open a record page `
     + 'for its object, and nothing reads it on any other page. To show this page in an app, give it an entry in '
     + 'that app\'s `navigation`. Delete `apps` from this page.';
+}
+
+/**
+ * The refusal of `serves` (ADR-0158 D1) on a page that is not a record page
+ * bound to an object: nothing reads it there. Placed where `isDefault` and
+ * `apps` are, and judged after them.
+ */
+function servesPlacementRefusal(p: Record<string, unknown>, type: unknown): string | undefined {
+  if (p.serves === undefined) return undefined;
+  const bound = typeof p.object === 'string' && p.object !== '';
+  if (type === 'record' && bound) {
+    if (p.kind === undefined || p.kind === 'full') return undefined;
+    return `\`serves\` is refused on a \`kind: '${String(p.kind)}'\` record page: its body is not authored, so there is no layout for `
+      + 'New to share. Author the page as `kind: \'full\'`, or delete `serves`.';
+  }
+  if (type === 'record') {
+    return '`serves` is refused on a record page bound to no `object`: it makes this page the one the object\'s New opens, '
+      + 'and this page binds none. Bind the page (`object: \'<object name>\'`), or delete `serves`.';
+  }
+  return `\`serves\` is refused on a \`type: '${String(type)}'\` page: it makes a record page the one its object's New opens, `
+    + 'and nothing reads it on any other page. Delete `serves` from this page.';
+}
+
+/**
+ * Whether `page` is a record page that serves create (ADR-0158 D1): a record
+ * page bound to an object whose `serves` lists `'create'`. The one reading the
+ * console's New entrances and the page's own placement refusal share. Reads a
+ * parsed page and an unparsed one alike.
+ */
+export function pageServesCreate(page: unknown): boolean {
+  if (!page || typeof page !== 'object' || Array.isArray(page)) return false;
+  const p = page as Record<string, unknown>;
+  const type = p.type === undefined ? PAGE_TYPE_DEFAULT : p.type;
+  if (type !== 'record' || typeof p.object !== 'string' || p.object === '') return false;
+  // Authored pages only: a slotted page's body is synthesised by the console
+  // from the object, so there is no authored layout for create to share.
+  if (p.kind !== undefined && p.kind !== 'full') return false;
+  return Array.isArray(p.serves) && p.serves.includes('create');
 }

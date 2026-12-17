@@ -22,8 +22,10 @@
 
 import { lazy, Suspense, type ComponentProps } from 'react';
 import type { ModalForm as ModalFormComponent, ObjectForm as ObjectFormComponent } from '@object-ui/plugin-form';
+import type { RecordCreateViewProps } from './RecordCreateView.js';
 
 const ModalFormChunk = lazy(() => import('@object-ui/plugin-form').then((m) => ({ default: m.ModalForm })));
+const RecordCreateViewChunk = lazy(() => import('./RecordCreateView.js').then((m) => ({ default: m.RecordCreateView })));
 const ObjectFormChunk = lazy(() => import('@object-ui/plugin-form').then((m) => ({ default: m.ObjectForm })));
 
 /** `ModalForm`, loaded on first draw. Nothing shows until the form chunk is in. */
@@ -40,6 +42,18 @@ export function LazyObjectForm(props: ComponentProps<typeof ObjectFormComponent>
   return (
     <Suspense fallback={null}>
       <ObjectFormChunk {...props} />
+    </Suspense>
+  );
+}
+
+/**
+ * `RecordCreateView` (a record page in create mode, ADR-0158), loaded on first
+ * draw: the action modal hosts it for the lookup field's quick create.
+ */
+export function LazyRecordCreateView(props: RecordCreateViewProps) {
+  return (
+    <Suspense fallback={null}>
+      <RecordCreateViewChunk {...props} />
     </Suspense>
   );
 }

@@ -113,6 +113,13 @@ export type { DerivedDetail, InlineMode, ChildObjectSchemaLike } from './deriveM
 export { omitServerResolvedDefaults, isRequiredInForm, optionListDefault } from './schemaDefaults';
 
 /**
+ * The create-mode record page (`RecordCreateView`, ADR-0158) opens its draft on
+ * the same seeded defaults the form opens on, and must not spell them a second
+ * time. Exported for that one named consumer.
+ */
+export { schemaDefaultValues } from './schemaDefaults';
+
+/**
  * The `form.sections[].group` RESOLVER, published for the third form-section
  * consumer (objectui#8641).
  *

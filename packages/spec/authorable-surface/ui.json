@@ -1101,6 +1101,7 @@
     "ui/Page:record",
     "ui/Page:regions",
     "ui/Page:requires",
+    "ui/Page:serves",
     "ui/Page:slots",
     "ui/Page:source",
     "ui/Page:template",

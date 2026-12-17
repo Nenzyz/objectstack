@@ -410,6 +410,17 @@ const LEDGER: ReadonlyArray<OmitEntry | SubsetEntry> = [
     key: 'asideDefaultOpen',
     why: "live, not offered in this form — the record view opens the aside on a first visit when it is `true`, but the key means something only on a `profile-rail` page that places an `aside`, and this form cannot condition a control on the template or on a region's content. A control on every page would let an author set it where the lint rule `page-aside-default-open-without-aside` refuses it. Authored in source or the page JSON until the page designer offers it with the aside slot",
   },
+  // ADR-0158 — a record page's create service. `live` once the console's New
+  // entrances read it; not offered in the Studio form: the key is a closed
+  // one-value list that a package declares in source, and the form's page
+  // editor has no control for it yet.
+  {
+    kind: 'omit',
+    type: 'page',
+    path: ROOT_PATH,
+    key: 'serves',
+    why: "live, not offered in this form — the console's New entrances open the record page the key names in create mode (ADR-0158), but no registered form widget spells a one-value list of services, and the page form is not where a package decides which of its record pages is also its create surface. Authored in source or the page JSON",
+  },
   // #32955 — an object's schema-read delegate is `live` (the object-schema
   // posture asks it), and deliberately never offered: each declaration is a
   // recorded exception to ruling record 6787890900 (ADR-0106, "Exception

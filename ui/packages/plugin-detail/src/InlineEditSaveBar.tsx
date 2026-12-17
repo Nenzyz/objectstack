@@ -107,6 +107,26 @@ export interface InlineEditSaveBarProps {
   /** Tooltip/label explaining why the record is locked. */
   lockedHint?: string;
   className?: string;
+  /**
+   * CREATE mode (ADR-0158 D4): the session is a new record, not an edit. Save is
+   * ONE insert of `values` (the base record: defaults and prefill) with the
+   * staged draft over it; `onCreated` receives the saved record. Cancel and Esc
+   * call `onCancel` and write nothing. The server's refusal is presented as in an
+   * edit. Takes precedence over the DataSource update path.
+   */
+  create?: {
+    values: Record<string, any>;
+    /**
+     * Client check before the insert: field name → reason, or `null` when the
+     * draft may go. The reasons are shown beside the fields and nothing is sent
+     * (CD-AC16 e). The server stays the backstop: its refusal is presented as in
+     * an edit.
+     */
+    validate?: (values: Record<string, any>) => Record<string, string> | null;
+    submit: (values: Record<string, any>) => Promise<any>;
+    onCreated: (record: any) => void;
+    onCancel: () => void;
+  };
 }
 
 /**
@@ -289,8 +309,12 @@ export const InlineEditSaveBar: React.FC<InlineEditSaveBarProps> = ({
   locked = false,
   lockedHint,
   className,
+  create,
 }) => {
   const { t } = useDetailTranslation();
+  // One insert per create: `saving` is state, so two clicks in one tick would
+  // both see it false. The ref is the synchronous half of the same guard.
+  const insertingRef = React.useRef(false);
   const inline = useInlineEdit();
   const [conflict, setConflict] = React.useState<ConcurrentUpdateConflict | null>(null);
   const [conflictBusy, setConflictBusy] = React.useState(false);
@@ -429,6 +453,30 @@ export const InlineEditSaveBar: React.FC<InlineEditSaveBarProps> = ({
 
   const handleSave = React.useCallback(async () => {
     if (!inline) return;
+    if (create) {
+      if (insertingRef.current) return;
+      const values = { ...create.values, ...inline.draft };
+      const invalid = create.validate?.(values);
+      if (invalid) {
+        inline.setFieldErrors(invalid);
+        inline.setError(Object.entries(invalid).map(([f, m]) => `${labelForField(f)}: ${m}`).join('; '));
+        return;
+      }
+      insertingRef.current = true;
+      inline.setSaving(true);
+      inline.setError(null);
+      inline.setFieldErrors(null);
+      try {
+        const saved = await create.submit(values);
+        create.onCreated(saved);
+      } catch (err) {
+        presentRefusal(err);
+        inline.setSaving(false);
+      } finally {
+        insertingRef.current = false;
+      }
+      return;
+    }
     const draft = inline.draft;
     const entries = Object.entries(draft);
     // No edits staged → just leave edit mode (matches the old empty-save path).
@@ -485,7 +533,7 @@ export const InlineEditSaveBar: React.FC<InlineEditSaveBarProps> = ({
     } finally {
       inline.setSaving(false);
     }
-  }, [inline, onFieldSave, canAtomic, data, dataSource, objectName, recordId, refresh, buildConflict, presentRefusal]);
+  }, [inline, create, onFieldSave, canAtomic, data, dataSource, objectName, recordId, refresh, buildConflict, presentRefusal, labelForField]);
 
   const closeConflict = React.useCallback(() => {
     setConflict(null);
@@ -535,7 +583,11 @@ export const InlineEditSaveBar: React.FC<InlineEditSaveBarProps> = ({
   // and stands down while the conflict dialog drives the session.
   const editing = !!inline?.editing;
   const saving = !!inline?.saving;
-  const cancel = inline?.cancel;
+  const cancelSession = inline?.cancel;
+  const cancel = React.useCallback(() => {
+    cancelSession?.();
+    create?.onCancel();
+  }, [cancelSession, create]);
   const conflictOpen = !!conflict;
   React.useEffect(() => {
     if (!editing) return;
@@ -625,7 +677,7 @@ export const InlineEditSaveBar: React.FC<InlineEditSaveBarProps> = ({
         <Button
           variant="ghost"
           size="sm"
-          onClick={inline.cancel}
+          onClick={cancel}
           disabled={inline.saving}
           className="h-11 gap-2 sm:h-9"
         >

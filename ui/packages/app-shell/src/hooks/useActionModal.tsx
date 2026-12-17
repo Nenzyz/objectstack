@@ -49,9 +49,10 @@ import {
   SheetTitle,
   cn,
 } from '@object-ui/components';
-import { SchemaRenderer, useMetadata } from '@object-ui/react';
+import { SchemaRenderer, resolveRecordPage, useMetadata } from '@object-ui/react';
+import { pageServesCreate } from '@objectstack/spec/ui';
 import { useObjectLabel, useObjectTranslation } from '@object-ui/i18n';
-import { LazyModalForm } from '../views/lazyFormSurfaces.js';
+import { LazyModalForm, LazyRecordCreateView } from '../views/lazyFormSurfaces.js';
 import { resolveFormViewLayout } from '../utils/recordFormNavigation.js';
 import { modalTargetRefusalMessage } from '../utils/modalTargetDiagnostics.js';
 
@@ -150,7 +151,12 @@ export function normalizeModalSchema(schema: any): ModalDescriptor {
 }
 
 export function useActionModal(dataSource?: any) {
-  const [state, setState] = useState<{ d: ModalDescriptor; resolve: (r: ActionResult) => void } | null>(null);
+  const [state, setState] = useState<{
+    d: ModalDescriptor;
+    resolve: (r: ActionResult) => void;
+    /** The record page that serves create, when this is a create the page hosts (ADR-0158 D3, E6). */
+    createPage?: unknown;
+  } | null>(null);
   // Object metadata — degrades to an empty list outside a MetadataProvider
   // (see useMetadata). Used to resolve the object's default form view so the
   // create/edit modal honors its curated sections + field selection/order.
@@ -248,8 +254,19 @@ export function useActionModal(dataSource?: any) {
       if (d.objectName && !d.content && !(d.fields || (d as any).sections)) {
         await ensureType('object');
       }
+      // ADR-0158 D3 (E6): a create of an object whose record page serves create
+      // is hosted here as that page in create mode. The caller waits for the
+      // created record and may sit inside a half-filled form, so it cannot be a
+      // navigation. The page is the one the record route would open (no app: a
+      // quick create has none).
+      let createPage: unknown;
+      if (d.objectName && !d.content && !(d.fields || (d as any).sections) && ((d.mode as string) || 'create') === 'create') {
+        const pages = await ensureType('page');
+        const candidate = resolveRecordPage(Array.isArray(pages) ? pages : [], d.objectName);
+        if (pageServesCreate(candidate)) createPage = candidate;
+      }
       return new Promise<ActionResult>((resolve) => {
-        setState({ d, resolve });
+        setState({ d, resolve, createPage });
       });
     },
     [resolveModalTarget, ensureType],
@@ -262,7 +279,27 @@ export function useActionModal(dataSource?: any) {
       if (!open) close({ success: false });
     };
 
-    if (d.objectName && !d.content) {
+    if (d.objectName && !d.content && state.createPage) {
+      const hostedObject = metadata.objects.find((o: any) => o?.name === d.objectName);
+      modalElement = (
+        <Dialog open onOpenChange={onOpenChange}>
+          <DialogContent className="h-[90vh] w-full max-w-[min(98vw,72rem)] overflow-hidden p-0">
+            <DialogHeader className="sr-only">
+              <DialogTitle>{d.title ?? d.objectName}</DialogTitle>
+              <DialogDescription>{d.description ?? d.objectName}</DialogDescription>
+            </DialogHeader>
+            <LazyRecordCreateView
+              dataSource={dataSource}
+              objectName={d.objectName}
+              objectDef={hostedObject}
+              page={state.createPage}
+              onCreated={(record: unknown) => close({ success: true, reload: true, data: record })}
+              onCancel={() => close({ success: false })}
+            />
+          </DialogContent>
+        </Dialog>
+      );
+    } else if (d.objectName && !d.content) {
       // Honor the object's default FORM VIEW (curated sections + field
       // selection/order + master-detail subforms) unless the action descriptor
       // passed an explicit field list. Without this the modal falls back to the

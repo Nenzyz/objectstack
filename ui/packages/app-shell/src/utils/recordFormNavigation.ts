@@ -114,12 +114,32 @@ export function resolveRecordFormTarget(opts: {
   objectDef: ObjectDefinitionForNavigation | null | undefined;
   baseUrl: string;
   record: RecordFormRecord | null | undefined;
+  /**
+   * The object's record page serves create (ADR-0158 D3, read by
+   * `useRecordPageServesCreate`). A CREATE then answers the `/new` page
+   * whatever `editMode` says; an edit is not affected.
+   */
+  createPage?: boolean;
+  /**
+   * A child create's parent link (a related list's New): the field and the
+   * parent's id. Only a create-serving object turns it into a page URL (the
+   * parent is the page's prefill); any other object answers the modal, where
+   * the caller carries it as `formLink`.
+   */
+  link?: { field: string; parentId: string | number };
 }): RecordFormTarget {
   const { objectDef, baseUrl, record } = opts;
 
-  if (!objectDef?.name || objectDef.editMode !== 'page') {
+  const rawRecordId = record?.id ?? record?._id;
+  const isCreate = !(record && rawRecordId != null && rawRecordId !== '');
+  const servesCreate = opts.createPage === true && isCreate && !!objectDef?.name;
+  if (!objectDef?.name || (objectDef.editMode !== 'page' && !servesCreate)) {
     return { kind: 'modal' };
   }
+  // A create linked to a parent is a child task over the parent's detail (the
+  // overlay), unless the object's record page serves create: that page takes
+  // the link as its prefill.
+  if (opts.link && !servesCreate) return { kind: 'modal' };
 
   const rawId = record?.id ?? record?._id;
   if (record && rawId != null && rawId !== '') {
@@ -130,8 +150,9 @@ export function resolveRecordFormTarget(opts: {
     };
   }
 
-  const createValues = recordFormCreateValues(record);
-  if (!createValues) return { kind: 'page', url: `${baseUrl}/${objectDef.name}/new` };
+  const createValues: Record<string, unknown> = { ...recordFormCreateValues(record) };
+  if (servesCreate && opts.link) createValues[opts.link.field] = opts.link.parentId;
+  if (Object.keys(createValues).length === 0) return { kind: 'page', url: `${baseUrl}/${objectDef.name}/new` };
   const prefill = new URLSearchParams(
     Object.entries(createValues).map(([field, value]) => [field, String(value)]),
   );

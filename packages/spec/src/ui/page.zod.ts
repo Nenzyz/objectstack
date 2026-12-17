@@ -1639,16 +1639,18 @@ export const PageTemplateSchema = lazySchema(() => enumWithRetiredValues(
  * attached by identifier — pinned in `object-refinement-check-exports.test.ts`.
  */
 export function checkPageDefaultPlacement(
-  page: { isDefault?: unknown; apps?: unknown; type?: unknown; object?: unknown },
+  page: { isDefault?: unknown; apps?: unknown; serves?: unknown; kind?: unknown; type?: unknown; object?: unknown },
   ctx: z.RefinementCtx,
 ): void {
   // Each key is judged on its own, so a page carrying both misplaced keys is
   // told about both, each at its own path, in the one sentence per key the
   // registry door prints too.
-  const isDefaultRefusal = misplacedDefaultPageRefusal({ ...page, apps: undefined });
+  const isDefaultRefusal = misplacedDefaultPageRefusal({ ...page, apps: undefined, serves: undefined });
   if (isDefaultRefusal !== undefined) ctx.addIssue({ code: 'custom', path: ['isDefault'], message: isDefaultRefusal });
-  const appsRefusal = misplacedDefaultPageRefusal({ ...page, isDefault: undefined });
+  const appsRefusal = misplacedDefaultPageRefusal({ ...page, isDefault: undefined, serves: undefined });
   if (appsRefusal !== undefined) ctx.addIssue({ code: 'custom', path: ['apps'], message: appsRefusal });
+  const servesRefusal = misplacedDefaultPageRefusal({ ...page, isDefault: undefined, apps: undefined });
+  if (servesRefusal !== undefined) ctx.addIssue({ code: 'custom', path: ['serves'], message: servesRefusal });
 }
 
 /**
@@ -2110,6 +2112,21 @@ export const PageSchema = lazySchema(() => strictObject({
    * same page) resolves the route's app segment to its app and reads that
    * app's NAME here, never the segment itself.
    */
+  /**
+   * Create service (ADR-0158): a record page bound to an `object` that lists
+   * `'create'` here is the page that object's **New** opens, in create mode
+   * with a draft record; Save inserts it and hands off to the same page on the
+   * saved record. A record page always serves view and edit, so only `create`
+   * is listed. The page served is the one the record route opens for the
+   * object in the app (`apps`, then `isDefault`, then declaration order): there
+   * is no second selection rule. Absent, New opens the object's form as before.
+   *
+   * Placed where `isDefault` and `apps` are: refused on a page that is not a
+   * record page bound to an object ({@link checkPageDefaultPlacement}). The
+   * one reading is `pageServesCreate` (`default-record-page.ts`).
+   */
+  serves: z.array(z.enum(['create'])).min(1).max(1).optional()
+    .describe("What this record page serves beyond viewing and editing a saved record: `['create']` makes it the page its object's New opens, in create mode over a draft record, with Save handing off to the same page on the saved record. Absent, New opens the object's form. Refused on any page that is not a record page bound to an object."),
   apps: z.array(SnakeCaseIdentifierSchema).min(1).superRefine(checkPageAppsUnique).optional()
     .describe("The apps whose routes open this record page for its `object`: inside an app named here, the object's record view (`/apps/<app>/<object>/record/<id>`) opens this page; everywhere else, Setup included, the object's one `isDefault` record page still opens, so the default and an app's page coexist. App names, non-empty and unique. At most one record page per object per app: a second page naming the same app for the same object is refused (by defineStack / os validate, at package registration and at metadata save), naming both pages. Refused on any page that is not a record page bound to an object."),
   // `assignedProfiles` REMOVED (ADR-0090 D2 / ADR-0049) — it named the concept
