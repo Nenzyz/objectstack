@@ -141,6 +141,8 @@ export const PAGE_PATH_ALTERNATIVE_INVALID = 'page-path-alternative-invalid';
  */
 export const PAGE_FIELD_PATH_INVALID = 'page-field-path-invalid';
 export const PAGE_DETAILS_ENTRY_SPAN_CONFLICT = 'page-details-entry-span-conflict';
+export const PAGE_DETAILS_PROFILE_INVALID = 'page-details-profile-invalid';
+export const PAGE_DETAILS_SUBTITLE_INVALID = 'page-details-subtitle-invalid';
 export const PAGE_DETAILS_CARD_IN_CARD = 'page-details-card-in-card';
 /**
  * - `page-details-required-when-unenforced` (`warning`, ADR-0168 D8): a page
@@ -1093,6 +1095,9 @@ export function checkRecordDetailsEntries(
   // means the caller did not build the index; the `requiredWhen` agreement then
   // goes unasked rather than being guessed.
   validationFields?: ReadonlyMap<string, ReadonlySet<string>>,
+  // [ADR-0168 D10] object name -> its declared `nameField` (the title field a
+  // profile may draw for the page's own record).
+  nameFields?: ReadonlyMap<string, string>,
 ): PageFieldFinding[] {
   const findings: PageFieldFinding[] = [];
   const push = (rule: string, path: string, message: string, hint: string, severity: PageFieldSeverity = 'error') =>
@@ -1119,6 +1124,84 @@ export function checkRecordDetailsEntries(
       // nested value: not this rule's to judge.
       if (refDef && refType !== undefined && !PATH_REFERENCE_TYPES.has(refType)) continue;
       judgePath(whole.slice('record.'.length), path, whole);
+    }
+  };
+
+  // [ADR-0168 D10] A compact profile draws a single-value reference or the
+  // object's title field; `subtitleFields` are plain field names of the profiled
+  // object and only mean something beside `display: 'profile'`.
+  const judgeProfileEntry = (item: AnyRec, name: string | undefined, itemPath: string) => {
+    const subtitles = Array.isArray(item.subtitleFields) ? item.subtitleFields : undefined;
+    const isProfile = item.display === 'profile';
+    if (!isProfile) {
+      if (subtitles && subtitles.length > 0) {
+        push(
+          PAGE_DETAILS_SUBTITLE_INVALID,
+          `${itemPath}.subtitleFields`,
+          `the entry for "${name ?? '?'}" declares \`subtitleFields\` without \`display: 'profile'\`, so nothing draws them.`,
+          "Add `display: 'profile'` to the entry, or delete `subtitleFields`.",
+        );
+      }
+      return;
+    }
+    if (!name) return;
+    if (name.includes('.')) {
+      push(
+        PAGE_DETAILS_PROFILE_INVALID,
+        `${itemPath}.display`,
+        `\`display: 'profile'\` on "${name}": a profile draws a reference field or the title field, not a reference path.`,
+        'Name the reference field itself (for example `contact`), and list the target\'s fields in `subtitleFields`.',
+      );
+      return;
+    }
+    const def = boundDefs?.get(name);
+    const type = def ? strName(def.type) : undefined;
+    const isRef = type !== undefined && PATH_REFERENCE_TYPES.has(type);
+    const isTitle = !!objectName && nameFields?.get(objectName) === name;
+    let profiled: string | undefined;
+    if (isRef && def?.multiple === true) {
+      push(
+        PAGE_DETAILS_PROFILE_INVALID,
+        `${itemPath}.display`,
+        `\`display: 'profile'\` on "${name}", a multi-value ${type} field: a profile draws one record.`,
+        'Use a single-value reference, or leave the field as an ordinary entry.',
+      );
+      return;
+    }
+    if (isRef) {
+      profiled = type === 'user' ? (strName(def?.reference) ?? 'sys_user') : strName(def?.reference);
+    } else if (isTitle) {
+      profiled = objectName;
+    } else if (def && objectName && nameFields?.has(objectName)) {
+      push(
+        PAGE_DETAILS_PROFILE_INVALID,
+        `${itemPath}.display`,
+        `\`display: 'profile'\` on "${name}" of object "${objectName}": it is neither a single-value reference (lookup, master_detail, user) nor the object's title field ("${nameFields.get(objectName)}").`,
+        'Put `display: \'profile\'` on a reference field, or on the title field for the record\'s own profile.',
+      );
+      return;
+    }
+    if (!subtitles) return;
+    const targetDefs = profiled ? defs.get(profiled) : undefined;
+    for (let i = 0; i < subtitles.length; i++) {
+      const sub = subtitles[i];
+      if (typeof sub !== 'string') continue;
+      const where2 = `${itemPath}.subtitleFields[${i}]`;
+      if (sub.includes('.')) {
+        push(
+          PAGE_DETAILS_SUBTITLE_INVALID,
+          where2,
+          `subtitle field "${sub}" is a path: a profile's subtitle fields are plain field names of the profiled object.`,
+          'Name a field of the profiled object itself; a second hop is not read.',
+        );
+      } else if (targetDefs && !targetDefs.has(sub)) {
+        push(
+          PAGE_DETAILS_SUBTITLE_INVALID,
+          where2,
+          `subtitle field "${sub}" is not a field of object "${profiled}".`,
+          `Name a field that "${profiled}" declares.`,
+        );
+      }
     }
   };
 
@@ -1155,6 +1238,7 @@ export function checkRecordDetailsEntries(
           );
         }
       }
+      judgeProfileEntry(item, name, itemPath);
       if (item.colSpan !== undefined && item.span !== undefined) {
         push(
           PAGE_DETAILS_ENTRY_SPAN_CONFLICT,
@@ -1230,6 +1314,14 @@ export function validatePageFieldBindings(stack: AnyRec): PageFieldFinding[] {
       if (Array.isArray(rule.fields)) for (const f of rule.fields) if (typeof f === 'string') named.add(f);
     }
     validationFields.set(name, named);
+  }
+
+  // [ADR-0168 D10] object -> its declared title field.
+  const nameFields = new Map<string, string>();
+  for (const obj of recordsOf(served.objects)) {
+    const name = strName(obj?.name);
+    const declared = strName(obj?.nameField) ?? strName(obj?.displayNameField);
+    if (name && declared) nameFields.set(name, declared);
   }
 
   const pages = recordsOf(stack.pages);
@@ -1321,7 +1413,7 @@ export function validatePageFieldBindings(stack: AnyRec): PageFieldFinding[] {
 
       // [ADR-0168 D1, D1b] One-hop reference paths and entry spans.
       if (type === 'record:details') {
-        findings.push(...checkRecordDetailsEntries(props, base, objectName, fieldDefs, where, validationFields));
+        findings.push(...checkRecordDetailsEntries(props, base, objectName, fieldDefs, where, validationFields, nameFields));
       }
 
       // [ADR-0160 D5] A path's stage declarations, judged against the bound object.

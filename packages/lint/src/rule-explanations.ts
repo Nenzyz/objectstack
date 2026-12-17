@@ -4892,6 +4892,26 @@ const PAGE_DETAILS_ENTRY_SPAN_CONFLICT_EXPLANATION: RuleExplanation = {
   ],
 };
 
+const PAGE_DETAILS_PROFILE_INVALID_EXPLANATION: RuleExplanation = {
+  rule: 'page-details-profile-invalid',
+  covers: 'why a details profile entry sits on a reference or the title field',
+  paragraphs: [
+    'A `record:details` entry with `display: \'profile\'` draws a compact profile: an image, the record\'s name and a subtitle line. ' +
+      'It profiles one record, so its `field` is a single-value reference (lookup, master_detail or user) or the object\'s title field (`nameField`), whose profile is the page\'s own record.',
+    'A plain value, a multi-value reference and a reference path have no one record to draw. Name the reference field itself and list the target\'s fields in `subtitleFields`.',
+  ],
+};
+
+const PAGE_DETAILS_SUBTITLE_INVALID_EXPLANATION: RuleExplanation = {
+  rule: 'page-details-subtitle-invalid',
+  covers: 'why profile subtitle fields are plain field names beside display profile',
+  paragraphs: [
+    '`subtitleFields` lists up to three fields of the profiled object, drawn in one muted line under the name. ' +
+      'They are plain field names of that object (the reference\'s target, or the page\'s own object for a title-field profile), never paths, and they only mean something beside `display: \'profile\'`.',
+    'A name the profiled object does not declare draws nothing. Fix the name, or add `display: \'profile\'`.',
+  ],
+};
+
 const PAGE_DETAILS_CARD_IN_CARD_EXPLANATION: RuleExplanation = {
   rule: 'page-details-card-in-card',
   covers: 'why a card-face details block does not sit alone in a card',
@@ -6650,6 +6670,8 @@ export const RULE_EXPLANATIONS: Readonly<Record<string, RuleExplanation>> = Obje
   [PAGE_SECTION_COUNT_NOT_MULTI_VALUE_EXPLANATION.rule]: PAGE_SECTION_COUNT_NOT_MULTI_VALUE_EXPLANATION,
   [PAGE_FIELD_PATH_INVALID_EXPLANATION.rule]: PAGE_FIELD_PATH_INVALID_EXPLANATION,
   [PAGE_DETAILS_ENTRY_SPAN_CONFLICT_EXPLANATION.rule]: PAGE_DETAILS_ENTRY_SPAN_CONFLICT_EXPLANATION,
+  [PAGE_DETAILS_PROFILE_INVALID_EXPLANATION.rule]: PAGE_DETAILS_PROFILE_INVALID_EXPLANATION,
+  [PAGE_DETAILS_SUBTITLE_INVALID_EXPLANATION.rule]: PAGE_DETAILS_SUBTITLE_INVALID_EXPLANATION,
   [PAGE_DETAILS_CARD_IN_CARD_EXPLANATION.rule]: PAGE_DETAILS_CARD_IN_CARD_EXPLANATION,
   ...Object.fromEntries(PAGE_METRICS_EXPLANATIONS.map((e) => [e.rule, e])),
   [PAGE_DETAILS_REQUIRED_WHEN_UNENFORCED_EXPLANATION.rule]: PAGE_DETAILS_REQUIRED_WHEN_UNENFORCED_EXPLANATION,
