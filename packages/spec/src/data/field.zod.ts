@@ -1547,6 +1547,22 @@ export const FieldSchema = lazySchema(() => {
     + 'is the whole search set and this flag is not read (ADR-0061).',
   ),
   /**
+   * [ADR-0169 D1] The field's value has one entry per supported locale: the
+   * column holds the stack's base data locale (`i18n.sourceLocale`, else
+   * `i18n.defaultLocale`), the other locales live in the engine-owned
+   * `sys_record_translation` store, and every `find` / `findOne` serves the
+   * reader's locale (exact supported tag, same language, else the column).
+   * Authorable on `text` and `textarea` only; the lint refuses it elsewhere
+   * (slice 2). Inert when `i18n` supports no locale besides the base.
+   */
+  translatable: z.boolean().optional().describe(
+    'The field holds one value per supported locale (ADR-0169). The column keeps the stack\'s base data '
+    + 'locale (`i18n.sourceLocale`, else `i18n.defaultLocale`); other locales are stored in the engine-owned '
+    + '`sys_record_translation` store, and every read serves the reader\'s locale: the exact supported tag, '
+    + 'else the same language, else the column. A write in a translated locale writes that locale\'s '
+    + 'translation. Only `text` and `textarea` fields may be translatable. Absent reads as `false`.',
+  ),
+  /**
    * Multi-value empty representation (ruling A on #29343, record 6591577985,
    * amending #9447, maintainer ruling 2026-08-18): a cleared OPTIONAL
    * multi-value field — every type `isMultiValueField` answers true for:

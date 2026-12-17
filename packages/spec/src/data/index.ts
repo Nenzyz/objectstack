@@ -245,6 +245,7 @@ export * from './hook-refusal-codes';
 // host retention resolver hook's contract, the snapshot shape, the restore
 // refusal codes, the `restored` event name and the two grant keys.
 export * from './recycle-bin.zod';
+export * from './record-translation.zod';
 // [#18163] The TYPED AUTHORING FACE of `HookContext.api` — `HookApi`,
 // `HookObjectApi` and the query / count / update / delete option shapes the
 // engine actually accepts. `contracts/scoped-context.ts` declares the CHECKED
