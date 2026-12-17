@@ -1,0 +1,7 @@
+{
+  "file": "packages/lint/src/validate-page-field-bindings.ts",
+  "adrs": [
+    "ADR-0168"
+  ],
+  "invariant": "`page-field-path-invalid`, `page-details-entry-span-conflict` and `page-details-card-in-card` carry ADR-0168 D1b, D1 and D9: a path is exactly one hop and each refusal names its segment; an entry declares `colSpan` or `span`, not both; a `page:card` does not hold a card-face `record:details` alone."
+}

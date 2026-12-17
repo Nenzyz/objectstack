@@ -1571,7 +1571,7 @@ const zhHant = {
     showEmptyFields_other: '顯示 {{count}} 個空欄位',
     hideEmptyFields: '隱藏空欄位',
     noValue: '無',
-    noAccess: '無權存取',
+    noAccess: '無權訪問',
     unresolvedReference: '未解析的引用：{{value}} 未能解析為使用者',
     unresolvedLookupReference: '未解析的引用：{{value}} 在本屏未能解析為記錄',
     restrictedLookupReference: '受限記錄',

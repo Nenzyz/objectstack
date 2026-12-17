@@ -1,0 +1,7 @@
+{
+  "file": "ui/packages/plugin-detail/src/emptiness.ts",
+  "adrs": [
+    "ADR-0168"
+  ],
+  "invariant": "`emptyFields: 'show'` (D2) switches off both the density heuristic and the all-empty fold, so an empty field keeps its cell; only an authored `hideEmpty: true` on an all-empty section still hides the section. Re-adding a fold under 'show' makes a grid lose its positions."
+}

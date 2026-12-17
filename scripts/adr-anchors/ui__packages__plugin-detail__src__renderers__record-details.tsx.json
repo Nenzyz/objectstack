@@ -1,0 +1,7 @@
+{
+  "file": "ui/packages/plugin-detail/src/renderers/record-details.tsx",
+  "adrs": [
+    "ADR-0168"
+  ],
+  "invariant": "An entry OBJECT in a `record:details` section is an explicit placement: the derived dedupe (the page-title field, the live `record:highlights` names) never removes it, only the author's own `hideFields` does (D1). A one-hop `<reference>.<field>` path is read from the page record's expanded reference under the reader's permissions, is read-only, and a refused value carries `refused` and no value, so the cell draws the no-access mark, never the id or the empty glyph (D1b). Folding the dedupe back over entries, or letting field security fold a path away, silently reverts both."
+}

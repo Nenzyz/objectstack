@@ -1,0 +1,7 @@
+{
+  "file": "ui/packages/plugin-detail/src/referencePath.ts",
+  "adrs": [
+    "ADR-0168"
+  ],
+  "invariant": "A reference path is exactly one hop through a single-value lookup, master_detail or user field (D1b). `readReferencePath` is where an empty value, a refused value and a set-but-unexpanded reference (never drawn as its id) stay three distinct answers; widening it to a second hop or to a bare-id fallback is a new decision, not a tidy-up."
+}

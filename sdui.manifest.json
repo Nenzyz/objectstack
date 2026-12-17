@@ -876,6 +876,16 @@
           "description": "Record field that splits the board into horizontal swimlanes. When absent the board falls back to `grouping.fields[0].field`."
         },
         {
+          "name": "laneKey",
+          "type": "string",
+          "description": "When `groupBy` is a lookup or master_detail: the field of the referenced object whose values the `columns` lane ids hold. The board resolves them to the organization’s record ids with one read, titles each lane with the record’s display name and writes the id on a drop."
+        },
+        {
+          "name": "laneColors",
+          "type": "object",
+          "description": "Lane header accent color by lane id (the `columns` id; with `laneKey`, the key value), as hex. Titles and counts stay readable without it."
+        },
+        {
           "name": "coverImageField",
           "type": "string",
           "description": "Record field holding a card cover image — a URL string, or a file object carrying a `url`. Any other value leaves the card without a cover."
@@ -1649,9 +1659,19 @@
           "enum": [
             "per-section",
             "header-toggle",
-            "edit-only"
+            "edit-only",
+            "show"
           ],
-          "description": "How empty fields are hidden in read mode. 'per-section' (renderer default): each section draws its own 'Show N empty fields' toggle. 'header-toggle': one toggle above the block. 'edit-only': empty fields never show in read mode (print included) and no toggle is drawn."
+          "description": "How empty fields are hidden in read mode. 'per-section' (renderer default): each section draws its own 'Show N empty fields' toggle. 'header-toggle': one toggle above the block. 'edit-only': empty fields never show in read mode (print included) and no toggle is drawn. 'show' (ADR-0168 D2): an empty field keeps its cell with the empty-value glyph; no fold and no toggle, and the reader's remembered choice is ignored."
+        },
+        {
+          "name": "density",
+          "type": "enum",
+          "enum": [
+            "comfortable",
+            "compact"
+          ],
+          "description": "How tight the card face is (ADR-0168 D9). 'comfortable' (renderer default): today's padding and spacing. 'compact': tighter padding, a smaller section heading and a smaller row gap. Applies to every face and to print."
         },
         {
           "name": "enforceFieldSecurity",
@@ -1841,7 +1861,12 @@
           "name": "stages",
           "type": "array",
           "of": "object",
-          "description": "Explicit stage definitions [{ value, label }] (else derived from field metadata)"
+          "description": "Explicit stage definitions [{ value, label, terminal, color, alternativeOf }] — `color` is the stage indicator hex, `alternativeOf` names another stage's `value` this stage is an alternative of (else derived from field metadata)"
+        },
+        {
+          "name": "stageKey",
+          "type": "string",
+          "description": "When statusField is a lookup or master_detail: the field of the referenced object whose values stages[].value holds. Must be a unique, single-valued text field of that object. The path resolves each stage to the organization's record id with one read."
         },
         {
           "name": "allowStageChange",

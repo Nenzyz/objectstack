@@ -1,0 +1,7 @@
+{
+  "file": "ui/packages/plugin-detail/src/DetailSection.tsx",
+  "adrs": [
+    "ADR-0168"
+  ],
+  "invariant": "The cell reads ADR-0168 as written: `labelAuthored` captions outrank the translation bundle for this entry only, `hideLabel` keeps the caption as the cell's accessible name (and draws it in edit mode), `spanFull` takes every column the grid resolves to, `refused` draws the no-access mark and never a value (D1, D1b); `density: 'compact'` tightens the card face only when asked, so an absent key keeps today's classes byte for byte, and `labelLayout: 'inline'` starts its label column at a container width the narrowest profile rail reaches, not at 28rem (D9)."
+}

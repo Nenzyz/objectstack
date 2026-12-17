@@ -1441,6 +1441,12 @@ export function RecordDetailView({ dataSource, objects, onEdit, objectNameOverri
   // leaves it as it was reads nothing again (objectui#11699). Pinned in
   // `RecordDetailView.expandFls-7230.test.tsx` and
   // `RecordDetailView.recordOpenRequests-11699.test.tsx`.
+  // ADR-0168 D1b: this read set IS the contract a `record:details` reference
+  // path (`customer.web`) relies on. Every reference field of the bound object
+  // is expanded, whatever the page's blocks name, so a path reads the target's
+  // value off the page record with no read of its own; the field-read gate
+  // below only narrows it. Pinned by
+  // `@object-ui/core` `expand-fields.adr0168-reference-paths.test.ts`.
   const expandable = buildExpandFields(objectDef?.fields);
   const pageRecordExpand = JSON.stringify(
     !objectName || !perms?.isLoaded
