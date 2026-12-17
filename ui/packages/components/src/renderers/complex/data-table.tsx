@@ -1054,8 +1054,8 @@ function isMaskedColumnKey(columns: readonly TableColumn[], accessorKey: string)
  * opaque in both themes, even where the tint itself is translucent.
  *
  * Every row sets `--os-row-tint: transparent` unless its `rowClassName` sets a
- * tint, and suspends it while hovered or selected, when the row's own fill
- * gives way to the hover and selection fills. So an untinted row's sticky
+ * tint, and replaces it with the hover wash while hovered and suspends it while
+ * selected, when the row's own fill gives way to the hover and selection fills. So an untinted row's sticky
  * cells paint `bg-background` alone, as before, and a tint never outlives the
  * row's own. A right-pinned column's cells carry the same literal from their
  * producer (`ObjectGrid`'s right-pinned cell classes).
@@ -3819,8 +3819,12 @@ const DataTableRenderer = ({ schema }: { schema: DataTableSchema }) => {
                         // The row's tint, as its sticky cells read it
                         // (`STICKY_ROW_TINT`): none unless `rowClassName`
                         // sets one, and suspended under hover and selection.
-                        "[--os-row-tint:transparent] hover:[--os-row-tint:transparent] data-[state=selected]:[--os-row-tint:transparent]",
-                        "hover:bg-muted/40",
+                        "[--os-row-tint:transparent] hover:[--os-row-tint:color-mix(in_oklab,var(--color-foreground)_6%,transparent)] data-[state=selected]:[--os-row-tint:transparent]",
+                        // A visible hover: a 6% `--foreground` wash (dark ink on the
+                        // light page, light ink on the dark one). The old `bg-muted/40`
+                        // moved a light row by about one percent; the sticky cells read
+                        // the same wash through `--os-row-tint`.
+                        "hover:bg-[color-mix(in_oklab,var(--color-foreground)_6%,var(--color-background))]",
                         "data-[state=selected]:bg-primary/5 data-[state=selected]:hover:bg-primary/10",
                         // The open record's row, frozen cells included.
                         "data-[active-record]:bg-primary/10 data-[active-record]:[--os-row-tint:color-mix(in_oklab,var(--color-primary)_10%,transparent)]",

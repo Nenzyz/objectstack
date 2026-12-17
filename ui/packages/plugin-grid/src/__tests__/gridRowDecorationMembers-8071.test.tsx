@@ -85,7 +85,7 @@ function renderGrid(rows: Record<string, unknown>[], opts: Record<string, unknow
  * The colour classes `useRowColor` emitted onto one row, isolated from the
  * table's own base classes.
  *
- * `<tr>` always carries `bg-background`, `hover:bg-muted/40`, two
+ * `<tr>` always carries `bg-background`, a foreground-wash `hover:bg-[…]`, two
  * `data-[state=selected]:bg-…` tokens and an untinted `--os-row-tint`, so a
  * bare "contains `bg-`" reads TRUE on every row of every grid and would make
  * each absence below vacuous. The shapes matched here are exactly what

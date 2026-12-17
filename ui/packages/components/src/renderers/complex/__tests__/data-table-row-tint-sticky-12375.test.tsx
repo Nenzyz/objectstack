@@ -106,11 +106,11 @@ describe('data-table carries a row tint into the row\'s sticky cells (objectui#1
     for (const td of stickyCells(tr)) expect(tokens(td.className)).toContain('bg-background');
   });
 
-  it('the tint gives way under hover and selection, as the row\'s own fill does', () => {
+  it('the tint gives way to the hover wash and to selection, as the row\'s own fill does', () => {
     renderTable();
     for (const label of ['Tinted', 'Plain']) {
       const t = tokens(rowOf(label).className);
-      expect(t).toContain('hover:[--os-row-tint:transparent]');
+      expect(t).toContain('hover:[--os-row-tint:color-mix(in_oklab,var(--color-foreground)_6%,transparent)]');
       expect(t).toContain('data-[state=selected]:[--os-row-tint:transparent]');
     }
   });
