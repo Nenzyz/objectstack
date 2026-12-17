@@ -600,6 +600,7 @@
     "outranksDefaultForm": "src/ui/default-form-precedence.ts#outranksDefaultForm (function)",
     "pageComponentSlotPositions": "src/ui/component.zod.ts#pageComponentSlotPositions (function)",
     "pageForm": "src/ui/page.form.ts#pageForm (const)",
+    "pageServesCreate": "src/ui/default-record-page.ts#pageServesCreate (function)",
     "partitionAssembledViewArtifacts": "src/ui/assembled-views.zod.ts#partitionAssembledViewArtifacts (function)",
     "pickDefaultForm": "src/ui/default-form-precedence.ts#pickDefaultForm (function)",
     "publicFormSlug": "src/ui/anonymous-form-intake.ts#publicFormSlug (function)",

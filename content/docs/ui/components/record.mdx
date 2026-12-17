@@ -59,6 +59,10 @@ Namespace `record`.
 | `hideFields` | `array` of `string` |  | Field names to omit from the body — applied to the top-level `fields` list AND to every section's `fields`. Bare field names only. Authors rarely need it: the synth pipeline fills it with the fields already shown in `record:highlights`, and hand-authored pages get the same dedup live from HighlightFieldsContext, so its purpose is suppressing a field you do not want repeated (the page H1 title field is dropped for you too). Hiding every field of a section leaves that section out entirely. |
 | `inlineEdit` | `boolean` |  | Offer the per-field double-click / pencil inline-edit affordances in the detail body. On by default, and an OPT-OUT only: the value is combined with the object's own editability (system, engine-owned, append-only and better-auth objects are not user-editable unless they opened userActions.edit) and with the server's effective API operation set for the object, so `false` always wins while `true` cannot open editing the platform refuses. The edit session and the atomic Save bar are hosted by the page, so one draft spans the highlights strip and this body. |
 | `showHeader` | `boolean` |  | Render the detail body's own title / follow-star / copy-id chip above the fields. Off by default because this block is normally composed under a `page:header` that already draws that chrome, and turning it on there shows the record title twice. Set it true only when this block is the whole page. |
+| `presentation` | `enum`: `flat`, `card` |  | How each section is framed. 'card': a bordered card with a header (renderer default on an authored page). 'flat': a title over a hairline, then the field grid, with no card. A section's own `showBorder` overrides it for that section. A print page always prints the card face. |
+| `labelLayout` | `enum`: `stacked`, `inline` |  | Where a field's label sits. 'stacked': label above value (renderer default). 'inline': label and value side by side on one row; a narrow container stacks again. |
+| `emptyFields` | `enum`: `per-section`, `header-toggle`, `edit-only`, `show` |  | How empty fields are hidden in read mode. 'per-section' (renderer default): each section draws its own 'Show N empty fields' toggle. 'header-toggle': one toggle above the block. 'edit-only': empty fields never show in read mode (print included) and no toggle is drawn. 'show' (ADR-0168 D2): an empty field keeps its cell with the empty-value glyph; no fold and no toggle, and the reader's remembered choice is ignored. |
+| `density` | `enum`: `comfortable`, `compact` |  | How tight the card face is (ADR-0168 D9). 'comfortable' (renderer default): today's padding and spacing. 'compact': tighter padding, a smaller section heading and a smaller row gap. Applies to every face and to print. |
 | `enforceFieldSecurity` | `boolean` |  | Fold this block's field list through the caller's FIELD-read permissions before rendering, so a field the permission set denies leaves no empty row behind (renderer default: off). Presentation only: it re-applies the same field-read answer the server already enforced (ADR-0066 D3) and never widens access — with it off a denied field still arrives masked or stripped, and with it on the server still decides every value. |
 | `redactFields` | `array` of `string` |  | Field names this block never renders, whatever the permission answer (renderer default: render everything authored). Presentation only, evaluated in the browser after the record is fetched — the values are still in the page, so this is NOT a data-access control and NOT the object's `publicSharing.redactFields`, which removes them server-side. To keep a value from the caller, gate the field itself (`requiredPermissions` / `maskingRule`, ADR-0066 D3) or the permission set. Neighbours `hideFields`, which is the dedupe channel the renderer also writes to. |
 | `requiredPermissions` | `array` of `string` |  | [ADR-0066] Capabilities the user must ALL hold — names that permission sets grant through `systemPermissions`, not object actions: `read` or `update` here is an ordinary capability name, not the object's read or edit permission. When the client has resolved the user's capabilities and any of these is missing, this block does not render its content; wherever it would otherwise render, an insufficient-permissions notice takes its place. Presentation only: it authorises nothing, and the data API still serves the same data to the same user. A client that cannot resolve the user's capabilities (no permission provider, or one that does not report `systemPermissions`) renders this block as if they were held — it fails open. |
@@ -124,6 +128,14 @@ Namespace `record`.
 | `limit` | `number` |  | Most lines loaded (default 500). The grid has no pagination: every loaded line is editable and saved as one batch, and lines past the cap are not loaded. Must be a positive integer: any other value is ignored, with a console warning. |
 | `dataSource` | `object` (`object` data binding) |  | Per-element data binding: \{ object, view, filter, sort, limit \}. Overrides the page-level object context for this block; `view` names a saved view of `object`, and `filter` is ANDed with the view’s own rather than replacing it. |
 
+## `record:metrics` [#record-metrics]
+
+Namespace `record`.
+
+| Input | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `tiles` | `array` | yes | 1-6 figure tiles: \{ label, value: \{ field \} \| \{ aggregate, object, field?, relationshipField, relationshipValueField?, filter? \} \| \{ daysSince \}, format?, color?, icon?, description? \} |
+
 ## `record:path` [#record-path]
 
 Namespace `record`.
@@ -131,7 +143,8 @@ Namespace `record`.
 | Input | Type | Required | Description |
 | :--- | :--- | :--- | :--- |
 | `statusField` | `string` | yes | Field representing the current status/stage |
-| `stages` | `array` of `object` |  | Explicit stage definitions [\{ value, label \}] (else derived from field metadata) |
+| `stages` | `array` of `object` |  | Explicit stage definitions [\{ value, label, terminal, color, alternativeOf \}] — `color` is the stage indicator hex, `alternativeOf` names another stage's `value` this stage is an alternative of (else derived from field metadata) |
+| `stageKey` | `string` |  | When statusField is a lookup or master_detail: the field of the referenced object whose values stages[].value holds. Must be a unique, single-valued text field of that object. The path resolves each stage to the organization's record id with one read. |
 | `allowStageChange` | `boolean` |  | Let the reader change the record's stage by pressing a stage on the path (default: off, a read-only progress rail). Each press asks for confirmation, then saves `statusField` through the record's ordinary update, guarded by the record's version, so the object's state machine and validation rules decide; a refused move is shown under the path. Stages are pressable only for a reader who may edit `statusField` on this record, and not while the record's inline edit holds unsaved changes. |
 
 ## `record:quick_actions` [#record-quick_actions]
@@ -171,6 +184,9 @@ Namespace `record`.
 | `columns` | `array` of `string` |  | Fields to display in the related list. Optional: without it, a `dataSource` binding that names a view supplies that view's columns, and with neither the list derives its columns from the related object (its `highlightFields`, otherwise its listable fields). Authored columns win over both. |
 | `sort` | `array` |  | — |
 | `limit` | `number` |  | Records to display initially |
+| `collapsible` | `boolean` |  | ADR-0168 D4. The title row folds the panel; the count stays in the title. |
+| `defaultCollapsed` | `boolean` |  | ADR-0168 D4. Start a `collapsible` list collapsed; a collapsed list reads no rows until it is opened. |
+| `filterable` | `boolean` |  | ADR-0168 D4. Draw the in-panel search box. |
 | `filter` | `array` of `object` |  | Additional filter criteria, as spec `ViewFilterRule` entries (`[{ field, operator, value }]`). AND-combined with the parent relationship condition, never a replacement for it: it can only narrow this record's children. Also the key a per-element `dataSource` binding's composed filter lands on. |
 | `title` | `string` \| `object` |  | Heading of the list. Defaults to the related object's label (its translation when one is loaded, otherwise the humanized object name). Accepts either a plain string or an inline per-locale map (`{ en: "Open tasks", "zh-CN": "未完成任务" }`) — the `I18nLabel` union the contract admits on this key — and the list resolves the map against the active UI language, falling back through base language, a region-qualified sibling, `default`, then `en`, and finally to any remaining entry. |
 | `showViewAll` | `boolean` |  | — |
