@@ -400,6 +400,16 @@ const LEDGER: ReadonlyArray<OmitEntry | SubsetEntry> = [
     key: 'apps',
     why: "live, not offered in this form — the console opens the scoped page inside each app the list names (the page assignment reads the route's app), but no registered form widget spells a list of app names: there is no app picker, and a free-text list would let an author type a package id or a label where an app name is required, which the parse refuses only after the fact. Authored in source or the page JSON until an app-name picker exists",
   },
+  // ADR-0168 D6 — a profile-rail page's aside opens by default only where it
+  // places an `aside`; `live` since the record view reads it (first visit, no
+  // recorded choice). The form offer is deferred for the reason below.
+  {
+    kind: 'omit',
+    type: 'page',
+    path: ROOT_PATH,
+    key: 'asideDefaultOpen',
+    why: "live, not offered in this form — the record view opens the aside on a first visit when it is `true`, but the key means something only on a `profile-rail` page that places an `aside`, and this form cannot condition a control on the template or on a region's content. A control on every page would let an author set it where the lint rule `page-aside-default-open-without-aside` refuses it. Authored in source or the page JSON until the page designer offers it with the aside slot",
+  },
   // #32955 — an object's schema-read delegate is `live` (the object-schema
   // posture asks it), and deliberately never offered: each declaration is a
   // recorded exception to ruling record 6787890900 (ADR-0106, "Exception
