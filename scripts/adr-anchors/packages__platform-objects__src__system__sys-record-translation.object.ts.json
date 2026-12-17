@@ -1,0 +1,7 @@
+{
+  "file": "packages/platform-objects/src/system/sys-record-translation.object.ts",
+  "adrs": [
+    "ADR-0169"
+  ],
+  "invariant": "`sys_record_translation` is engine-owned, has no data API and declares no permission of its own: a translation is readable exactly when its field of its record is, and writable exactly when that field is editable. The engine writes it raw through its driver inside the record write's unit of work (the `sys_recycle_bin` pattern). Its field list is `RECORD_TRANSLATION_FIELDS` in spec, pinned equal by `plugin.test.ts`; its tenant column is the record's own and cascades with the organization."
+}

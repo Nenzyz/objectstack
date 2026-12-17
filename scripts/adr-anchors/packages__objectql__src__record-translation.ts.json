@@ -1,0 +1,7 @@
+{
+  "file": "packages/objectql/src/record-translation.ts",
+  "adrs": [
+    "ADR-0169"
+  ],
+  "invariant": "The reader's locale is served by ONE overlay, in `find` / `findOne`, on the rows the driver returned and before formulas, `$expand`, file references and `afterFind`; it is never a renderer's or a route's job, because `$expand`, the refused-reference name read, record titles, `record:path` labels and kanban lanes all read through `find`. The data-locale resolver is the spec function `resolveDataLocale` and nothing else: reads, writes and (slice 2) filters share it, so a row is read in the language it is written in. The workspace default is NOT a rung of the data ladder. The engine's own pre-write reads (the validator's stored-row read, the assignment evaluator's reads, the stored-expression view) read the BASE value (`RECORD_BASE_VALUES_CONTEXT_KEY`, or the driver's own base read), or a served translation would be written back into the column. A translation belongs to its record: it is written in the record write's unit of work with the record's organization, deleted with it, carried by the recycle-bin snapshot and restored with it."
+}

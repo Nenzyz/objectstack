@@ -1,5 +1,6 @@
 // Copyright (c) 2025 ObjectStack. Licensed under the Apache-2.0 license.
 
+import { declareRecordDataLocales } from './record-data-locales.js';
 import {
     Plugin,
     PluginContext,
@@ -1939,6 +1940,8 @@ export class AppPlugin implements Plugin {
         // Auto-load translation bundles from the app config into the
         // kernel's i18n service, so discovery and handlers stay consistent.
         await this.loadTranslations(ctx, appId);
+        // [ADR-0169 O1] …and the locales a translatable field's data holds, to the engine.
+        declareRecordDataLocales(ctx, this.bundle);
 
         // Data Seeding
         // Collect seed data from multiple locations (top-level `data` preferred, `manifest.data` for backward compat)

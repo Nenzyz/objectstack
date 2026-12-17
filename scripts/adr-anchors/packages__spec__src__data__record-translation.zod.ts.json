@@ -1,0 +1,7 @@
+{
+  "file": "packages/spec/src/data/record-translation.zod.ts",
+  "adrs": [
+    "ADR-0169"
+  ],
+  "invariant": "The column of a `translatable` field holds the stack's BASE data locale (`i18n.sourceLocale`, else `i18n.defaultLocale`), never the run-time `localization` setting; translations exist only for `i18n.supportedLocales`. `resolveDataLocale` returns `undefined` when the base column is meant (the tag is the base, unsupported or absent) and is the one resolver for every read, write and filter. `$translations` is the reserved row key; field names are snake_case so it cannot collide with a field."
+}
