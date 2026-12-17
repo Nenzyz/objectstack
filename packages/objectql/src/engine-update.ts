@@ -73,7 +73,7 @@ import {
   stripComputedWriteFields, undeclaredWriteFieldErrors, updateStaticReadonlySubject, writeFailureLogMeta,
   callerInputRefusalLogMeta,
 } from './engine-top-level.js';
-import { extractTranslationsMap, overlayRecordTranslations, persistTranslationWrites, planTranslationWrites, storedExpressionView } from './record-translation.js';
+import { extractTranslationsMap, overlayRecordTranslations, persistTranslationWrites, planTranslationWrites, refusePredicateTranslationWrite, storedExpressionView } from './record-translation.js';
 import type { OperationContext, ReferentialClearOption, StoredExpressionServing } from './engine-top-level.js';
 import { REFERENTIAL_CLEAR_OPTION } from './engine-top-level.js';
 import { ObjectQLStatics as ObjectQL } from './engine.js';
@@ -234,6 +234,13 @@ export class UpdateFacet {
        options as EngineUpdateDispatchInput | undefined,
      );
      const id: any = dispatch.kind === 'by-id' ? dispatch.id : undefined;
+     // [ADR-0169 D4] No single record, no translation to write.
+     if (dispatch.kind !== 'by-id') {
+       refusePredicateTranslationWrite({
+         object, schema: this._registry.getObject(object), data, map: _updateTxMap,
+         context: options?.context, i18n: this.facade.recordDataLocales,
+       });
+     }
 
      const opCtx: OperationContext = {
        object,

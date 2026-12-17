@@ -128,3 +128,25 @@ describe('AC-F9: pre-write reads read the base (ADR-0169 D3)', () => {
     expect(seen.every((c) => c?.__recordBaseValues === true)).toBe(true);
   });
 });
+
+describe('a predicate update cannot target a translation (ADR-0169 D4)', () => {
+  it('refuses a writer in a translated locale naming a translatable field, and an explicit map', async () => {
+    const { engine, ...stub } = await makeFixtureEngine();
+    seedStatuses(stub as any);
+    await expect(engine.update('lz_fixture_status', { name: 'X' }, { where: { code: 'todo' }, multi: true, context: ALICE } as any))
+      .rejects.toThrow(/by id/);
+    await expect(engine.update('lz_fixture_status', { $translations: { name: { 'uk-UA': 'X' } } } as any, { where: { code: 'todo' }, multi: true, context: SYSTEM } as any))
+      .rejects.toThrow(/by id/);
+    expect(column(stub, 's1').name).toBe('To do');
+  });
+
+  it('still lets a base-locale writer update the column of many rows, and any writer other fields', async () => {
+    const { engine, ...stub } = await makeFixtureEngine();
+    seedStatuses(stub as any);
+    await engine.update('lz_fixture_status', { name: 'Same' }, { where: { code: { $in: ['todo', 'doing'] } }, multi: true, context: BOB } as any);
+    expect(column(stub, 's1').name).toBe('Same');
+    await engine.update('lz_fixture_status', { sort_order: 7 }, { where: { code: 'todo' }, multi: true, context: ALICE } as any);
+    expect(column(stub, 's1').sort_order).toBe(7);
+  });
+});
+

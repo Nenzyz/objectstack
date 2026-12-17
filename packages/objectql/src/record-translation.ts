@@ -365,3 +365,29 @@ export async function removeRecordTranslations(args: {
   const rows = (await driver.find(RECORD_TRANSLATION_OBJECT, { object: RECORD_TRANSLATION_OBJECT, where }, args.driverOptions)) ?? [];
   for (const row of rows as Array<{ id: unknown }>) await driver.delete(RECORD_TRANSLATION_OBJECT, row.id, args.driverOptions);
 }
+
+/**
+ * A predicate (multi-row) update has no single record to translate (ADR-0169
+ * D4): from a writer in a translated locale, naming a translatable field would
+ * write that locale's text into the base column of every matched row, and an
+ * explicit `$translations` map names no record. Both are refused, by name.
+ */
+export function refusePredicateTranslationWrite(args: {
+  object: string;
+  schema: { fields?: Record<string, any> } | undefined;
+  data: unknown;
+  map: RecordTranslationsMap | undefined;
+  context: { locale?: string; [k: string]: unknown } | undefined;
+  i18n: DataLocaleConfig | undefined;
+}): void {
+  const hint = 'update the record by id, or write the column as a writer in the base locale';
+  if (args.map) {
+    refuse(RECORD_TRANSLATIONS_ROW_KEY, `'${RECORD_TRANSLATIONS_ROW_KEY}' cannot ride a predicate update of '${args.object}': it names no single record; ${hint}`);
+  }
+  if (!readerDataLocale(args.context, args.i18n) || !args.data || typeof args.data !== 'object') return;
+  for (const field of translatableFieldNames(args.schema)) {
+    if (field in (args.data as Record<string, unknown>)) {
+      refuse(field, `'${field}' on '${args.object}' is translatable and the writer reads another locale than the base: a predicate update would write that locale's text into the column of every matched row; ${hint}`);
+    }
+  }
+}
