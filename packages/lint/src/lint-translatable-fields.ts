@@ -134,7 +134,8 @@ export function lintTranslatableFields(stack: AnyRec): AuthoringFinding[] {
     d.records.forEach((rec: AnyRec, ri: number) => {
       if (!isPlain(rec)) return;
       for (const [field, value] of Object.entries(rec)) {
-        if (!isPlain(value) || '$file' in value) continue;
+        // A seed file reference and an Expression envelope (`cel`…``) are objects too, and are not locale maps.
+        if (!isPlain(value) || '$file' in value || typeof value.dialect === 'string') continue;
         const path = `data[${di}].records[${ri}].${field}`;
         const where = `seed "${object}" record #${ri}`;
         const objectDeclaresField = objects.some((o) => o?.name === object && fieldEntries(o.fields).some(([n, def]) => n === field && SCALAR_TYPES.has(def.type)));

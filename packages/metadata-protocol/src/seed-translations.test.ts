@@ -26,6 +26,11 @@ describe('splitSeedTranslations (ADR-0169 D5)', () => {
     expect(splitSeedTranslations(rec, DEF, I18N)).toEqual({ record: rec });
   });
 
+  it('does not take an Expression envelope for a locale map', () => {
+    const rec = { name: { dialect: 'cel', source: 'x' } };
+    expect(splitSeedTranslations(rec, DEF, I18N)).toEqual({ record: rec });
+  });
+
   it('refuses an unsupported locale and a map without the base entry, naming the field', () => {
     expect(splitSeedTranslations({ name: { en: 'A', fr: 'A' } }, DEF, I18N).refusal).toMatchObject({ field: 'name', message: expect.stringContaining("'fr'") });
     expect(splitSeedTranslations({ name: { 'uk-UA': 'А' } }, DEF, I18N).refusal).toMatchObject({ field: 'name', message: expect.stringContaining("'en'") });

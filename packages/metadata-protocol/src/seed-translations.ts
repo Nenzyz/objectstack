@@ -40,7 +40,7 @@ const isPlainObject = (v: unknown): v is Record<string, unknown> =>
   v !== null && typeof v === 'object' && !Array.isArray(v) && Object.getPrototypeOf(v) === Object.prototype;
 
 /** A seed file reference (`seedFile(path)`) is an object value too, and is not a locale map. */
-const isFileReference = (v: Record<string, unknown>): boolean => '$file' in v;
+const isFileReference = (v: Record<string, unknown>): boolean => '$file' in v || typeof v.dialect === 'string'; // a file reference or an Expression envelope
 
 /**
  * Split the locale maps out of a resolved seed record (ADR-0169 D5). A value on

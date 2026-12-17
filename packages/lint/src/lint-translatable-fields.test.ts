@@ -92,6 +92,11 @@ describe('AC-S4: seed locale maps (ADR-0169 D5)', () => {
     expect(lintTranslatableFields(seed([{ code: 'todo', name: { en: 'To do', 'uk-UA': 'Не розпочато' } }]))).toEqual([]);
   });
 
+  it('does not take an expression envelope (cel`…`) for a locale map', () => {
+    const rec = { code: 'todo', name: 'x', sort_order: { dialect: 'cel', source: 'daysFromNow(3)' } };
+    expect(lintTranslatableFields(seed([rec]))).toEqual([]);
+  });
+
   it('refuses a map on a field that is not translatable, by rule and field', () => {
     const [f, ...rest] = lintTranslatableFields(seed([{ code: 'todo', name: 'x', sort_order: { en: '1' } }]));
     expect(rest).toEqual([]);
