@@ -1351,7 +1351,14 @@ export const RecordDetailsFieldEntry = strictObject({
   readonlyWhen: EvaluatedExpressionInputSchema.optional().describe(
     'Predicate (CEL) — no inline-edit affordance while TRUE (ADR-0168 D8). The object\'s own `readonlyWhen` still decides the write on the server. Same environment as `visibleWhen`.',
   ),
-}).describe('Section field entry: `{ field, label?, hideLabel?, colSpan?, span?, readonly?, visibleWhen?, requiredWhen?, readonlyWhen? }` (ADR-0168 D1, D8)');
+  // ADR-0168 D10: a compact record profile instead of a caption and a value.
+  display: z.literal('profile').optional().describe(
+    "'profile' draws a compact profile (ADR-0168 D10): on a single-value reference, the referenced record's image (its object's `imageField`, else initials), its display name as a link to the record, and up to three `subtitleFields` in one muted line; on the object's title field (`nameField`), the page's own record (name not linked). Same read and refusal as a one-hop path. In inline-edit mode a profile on a reference draws the reference's ordinary picker. The lint refuses it on any other field.",
+  ),
+  subtitleFields: z.array(z.string().min(1)).max(3).optional().describe(
+    "Up to three field names of the profiled object (the reference target, or the page's own object for a title-field profile), drawn in one muted line joined by ' · '; a phone, email or URL value keeps its click-to-act widget. Field names only, no paths. Valid only with `display: 'profile'` (the lint refuses it otherwise).",
+  ),
+}).describe('Section field entry: `{ field, label?, hideLabel?, colSpan?, span?, readonly?, visibleWhen?, requiredWhen?, readonlyWhen?, display?, subtitleFields? }` (ADR-0168 D1, D8, D10)');
 export type RecordDetailsFieldEntry = z.input<typeof RecordDetailsFieldEntry>;
 
 export const RecordDetailsProps = strictObject({
@@ -1446,7 +1453,7 @@ export const RecordDetailsProps = strictObject({
     visibleWhen: EvaluatedExpressionInputSchema.optional().describe(
       'Predicate (CEL) — the whole section, heading and fields, is drawn only when TRUE (ADR-0168 D8). Page-component environment: `record` (one hop `record.<reference>.<field>` is a contract read for a reference the page expands), `current_user`, `page.<var>`. A predicate that cannot be evaluated HIDES the section. Not allowed beside `group`: the object\'s field group owns that section\'s visibility.',
     ),
-    fields: z.array(z.union([z.string(), RecordDetailsFieldEntry])).optional().describe('Fields rendered in this section, in order: a bare field name, or an entry object `{ field, label?, hideLabel?, colSpan?, span?, readonly?, visibleWhen?, requiredWhen?, readonlyWhen? }` (ADR-0168 D1, D8; `field` may be a one-hop reference path `<reference>.<field>`, D1b). An entry is an explicit placement the title dedupe never removes. Omit only when `group` supplies the members instead.'),
+    fields: z.array(z.union([z.string(), RecordDetailsFieldEntry])).optional().describe('Fields rendered in this section, in order: a bare field name, or an entry object `{ field, label?, hideLabel?, colSpan?, span?, readonly?, visibleWhen?, requiredWhen?, readonlyWhen?, display?, subtitleFields? }` (ADR-0168 D1, D8, D10; `field` may be a one-hop reference path `<reference>.<field>`, D1b). An entry is an explicit placement the title dedupe never removes. Omit only when `group` supplies the members instead.'),
     /**
      * The three presentation keys the renderer has honoured all along,
      * declared at last (#11289, maintainer ruling 2026-08-23 — direction 1:
