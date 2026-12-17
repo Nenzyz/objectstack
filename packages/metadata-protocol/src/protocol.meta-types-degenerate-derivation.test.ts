@@ -375,6 +375,7 @@ describe('#17501 — /meta/types serves a real schema for `action`, and moves no
     // name exposure.
     // [#30880] `field` 82 → 83: `renamedFrom`, the earlier key(s) a package
     // upgrade carries a field's column from (cloud#3652 ruling D3).
+    // [ADR-0169 D1] `field` 83 → 84: `translatable`, a text field's per-locale values.
     // [#28022] `app` 22 → 23: `landing`, the per-audience landing list.
     // [#28404] `app` 23 → 24, `dashboard` 20 → 21, `dataset` 16 → 17, `flow`
     // 22 → 23, `page` 26 → 27, `report` 23 → 24: `overrides`, the ADR-0146 D2
@@ -393,7 +394,7 @@ describe('#17501 — /meta/types serves a real schema for `action`, and moves no
     // [#34655] `flow` 23 → 24: `defaultActive`, the default of the
     // packaged-flow switch (a package ships the flow switched off).
     const CARD_PROPERTY_COUNTS: Record<string, number> = {
-        agent: 24, app: 24, dashboard: 21, dataset: 17, field: 83, flow: 24,
+        agent: 24, app: 24, dashboard: 21, dataset: 17, field: 84, flow: 24,
         hook: 24, object: 50, page: 28, position: 14, report: 24, skill: 17, tool: 14,
     };
 
