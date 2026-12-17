@@ -63,6 +63,10 @@ export function makeRecordingDriver() {
         if (op === '$in') return (x as any[]).includes(val);
         if (op === '$nin') return !(x as any[]).includes(val);
         if (op === '$contains') return typeof val === 'string' && val.toLowerCase().includes(String(x).toLowerCase());
+        if (op === '$icontains') return typeof val === 'string' && val.toLowerCase().includes(String(x).toLowerCase());
+        if (op === '$notContains') return typeof val !== 'string' || !val.toLowerCase().includes(String(x).toLowerCase());
+        if (op === '$startsWith') return typeof val === 'string' && val.toLowerCase().startsWith(String(x).toLowerCase());
+        if (op === '$endsWith') return typeof val === 'string' && val.toLowerCase().endsWith(String(x).toLowerCase());
         if (op === '$null') return (val === null) === x;
         return true;
       });

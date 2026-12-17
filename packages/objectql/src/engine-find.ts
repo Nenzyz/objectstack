@@ -29,7 +29,7 @@
  * evaluation cycle. `index.ts` re-exports nothing from this module.
  */
 
-import { SortNodeSchema, lowerFilterCondition, resolveSearchFieldResolution } from '@objectstack/spec/data';
+import { RECORD_TRANSLATION_OBJECT, SortNodeSchema, lowerFilterCondition, resolveSearchFieldResolution } from '@objectstack/spec/data';
 import type { EngineAggregateOptions, EngineCountOptions, EngineQueryOptions, FilterCondition, FilterLoweringOptions, HookContext, QueryAST, QueryInput, ServiceObject } from '@objectstack/spec/data';
 import { mergeDriverOptionsIntoHookView } from './engine-driver-options.js';
 import { RELATION_SCOPE_PLAN, type RelationScopePlan } from './relation-semi-join.js';
@@ -53,6 +53,7 @@ import {
 } from './engine-top-level.js';
 import type { EngineReadOptions, OperationContext } from './engine-top-level.js';
 import { overlayRecordTranslations, projectionNeedsRecordId, pruneTranslationsToReadable } from './record-translation.js';
+import { lowerTranslatedFilters } from './record-translation-filter.js';
 import type { ObjectQL } from './engine.js';
 
 /**
@@ -112,12 +113,20 @@ export class FindFacet {
    * the relation step produced — including the NULL-safe `$not` over it — and
    * never a nested object whose columns belong to another object.
    */
-  static async resolveRelateThenLowerWhere<W>(this: Pick<FindHost, '_registry' | 'lowerRelationConditions'>, object: string, operation: string, where: W, execCtx: ExecutionContext | undefined, lowering: FilterLoweringOptions): Promise<W> {
+  static async resolveRelateThenLowerWhere<W>(this: Pick<FindHost, '_registry' | 'lowerRelationConditions' | 'getDriver' | 'facade'>, object: string, operation: string, where: W, execCtx: ExecutionContext | undefined, lowering: FilterLoweringOptions): Promise<W> {
     const resolved = resolveWhereFilterTokens(
       where, execCtx, whereResolvedTokenJudge(object, operation, this._registry.getObject(object)),
     );
     const related = await this.lowerRelationConditions(object, operation, resolved, execCtx);
-    return lowerFilterCondition(related, lowering);
+    // [ADR-0169 D6] A condition on a translatable field matches the reader's
+    // locale value or the column; lowered before the shared lowering so that
+    // lowering reads the `$or` / `$not` / `$in` this step produced.
+    const translated = await lowerTranslatedFilters({
+      object, operation, where: related, schema: this._registry.getObject(object) as any, context: execCtx,
+      i18n: this.facade?.recordDataLocales, driverOf: (o) => this.getDriver(o),
+      optionsOf: () => (this.facade as any).buildDriverOptions(RECORD_TRANSLATION_OBJECT, execCtx),
+    });
+    return lowerFilterCondition(translated, lowering);
   }
 
   /**
