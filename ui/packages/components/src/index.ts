@@ -184,6 +184,9 @@ export { useIsViewportBelow } from './hooks/use-viewport-below';
 export { useResizeObserver } from './hooks/use-resize-observer';
 export type { ElementSize } from './hooks/use-resize-observer';
 export { useRelatedCountVersion, RelatedCountStore } from './hooks/related-count-store';
+// ADR-0168 D5: the one aggregate read `element:number` and `record:metrics` share.
+export { readAggregate } from './renderers/basic/aggregateRead';
+export type { AggregateFn, AggregateReadArgs } from './renderers/basic/aggregateRead';
 
 // Export config panel types
 export type {

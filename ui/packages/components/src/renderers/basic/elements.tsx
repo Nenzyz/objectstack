@@ -55,6 +55,7 @@ import { LazyIcon } from '../../lib/lazy-icon';
 import { renderInlineMarkdown } from '../../lib/inline-markdown';
 import { Button, Separator, Skeleton } from '../../ui';
 import { readProps } from './readProps';
+import { readAggregate } from './aggregateRead';
 import { readActionEntryParamValues } from '../action/static-params';
 
 // ---------------------------------------------------------------------------
@@ -584,47 +585,14 @@ function ElementNumberRenderer({ schema }: { schema: any }) {
     setError(null);
     (async () => {
       try {
-        if (typeof adapter.aggregate === 'function') {
-          const rows = await adapter.aggregate(object, {
-            field: props.field,
-            function: props.aggregate,
-            groupBy: '_all',
-            filter: queryFilter,
-          });
-          const row = Array.isArray(rows) ? rows[0] : rows;
-          const measureKey = props.aggregate === 'count' ? 'count' : `${props.field ?? ''}_${props.aggregate}`;
-          const v =
-            row?.[measureKey] ??
-            row?.[props.field ?? ''] ??
-            row?.value ??
-            (typeof row === 'number' ? row : null);
-          if (!cancelled) setValue(typeof v === 'number' ? v : v != null ? Number(v) : null);
-        } else if (typeof adapter.find === 'function') {
-          // Last-resort: pull all rows and aggregate client-side. Costly
-          // but matches the chart renderer fallback path.
-          const res = await adapter.find(object, queryFilter ? { $filter: queryFilter } : undefined);
-          // `data` is the ONE rows member `QueryResult` (`@object-ui/types`)
-          // declares; the bare-array arm stays because fakes at this seam
-          // really do answer with a plain array. A `res?.records` arm sat
-          // between them until objectui#6726 — a below-the-adapter spelling
-          // (`ObjectStackAdapter.normalizeQueryResult` maps the server/SDK
-          // `records` envelope to `data` before returning), so no producer
-          // emits it here. Pinned by
-          // `element-number.contractEnvelope-6726.test.tsx`.
-          const records: any[] = res?.data ?? (Array.isArray(res) ? res : []);
-          let v: number | null = null;
-          if (props.aggregate === 'count') v = records.length;
-          else if (props.field) {
-            const nums = records.map((r) => Number(r?.[props.field as string])).filter((n) => !Number.isNaN(n));
-            if (nums.length) {
-              if (props.aggregate === 'sum') v = nums.reduce((a, b) => a + b, 0);
-              else if (props.aggregate === 'avg') v = nums.reduce((a, b) => a + b, 0) / nums.length;
-              else if (props.aggregate === 'min') v = Math.min(...nums);
-              else if (props.aggregate === 'max') v = Math.max(...nums);
-            }
-          }
-          if (!cancelled) setValue(v);
-        }
+        // ADR-0168 D5: the aggregate read is `readAggregate` (`./aggregateRead`),
+        // shared with `record:metrics`; this block only coerces its measure.
+        const v = await readAggregate(adapter, object, {
+          field: props.field,
+          function: props.aggregate,
+          filter: queryFilter,
+        });
+        if (!cancelled) setValue(typeof v === 'number' ? v : v != null ? Number(v) : null);
       } catch (e: any) {
         // The thrown message when there is one; otherwise `''` still selects
         // the error line below, which draws the translated default in its
