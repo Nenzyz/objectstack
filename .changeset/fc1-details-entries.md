@@ -18,4 +18,4 @@ A `record:details` section's `fields[]` item may now be an entry object `{ field
 - Lint: `page-field-path-invalid` (a path is exactly one hop through a single-value reference, each refusal names its segment), `page-details-entry-span-conflict` (`colSpan` beside `span`), `page-details-card-in-card` (a card-face `record:details` alone in a `page:card`).
 - New locale key `detail.noAccess` in every locale.
 
-Bare field names and every existing page are unchanged.
+Bare field names are unchanged. One existing face changes on purpose (D9): a `labelLayout: 'inline'` card now puts the label beside the value from a 12rem container, not 28rem, so a card of that layout between the two widths draws inline labels where it drew stacked ones. Metadata-protocol stays `added`: no stored key changes meaning, only the width at which an already-declared layout takes effect.
