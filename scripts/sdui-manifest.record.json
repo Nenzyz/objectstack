@@ -14,8 +14,8 @@
   "source": "built-tree",
   "generator": "scripts/gen-sdui-manifest-node.mjs",
   "generatedAt": "2026-12-17",
-  "sha256": "559bb1bb24cb29a916203e73960c65e3e15dfc1d8f9d00bbab734b7305f6bc6f",
-  "components": 106,
+  "sha256": "19a7b147502acd8e69cbbd1821c1f88691a256befba52f35680d3150340f2d67",
+  "components": 107,
   "inTree": {
     "modulesRoot": "ui/apps/console",
     "objectuiWorkspaceVersion": "18.6.0"

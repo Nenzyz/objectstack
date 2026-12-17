@@ -2100,6 +2100,18 @@
         }
       ]
     },
+    "record:metrics": {
+      "type": "record:metrics",
+      "namespace": "record",
+      "inputs": [
+        {
+          "name": "tiles",
+          "type": "array",
+          "required": true,
+          "description": "1-6 figure tiles: { label, value: { field } | { aggregate, object, field?, relationshipField, relationshipValueField?, filter? } | { daysSince }, format?, color?, icon?, description? }"
+        }
+      ]
+    },
     "record:quick_actions": {
       "type": "record:quick_actions",
       "namespace": "record",

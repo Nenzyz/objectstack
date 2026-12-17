@@ -1,0 +1,7 @@
+{
+  "file": "ui/packages/components/src/renderers/basic/aggregateRead.ts",
+  "adrs": [
+    "ADR-0168"
+  ],
+  "invariant": "The one aggregate read: `adapter.aggregate`, else a fold over `find()`; `element:number` and `record:metrics` read through it, so a tile and a page-level number agree on envelopes, measure keys and the fallback (ADR-0168 D5)."
+}

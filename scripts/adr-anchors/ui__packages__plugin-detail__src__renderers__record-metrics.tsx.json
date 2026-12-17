@@ -1,0 +1,7 @@
+{
+  "file": "ui/packages/plugin-detail/src/renderers/record-metrics.tsx",
+  "adrs": [
+    "ADR-0168"
+  ],
+  "invariant": "`record:metrics` reads one aggregate per aggregate tile, all together, through the shared `readAggregate`, scoped like any list read; a tile whose object or field the reader may not read, or whose read the server refuses, draws the refusal state, and any other failed read the error state, never 0; rows are tied by `relationshipField` = the record's `relationshipValueField` (default `id`) exactly as `record:related_list` ties them; `daysSince` is whole calendar days in the display zone and a missing date is the empty glyph (ADR-0168 D5)."
+}

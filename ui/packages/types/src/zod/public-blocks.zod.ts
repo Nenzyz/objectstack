@@ -999,12 +999,38 @@ const RECORD_HISTORY_HOST_LOADING = hostFeedSlotGuidance(
  * `record:metrics` — `ComponentPropsMap['record:metrics']` (ADR-0168 D5): a row of 1-6 figure tiles.
  * Its authored surface is the `tiles` member of `properties`, as the spec declares it.
  */
-export const RecordMetricsBlockSchema = BaseSchema.extend({
+/** ADR-0168 D5: ONE refusal string for both content channels of `record:metrics`. */
+const RECORD_METRICS_NEITHER_CHANNEL = neitherContentChannelGuidance(
+  'record:metrics',
+  'its registration (`record:metrics`, `@object-ui/plugin-detail`) hands the node to '
+    + '`RecordMetricsRenderer`, which reads the `tiles` of the `properties` bag',
+  'a row of figure tiles about the current record, one per member of `properties.tiles`',
+);
+
+const RecordMetricsBlockArm = BaseSchema.extend({
   type: z.literal('record:metrics'),
   ...NODE_ENVELOPE,
   ...flatPropRefusals('record:metrics', stripImportedDefaults(SpecRecordMetricsProps)),
   properties: propsBag('record:metrics', stripImportedDefaults(SpecRecordMetricsProps)),
+  // The renderer reads NEITHER content channel, so both are refused by name, each kept a MEMBER.
+  body: retirementTombstone(RECORD_METRICS_NEITHER_CHANNEL),
+  children: retirementTombstone(RECORD_METRICS_NEITHER_CHANNEL),
 });
+
+/** The inferred type of the `record:metrics` arm. */
+type RecordMetricsBlockArmType = typeof RecordMetricsBlockArm;
+
+/**
+ * The type of `RecordMetricsBlockSchema`, NAMED so declaration emit prints it by reference
+ * (the `RecordLineItemsBlockSchemaType` method, objectui#10872): it extends the arm's own
+ * inferred type and adds no member.
+ */
+export interface RecordMetricsBlockSchemaType extends RecordMetricsBlockArmType {
+  shape: RecordMetricsBlockArmType['shape'];
+}
+
+/** `record:metrics` — `ComponentPropsMap['record:metrics']`; see the arm's docblock above. */
+export const RecordMetricsBlockSchema: RecordMetricsBlockSchemaType = RecordMetricsBlockArm;
 
 /** `record:history` — `ComponentPropsMap['record:history']`. */
 export const RecordHistoryBlockSchema = BaseSchema.extend({

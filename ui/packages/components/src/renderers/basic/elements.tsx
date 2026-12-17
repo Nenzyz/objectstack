@@ -55,7 +55,7 @@ import { LazyIcon } from '../../lib/lazy-icon';
 import { renderInlineMarkdown } from '../../lib/inline-markdown';
 import { Button, Separator, Skeleton } from '../../ui';
 import { readProps } from './readProps';
-import { readAggregate } from './aggregateRead';
+import { readAggregate, type AggregateFn } from './aggregateRead';
 import { readActionEntryParamValues } from '../action/static-params';
 
 // ---------------------------------------------------------------------------
@@ -589,7 +589,7 @@ function ElementNumberRenderer({ schema }: { schema: any }) {
         // shared with `record:metrics`; this block only coerces its measure.
         const v = await readAggregate(adapter, object, {
           field: props.field,
-          function: props.aggregate,
+          function: props.aggregate as AggregateFn,
           filter: queryFilter,
         });
         if (!cancelled) setValue(typeof v === 'number' ? v : v != null ? Number(v) : null);
