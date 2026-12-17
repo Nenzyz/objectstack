@@ -83,6 +83,22 @@ describe('ADR-0168 D5 — record:metrics lint (AC-M6)', () => {
     expect(f[0].message).toContain('fc_fixture_nope');
   });
 
+  it('accepts an aggregate over an object a dependency package of the artifact provides (FC-FORK-FIX3)', () => {
+    const withDep = (component: unknown) =>
+      validatePageFieldBindings({
+        ...stack,
+        packages: [
+          { manifest: { objects: [{ name: 'fc_fixture_dep_touch', fields: { deal: { type: 'lookup', reference: 'fc_fixture_deal' } } }] } },
+        ],
+        pages: [{ name: 'deal_page', object: 'fc_fixture_deal', type: 'record', regions: [{ name: 'main', components: [component] }] }],
+      });
+    const tile = metrics([tileAgg({ aggregate: 'count', object: 'fc_fixture_dep_touch', relationshipField: 'deal' })]);
+    expect(only(withDep(tile), PAGE_METRICS_OBJECT_UNKNOWN)).toEqual([]);
+    // still refused when no package of the artifact provides it
+    const nope = metrics([tileAgg({ aggregate: 'count', object: 'fc_fixture_nope', relationshipField: 'deal' })]);
+    expect(only(withDep(nope), PAGE_METRICS_OBJECT_UNKNOWN)).toHaveLength(1);
+  });
+
   it('refuses an unknown field: the record\'s own, the aggregated one, a filter field and a daysSince field', () => {
     const f = only(run(metrics([
       { label: 'A', value: { field: 'nope_a' } },

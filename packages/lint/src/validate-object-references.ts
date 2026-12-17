@@ -174,7 +174,7 @@ function isInterpolated(target: string): boolean {
  * `resolvePluginOrder`'s question (ADR-0130 D5 / ADR-0116) and belongs where the
  * dependency graph lives, not in a name-resolution rule.
  */
-function artifactProvidedObjectNames(stack: AnyRec): string[] {
+export function artifactProvidedObjectNames(stack: AnyRec): string[] {
   const names: string[] = [];
   for (const entry of packagesOf(stack)) {
     const body = entry.manifest;

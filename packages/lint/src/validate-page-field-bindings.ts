@@ -158,7 +158,7 @@ export const PAGE_DETAILS_REQUIRED_WHEN_UNENFORCED = 'page-details-required-when
  * from the published JSON Schema, and an object or field name is only known to the stack).
  *
  * - `page-metrics-not-record-page` (`error`): the block on a page whose `type` is not `record`.
- * - `page-metrics-object-unknown` (`error`): an aggregate over an object the stack does not declare.
+ * - `page-metrics-object-unknown` (`error`): an aggregate over an object that neither this stack, a package of its artifact (a dependency) nor the platform provides.
  * - `page-metrics-field-unknown` (`error`): a tile, aggregate, filter or `relationshipValueField`
  *   field that its object does not declare.
  * - `page-metrics-relationship-invalid` (`error`): a `relationshipField` that is not a reference to
@@ -225,6 +225,8 @@ import { indexObjectGraph, objectsAsServed, recordsOf, resolveFieldPath, suggest
 // [#23013] The one answer to "does this field hold several values?" — the
 // predicate storage, the aggregate answer and the generator already ask.
 import { isMultiValueField } from '@objectstack/spec/data';
+import { isPlatformProvidedObjectName } from '@objectstack/spec/system';
+import { artifactProvidedObjectNames } from './validate-object-references.js';
 
 function strName(v: unknown): string | undefined {
   return typeof v === 'string' && v.length > 0 ? v : undefined;
@@ -958,6 +960,8 @@ export function checkRecordMetrics(
   pageObject: string | undefined,
   defs: ReadonlyMap<string, ReadonlyMap<string, AnyRec>>,
   where: string,
+  /** [FC-FORK-FIX3] Object names the artifact's other packages provide: not this stack's, but not unknown. */
+  providedElsewhere: ReadonlySet<string> = new Set(),
 ): PageFieldFinding[] {
   const findings: PageFieldFinding[] = [];
   const push = (rule: string, path: string, message: string, hint: string) =>
@@ -1007,8 +1011,10 @@ export function checkRecordMetrics(
     }
     const objDefs = object ? defs.get(object) : undefined;
     if (object && !objDefs) {
+      // A dependency package's or platform object: declared elsewhere, so unknowable here.
+      if (providedElsewhere.has(object) || isPlatformProvidedObjectName(object)) return;
       push(PAGE_METRICS_OBJECT_UNKNOWN, `${path}.object`, `Object "${object}" is not declared in this stack.`,
-        'Name an object this stack declares.');
+        'Name an object this stack or a package it depends on declares.');
       return;
     }
     if (!objDefs) return;
@@ -1324,6 +1330,9 @@ export function validatePageFieldBindings(stack: AnyRec): PageFieldFinding[] {
     if (name && declared) nameFields.set(name, declared);
   }
 
+  // [FC-FORK-FIX3] Objects the artifact's other (dependency) packages provide.
+  const providedElsewhere = new Set(artifactProvidedObjectNames(stack));
+
   const pages = recordsOf(stack.pages);
   for (let pi = 0; pi < pages.length; pi++) {
     const page = pages[pi];
@@ -1397,7 +1406,7 @@ export function validatePageFieldBindings(stack: AnyRec): PageFieldFinding[] {
 
       // [ADR-0168 D5] A metrics block: record pages only; its objects, fields and ties exist.
       if (type === 'record:metrics') {
-        findings.push(...checkRecordMetrics(props, base, strName(page.type), objectName, fieldDefs, where));
+        findings.push(...checkRecordMetrics(props, base, strName(page.type), objectName, fieldDefs, where, providedElsewhere));
         continue;
       }
 
