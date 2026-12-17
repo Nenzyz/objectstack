@@ -151,6 +151,26 @@ export const PAGE_DETAILS_CARD_IN_CARD = 'page-details-card-in-card';
  */
 export const PAGE_DETAILS_REQUIRED_WHEN_UNENFORCED = 'page-details-required-when-unenforced';
 
+/**
+ * [ADR-0168 D5] `record:metrics`, judged where the schema cannot (a refinement is dropped
+ * from the published JSON Schema, and an object or field name is only known to the stack).
+ *
+ * - `page-metrics-not-record-page` (`error`): the block on a page whose `type` is not `record`.
+ * - `page-metrics-object-unknown` (`error`): an aggregate over an object the stack does not declare.
+ * - `page-metrics-field-unknown` (`error`): a tile, aggregate, filter or `relationshipValueField`
+ *   field that its object does not declare.
+ * - `page-metrics-relationship-invalid` (`error`): a `relationshipField` that is not a reference to
+ *   the page object (or, with `relationshipValueField`, to the target of that parent field).
+ * - `page-metrics-aggregate-field-required` (`error`): `sum`, `avg`, `min` or `max` without `field`.
+ * - `page-metrics-too-many-tiles` (`error`): more than 6 tiles.
+ */
+export const PAGE_METRICS_NOT_RECORD_PAGE = 'page-metrics-not-record-page';
+export const PAGE_METRICS_OBJECT_UNKNOWN = 'page-metrics-object-unknown';
+export const PAGE_METRICS_FIELD_UNKNOWN = 'page-metrics-field-unknown';
+export const PAGE_METRICS_RELATIONSHIP_INVALID = 'page-metrics-relationship-invalid';
+export const PAGE_METRICS_AGGREGATE_FIELD_REQUIRED = 'page-metrics-aggregate-field-required';
+export const PAGE_METRICS_TOO_MANY_TILES = 'page-metrics-too-many-tiles';
+
 export type PageFieldSeverity = 'error' | 'warning';
 
 export interface PageFieldFinding {
@@ -914,6 +934,143 @@ export function checkRelatedListColumnPaths(
   return findings;
 }
 
+/** Reference field types a metrics `relationshipField` may be. */
+const METRICS_REFERENCE_TYPES: ReadonlySet<string> = new Set(['lookup', 'master_detail', 'user']);
+
+/**
+ * [ADR-0168 D5] Judge one `record:metrics` block: record pages only, at most 6 tiles, and each
+ * tile's object, fields and relationship against the stack's objects. Runs on unvalidated
+ * props, so any non-object member is skipped.
+ */
+export function checkRecordMetrics(
+  props: AnyRec,
+  base: string,
+  pageType: string | undefined,
+  pageObject: string | undefined,
+  defs: ReadonlyMap<string, ReadonlyMap<string, AnyRec>>,
+  where: string,
+): PageFieldFinding[] {
+  const findings: PageFieldFinding[] = [];
+  const push = (rule: string, path: string, message: string, hint: string) =>
+    findings.push({ severity: 'error', rule, where, path, message, hint });
+  if (pageType !== undefined && pageType !== 'record') {
+    push(
+      PAGE_METRICS_NOT_RECORD_PAGE,
+      base,
+      `\`record:metrics\` is a record-page block, and this page's type is "${pageType}".`,
+      'Place the block on a page with `type: \'record\'`, or use `element:number` for a figure on another page.',
+    );
+  }
+  const tiles = Array.isArray(props.tiles) ? (props.tiles as unknown[]) : [];
+  if (tiles.length > 6) {
+    push(
+      PAGE_METRICS_TOO_MANY_TILES,
+      `${base}.tiles`,
+      `${tiles.length} tiles; \`record:metrics\` draws 1 to 6.`,
+      'Keep the six figures that matter, or split the row into two blocks.',
+    );
+  }
+  const pageDefs = pageObject ? defs.get(pageObject) : undefined;
+  const hasField = (d: ReadonlyMap<string, AnyRec> | undefined, name: string) => !d || d.has(name) || SYSTEM_FIELDS.has(name);
+
+  const judgeRecordField = (name: string | undefined, path: string) => {
+    if (!name) return;
+    if (name.includes('.')) {
+      judgeReferencePath(
+        (rule, p, message, hint) => push(rule, p, message, hint),
+        pageObject, pageDefs, defs, name, path,
+      );
+      return;
+    }
+    if (!hasField(pageDefs, name)) {
+      push(PAGE_METRICS_FIELD_UNKNOWN, path, `"${name}" is not a field on object "${pageObject}".`,
+        `Name a field of "${pageObject}": ${suggestName(name, pageDefs!.keys())}`);
+    }
+  };
+
+  const judgeAggregate = (agg: AnyRec, path: string) => {
+    const object = strName(agg.object);
+    const fn = strName(agg.aggregate);
+    const field = strName(agg.field);
+    if (fn && fn !== 'count' && !field) {
+      push(PAGE_METRICS_AGGREGATE_FIELD_REQUIRED, path, `\`${fn}\` aggregates a field, and this tile names none.`,
+        'Add `field`: the field to aggregate. Only `count` needs none.');
+    }
+    const objDefs = object ? defs.get(object) : undefined;
+    if (object && !objDefs) {
+      push(PAGE_METRICS_OBJECT_UNKNOWN, `${path}.object`, `Object "${object}" is not declared in this stack.`,
+        'Name an object this stack declares.');
+      return;
+    }
+    if (!objDefs) return;
+    if (field && !hasField(objDefs, field)) {
+      push(PAGE_METRICS_FIELD_UNKNOWN, `${path}.field`, `"${field}" is not a field on object "${object}".`,
+        `Name a field of "${object}": ${suggestName(field, objDefs.keys())}`);
+    }
+    if (Array.isArray(agg.filter)) {
+      (agg.filter as unknown[]).forEach((rule, i) => {
+        const rules = isRec(rule) && Array.isArray(rule.or) ? (rule.or as unknown[]) : [rule];
+        for (const r of rules) {
+          const f = isRec(r) ? strName(r.field) : undefined;
+          if (f && !f.includes('.') && !hasField(objDefs, f)) {
+            push(PAGE_METRICS_FIELD_UNKNOWN, `${path}.filter[${i}]`, `"${f}" is not a field on object "${object}".`,
+              `Name a field of "${object}": ${suggestName(f, objDefs.keys())}`);
+          }
+        }
+      });
+    }
+    const rel = strName(agg.relationshipField);
+    const valueField = strName(agg.relationshipValueField);
+    // The object the child's reference must point at: the page object, or the parent field's target.
+    let expected = pageObject;
+    if (valueField) {
+      const parentDef = pageDefs?.get(valueField);
+      if (pageDefs && !hasField(pageDefs, valueField)) {
+        push(PAGE_METRICS_FIELD_UNKNOWN, `${path}.relationshipValueField`, `"${valueField}" is not a field on object "${pageObject}".`,
+          `Name a field of "${pageObject}": ${suggestName(valueField, pageDefs.keys())}`);
+        return;
+      }
+      const parentType = parentDef ? strName(parentDef.type) : undefined;
+      expected = parentType && METRICS_REFERENCE_TYPES.has(parentType)
+        ? (parentType === 'user' ? (strName(parentDef!.reference) ?? 'sys_user') : strName(parentDef!.reference))
+        : undefined; // a plain value (a code): nothing to compare by target
+      if (!expected) return;
+    }
+    if (rel) {
+      const relDef = objDefs.get(rel);
+      const relType = relDef ? strName(relDef.type) : undefined;
+      const target = relDef && relType && METRICS_REFERENCE_TYPES.has(relType)
+        ? (relType === 'user' ? (strName(relDef.reference) ?? 'sys_user') : strName(relDef.reference))
+        : undefined;
+      if (!relDef || !target || (expected && target !== expected)) {
+        push(
+          PAGE_METRICS_RELATIONSHIP_INVALID,
+          `${path}.relationshipField`,
+          !relDef
+            ? `"${rel}" is not a field on object "${object}".`
+            : !target
+              ? `"${rel}" on object "${object}" is not a reference field.`
+              : `"${rel}" on object "${object}" references "${target}", not "${expected}".`,
+          `\`relationshipField\` must be a reference on "${object}" to "${expected}"${valueField ? ` (the target of "${valueField}")` : ' (this record\'s object)'}.`,
+        );
+      }
+    }
+  };
+
+  tiles.forEach((tile, ti) => {
+    if (!isRec(tile) || !isRec(tile.value)) return;
+    const v = tile.value;
+    const tp = `${base}.tiles[${ti}].value`;
+    if (typeof v.field === 'string' && v.aggregate === undefined) judgeRecordField(v.field, `${tp}.field`);
+    else if (typeof v.aggregate === 'string') judgeAggregate(v, tp);
+    else if (isRec(v.daysSince)) {
+      if (typeof v.daysSince.aggregate === 'string') judgeAggregate(v.daysSince, `${tp}.daysSince`);
+      else judgeRecordField(strName(v.daysSince.field), `${tp}.daysSince.field`);
+    }
+  });
+  return findings;
+}
+
 /**
  * [ADR-0168 D1, D1b] Judge the field items of one `record:details` block: every
  * dotted name against the one-hop rule, and every entry object's span keys.
@@ -1116,6 +1273,12 @@ export function validatePageFieldBindings(stack: AnyRec): PageFieldFinding[] {
         findings.push(
           ...checkRelatedListColumnPaths(props, base, strName(dataSource?.object) ?? split.relatedObject, fieldDefs, where),
         );
+        continue;
+      }
+
+      // [ADR-0168 D5] A metrics block: record pages only; its objects, fields and ties exist.
+      if (type === 'record:metrics') {
+        findings.push(...checkRecordMetrics(props, base, strName(page.type), objectName, fieldDefs, where));
         continue;
       }
 

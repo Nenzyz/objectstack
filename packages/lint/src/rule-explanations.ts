@@ -4915,6 +4915,57 @@ const PAGE_DETAILS_REQUIRED_WHEN_UNENFORCED_EXPLANATION: RuleExplanation = {
   ],
 };
 
+const PAGE_METRICS_EXPLANATIONS: RuleExplanation[] = [
+  {
+    rule: 'page-metrics-not-record-page',
+    covers: 'why `record:metrics` belongs on a record page',
+    paragraphs: [
+      '`record:metrics` draws figures about THE record the page shows, so it needs a record to be about. On any other page type there is no record, and every tile would be empty.',
+      'Use `element:number` for a figure on a list, dashboard or app page.',
+    ],
+  },
+  {
+    rule: 'page-metrics-object-unknown',
+    covers: 'why a metrics aggregate names an object the stack declares',
+    paragraphs: [
+      'An aggregate tile counts or sums the rows of `object`. An object this stack does not declare has no rows to read, so the tile could only ever draw its error state.',
+      'Name an object this stack declares (or a package it depends on declares).',
+    ],
+  },
+  {
+    rule: 'page-metrics-field-unknown',
+    covers: 'why a metrics tile names fields its object declares',
+    paragraphs: [
+      'A tile reads a field of the record, aggregates a field of the tied rows, filters on a field of those rows, or ties them by a field of the record. A name the object does not declare reads nothing, and the tile draws no value.',
+      'Check the spelling against the object, and use `<reference>.<field>` (one hop) for a value of a referenced record.',
+    ],
+  },
+  {
+    rule: 'page-metrics-relationship-invalid',
+    covers: 'how an aggregate tile ties its rows to the record',
+    paragraphs: [
+      'Rows are tied to the record exactly as `record:related_list` ties them: `relationshipField` on `object` stores the record\'s `relationshipValueField` (default `id`). So `relationshipField` must be a reference field of `object` that points at the page object, or, when `relationshipValueField` names a reference on the page object, at the target of that field.',
+      'Name the reference field that points back at this record. A field that is not a reference, or that points elsewhere, would count nothing, or the wrong rows.',
+    ],
+  },
+  {
+    rule: 'page-metrics-aggregate-field-required',
+    covers: 'why `sum`, `avg`, `min` and `max` name a field',
+    paragraphs: [
+      'Only `count` counts rows without looking at a field. The other aggregates fold the values of `field`, so a tile that names none has nothing to fold. The schema cannot carry this rule in the published JSON Schema for `daysSince`, so it is checked here too.',
+      'Add `field` (a date field for a `daysSince` aggregate).',
+    ],
+  },
+  {
+    rule: 'page-metrics-too-many-tiles',
+    covers: 'why a metrics row holds at most six tiles',
+    paragraphs: [
+      'A row of figures is read at a glance. Past six tiles it wraps into a wall of numbers, and each tile costs one aggregate read.',
+      'Keep the six that matter, or split the figures between two blocks.',
+    ],
+  },
+];
+
 const PAGE_PATH_STAGEKEY_INVALID_EXPLANATION: RuleExplanation = {
   rule: 'page-path-stagekey-invalid',
   covers: 'which field can key a stage path over a lookup',
@@ -6591,6 +6642,7 @@ export const RULE_EXPLANATIONS: Readonly<Record<string, RuleExplanation>> = Obje
   [PAGE_FIELD_PATH_INVALID_EXPLANATION.rule]: PAGE_FIELD_PATH_INVALID_EXPLANATION,
   [PAGE_DETAILS_ENTRY_SPAN_CONFLICT_EXPLANATION.rule]: PAGE_DETAILS_ENTRY_SPAN_CONFLICT_EXPLANATION,
   [PAGE_DETAILS_CARD_IN_CARD_EXPLANATION.rule]: PAGE_DETAILS_CARD_IN_CARD_EXPLANATION,
+  ...Object.fromEntries(PAGE_METRICS_EXPLANATIONS.map((e) => [e.rule, e])),
   [PAGE_DETAILS_REQUIRED_WHEN_UNENFORCED_EXPLANATION.rule]: PAGE_DETAILS_REQUIRED_WHEN_UNENFORCED_EXPLANATION,
   [PAGE_PATH_STAGEKEY_INVALID_EXPLANATION.rule]: PAGE_PATH_STAGEKEY_INVALID_EXPLANATION,
   [PAGE_PATH_STAGES_UNKEYED_EXPLANATION.rule]: PAGE_PATH_STAGES_UNKEYED_EXPLANATION,
