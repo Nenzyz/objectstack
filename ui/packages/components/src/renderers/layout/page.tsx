@@ -33,6 +33,11 @@ import { PRINT_PAGE_ATTRIBUTE, PRINT_RUNNING_ATTRIBUTE, buildPagePrintStylesheet
 import { cn } from '../../lib/utils';
 import { PageBlockGrid } from './page-block-grid';
 import { PageDescriptionContext } from './page-description-context';
+import { PageHeaderTrailingContext } from './page-header-trailing-context';
+import { PageAsideStateContext } from './page-aside-state-context';
+import { PanelToggles, type PanelToggleItem } from '../../custom/panel-toggles';
+import { LazyIcon } from '../../lib/lazy-icon';
+import { PanelRight } from 'lucide-react';
 import { PageRegionPostureProvider, PageWidthProvider, usePageWidthStore } from './page-region-posture';
 import type { RendererHostProps } from '../../lib/renderer-host-props';
 
@@ -544,19 +549,101 @@ const HeaderSidebarMainTemplate: React.FC<{ schema: PageNodeSchema }> = ({ schem
   );
 };
 
-/** Template: profile-rail — a sticky profile rail (sidebar) beside a `main` workspace */
+/** One toggle of a `profile-rail` aside: a `page:tabs` item, or the region itself. */
+interface AsideToggle {
+  key: string;
+  label: string;
+  icon?: string;
+  components: unknown[];
+}
+
+/**
+ * ADR-0168 D6 — the toggles an `aside` offers. A single `page:tabs` child
+ * becomes one toggle per tab item (its label, its icon, its children);
+ * anything else becomes ONE toggle named after the region.
+ */
+function asideTogglesOf(aside: PageNodeRegion, language: string): AsideToggle[] {
+  const components = (aside.components || []) as any[];
+  if (components.length === 0) return [];
+  const only = components.length === 1 ? components[0] : undefined;
+  if (only && only.type === 'page:tabs') {
+    const items: any[] = only.items ?? only.properties?.items ?? [];
+    if (Array.isArray(items) && items.length > 0) {
+      return items.map((it, i) => ({
+        key: typeof it?.value === 'string' && it.value ? it.value : `tab-${i}`,
+        label: String(pickLocalized(it?.label, language) ?? '') || `Tab ${i + 1}`,
+        icon: typeof it?.icon === 'string' ? it.icon : undefined,
+        components: Array.isArray(it?.children) ? it.children : [],
+      }));
+    }
+  }
+  const name = String(aside.name ?? 'aside');
+  return [{ key: name.toLowerCase(), label: name.charAt(0).toUpperCase() + name.slice(1), components }];
+}
+
+/** Template: profile-rail — a sticky profile rail (sidebar) beside a `main` workspace, and a toggleable `aside` (ADR-0168 D6) */
 const ProfileRailTemplate: React.FC<{ schema: PageNodeSchema }> = ({ schema }) => {
   const regions = schema.regions || [];
-  if (regions.length === 0) return <FlatContent schema={schema} />;
+  const { t, language } = useObjectTranslation();
+  const host = React.useContext(PageAsideStateContext);
+  const [localChoice, setLocalChoice] = React.useState<string | null | undefined>(undefined);
+  const hostTrailing = React.useContext(PageHeaderTrailingContext);
 
   const header = findRegion(regions, 'header');
   const sidebar = findRegion(regions, 'sidebar');
   const main = findRegion(regions, 'main');
+  const aside = findRegion(regions, 'aside');
   const unplaced = getRemainingRegions(regions, PAGE_TEMPLATE_SLOTS['profile-rail']);
+
+  const asideToggles = React.useMemo(() => (aside ? asideTogglesOf(aside, language) : []), [aside, language]);
+  // Closed is the default (ADR-0168 D6); `asideDefaultOpen` opens the first
+  // tab only for a reader who has not chosen. A stored tab this page no longer
+  // has reads as closed.
+  const choice = host ? host.choice : localChoice;
+  const openKey = (() => {
+    const resolved = choice === undefined ? (schema.asideDefaultOpen === true ? asideToggles[0]?.key ?? null : null) : choice;
+    return resolved !== null && asideToggles.some((x) => x.key === resolved) ? resolved : null;
+  })();
+  const choose = React.useCallback(
+    (next: string | null) => (host ? host.onChange(next) : setLocalChoice(next)),
+    [host],
+  );
+  const toggleItems = React.useMemo<PanelToggleItem[]>(
+    () => asideToggles.map((x) => ({
+      id: x.key,
+      label: x.label,
+      icon: x.icon
+        ? (({ className }: { className?: string }) => <LazyIcon name={x.icon!} className={className} />)
+        : PanelRight,
+      pressed: openKey === x.key,
+      onPressedChange: (pressed: boolean) => choose(pressed ? x.key : null),
+    })),
+    [asideToggles, openKey, choose],
+  );
+  const toggles = toggleItems.length > 0 ? (
+    <PanelToggles
+      label={t('detail.panelToggles', { defaultValue: 'Panels' })}
+      items={toggleItems}
+      className="h-7 [&_[data-panel-toggle]]:h-7 [&_[data-panel-toggle]]:w-7"
+    />
+  ) : null;
+  const openToggle = asideToggles.find((x) => x.key === openKey);
+
+  if (regions.length === 0) return <FlatContent schema={schema} />;
 
   return (
     <div className={cn(PAGE_REGION_LAYOUT_CONTAINER_CLASS, 'flex flex-col gap-6')} data-template="profile-rail">
-      <RunningRegions header={header && <RegionContent region={header} />}>
+      <RunningRegions
+        header={header && (
+          <PageHeaderTrailingContext.Provider value={toggles ?? hostTrailing}>
+            <RegionContent region={header} />
+          </PageHeaderTrailingContext.Provider>
+        )}
+      >
+        {/* A page with no header draws the group at the end of its own row above the body. */}
+        {!header && toggles && (
+          <div className="flex justify-end" data-aside-toggle-row="">{toggles}</div>
+        )}
         <div className={PAGE_REGION_ROW_CLASS}>
           {sidebar && (
             <aside className={cn(PAGE_RAIL_SHRINK_CLASS, PAGE_STICKY_RAIL_CLASS, getSidebarWidthClass(sidebar.width as string || 'medium'))}>
@@ -567,11 +654,21 @@ const ProfileRailTemplate: React.FC<{ schema: PageNodeSchema }> = ({ schema }) =
             {main && <RegionContent region={main} />}
             <UnplacedRegionsRefusal regions={unplaced} template="profile-rail" />
           </div>
+          {/* No aside column while closed: it takes no width (ADR-0168 D6). */}
+          {aside && openToggle && (
+            <div
+              data-aside-column=""
+              className={cn(PAGE_RAIL_SHRINK_CLASS, getSidebarWidthClass((aside.width as string) || 'medium'))}
+            >
+              <RegionContent region={{ ...aside, components: openToggle.components as any }} rail />
+            </div>
+          )}
         </div>
       </RunningRegions>
     </div>
   );
 };
+
 
 /** Template: three-column — sidebar + main + aside */
 const ThreeColumnTemplate: React.FC<{ schema: PageNodeSchema }> = ({ schema }) => {

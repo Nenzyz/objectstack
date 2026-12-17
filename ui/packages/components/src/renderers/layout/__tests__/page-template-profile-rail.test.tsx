@@ -33,9 +33,17 @@ describe('profile-rail template', () => {
     expect(container.querySelector('[data-page-refusal]')).toBeNull();
   });
 
-  it('refuses an aside region by name instead of drawing it', () => {
+  it('places an aside (ADR-0168 D6): it is drawn as a toggleable column, never refused', () => {
     const { container } = renderPage({ type: 'page', template: 'profile-rail', regions: [region('main'), region('aside')] });
+    expect(container.querySelectorAll('[data-page-refusal="unplaced-region"]')).toHaveLength(0);
+    // closed by default: no column
     expect(container.querySelector('[data-region="aside"]')).toBeNull();
+    expect(container.querySelector('[data-panel-toggle]')).not.toBeNull();
+  });
+
+  it('refuses a footer region by name instead of drawing it', () => {
+    const { container } = renderPage({ type: 'page', template: 'profile-rail', regions: [region('main'), region('footer')] });
+    expect(container.querySelector('[data-region="footer"]')).toBeNull();
     expect(container.querySelectorAll('[data-page-refusal="unplaced-region"]')).toHaveLength(1);
   });
 

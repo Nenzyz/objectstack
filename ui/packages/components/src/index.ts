@@ -116,6 +116,7 @@ export { PageHeaderActions } from './renderers/layout/containers';
 // The host slot at the end of that row (objectstack#27241): the console's
 // record view puts the reader's panel switches there.
 export { PageHeaderTrailingContext } from './renderers/layout/page-header-trailing-context';
+export { PageAsideStateContext, type PageAsideState } from './renderers/layout/page-aside-state-context';
 // The phone's host slot (objectstack#27058): the console's record page hands
 // the header its bottom action bar, where the same row is drawn in its bar
 // face, and the subtitle it draws when the header declares none.
