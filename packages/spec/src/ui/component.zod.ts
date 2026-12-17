@@ -1885,6 +1885,15 @@ export const RecordRelatedListProps = strictObject({
   ]).optional().describe('Sort order for related records'),
   limit: z.number().int().positive().default(5).describe('Number of records to display initially'),
   filter: z.array(ViewFilterElementSchema).optional().describe('Additional filter criteria for related records'),
+  /**
+   * ADR-0168 D4 — related-list chrome. The three keys the inner `RelatedList`
+   * already honoured (`ui/packages/plugin-detail/src/RelatedList.tsx`); this
+   * block now publishes them. No new behaviour beyond reading no rows while a
+   * `defaultCollapsed` list stays collapsed.
+   */
+  collapsible: z.boolean().optional().describe('ADR-0168 D4. The title row folds the panel; the count stays in the title (renderer default: off).'),
+  defaultCollapsed: z.boolean().optional().describe('ADR-0168 D4. Start a `collapsible: true` list collapsed. A collapsed list does not read its rows until it is opened; the count comes from the page\'s counts as before. Consulted only when `collapsible` is on.'),
+  filterable: z.boolean().optional().describe('ADR-0168 D4. Draw the in-panel search box (the list\'s existing search semantics; renderer default: off).'),
   title: I18nLabelSchema.optional().describe('Custom title for the related list'),
   showViewAll: z.boolean().default(true).describe('Show "View All" link to see all related records'),
   actions: z.array(z.string()).optional().describe('Action IDs available for related records'),

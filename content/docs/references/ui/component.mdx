@@ -2081,6 +2081,9 @@ Sort field and direction pair
 | **sort** | `string \| { field: string; order: Enum<'asc' \| 'desc'> }[]` | optional | Sort order for related records |
 | **limit** | `integer` | optional (default: `5`) | Number of records to display initially |
 | **filter** | `({ field: string; operator: Enum<'equals' \| 'not_equals' \| 'contains' \| 'not_contains' \| 'icontains' \| …>; value?: string \| number \| boolean \| null \| (string \| number)[] } \| { or: object[] })[]` | optional | Additional filter criteria for related records |
+| **collapsible** | `boolean` | optional | ADR-0168 D4. The title row folds the panel; the count stays in the title (renderer default: off). |
+| **defaultCollapsed** | `boolean` | optional | ADR-0168 D4. Start a `collapsible: true` list collapsed. A collapsed list does not read its rows until it is opened; the count comes from the page's counts as before. Consulted only when `collapsible` is on. |
+| **filterable** | `boolean` | optional | ADR-0168 D4. Draw the in-panel search box (the list's existing search semantics; renderer default: off). |
 | **title** | `string \| Record<string, string>` | optional | Custom title for the related list |
 | **showViewAll** | `boolean` | optional (default: `true`) | Show "View All" link to see all related records |
 | **actions** | `string[]` | optional | Action IDs available for related records |

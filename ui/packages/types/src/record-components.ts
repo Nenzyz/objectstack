@@ -561,6 +561,12 @@ export interface RecordRelatedListComponentProps {
    * applies it when the node didn't pass through a zod parse).
    */
   limit?: number;
+  /** ADR-0168 D4: the title row folds the panel; the count stays in the title. */
+  collapsible?: boolean;
+  /** ADR-0168 D4: start collapsed (needs `collapsible`); a collapsed list reads no rows until opened. */
+  defaultCollapsed?: boolean;
+  /** ADR-0168 D4: draw the in-panel search box. */
+  filterable?: boolean;
   /**
    * The list's own scope: the protocol's rule array
    * (`@objectstack/spec` `RecordRelatedListProps.filter`,

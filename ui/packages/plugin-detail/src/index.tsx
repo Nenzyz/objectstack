@@ -744,6 +744,10 @@ ComponentRegistry.register('related_list', RecordRelatedListRenderer, {
     { name: 'columns', type: 'array', of: 'string', description: 'Fields to display in the related list. Optional: without it, a `dataSource` binding that names a view supplies that view\'s columns, and with neither the list derives its columns from the related object (its `highlightFields`, otherwise its listable fields). Authored columns win over both.' },
     { name: 'sort', type: 'array' },
     { name: 'limit', type: 'number', description: 'Records to display initially' },
+    // ADR-0168 D4: the chrome keys `RelatedList` always honoured, now published.
+    { name: 'collapsible', type: 'boolean', description: 'ADR-0168 D4. The title row folds the panel; the count stays in the title.' },
+    { name: 'defaultCollapsed', type: 'boolean', description: 'ADR-0168 D4. Start a `collapsible` list collapsed; a collapsed list reads no rows until it is opened.' },
+    { name: 'filterable', type: 'boolean', description: 'ADR-0168 D4. Draw the in-panel search box.' },
     // `type: 'array'` matches the spec (`RecordRelatedListProps.filter` is
     // `z.array(ViewFilterRuleSchema)`), and the description now names the MEMBER
     // shape for the reason `add`'s does: `ComponentInput` is flat, so an array

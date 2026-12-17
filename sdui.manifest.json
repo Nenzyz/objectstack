@@ -1794,6 +1794,21 @@
           "description": "Records to display initially"
         },
         {
+          "name": "collapsible",
+          "type": "boolean",
+          "description": "ADR-0168 D4. The title row folds the panel; the count stays in the title."
+        },
+        {
+          "name": "defaultCollapsed",
+          "type": "boolean",
+          "description": "ADR-0168 D4. Start a `collapsible` list collapsed; a collapsed list reads no rows until it is opened."
+        },
+        {
+          "name": "filterable",
+          "type": "boolean",
+          "description": "ADR-0168 D4. Draw the in-panel search box."
+        },
+        {
           "name": "filter",
           "type": "array",
           "of": "object",
