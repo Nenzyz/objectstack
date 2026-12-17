@@ -1341,7 +1341,17 @@ export const RecordDetailsFieldEntry = strictObject({
   readonly: z.boolean().optional().describe(
     'No inline-edit affordance on this cell, whatever the object allows.',
   ),
-}).describe('Section field entry: `{ field, label?, hideLabel?, colSpan?, span?, readonly? }` (ADR-0168 D1)');
+  // ADR-0168 D8: conditional state, evaluated in the page-component environment.
+  visibleWhen: EvaluatedExpressionInputSchema.optional().describe(
+    'Predicate (CEL) — the cell is drawn only when TRUE (ADR-0168 D8). Evaluated in the page-component environment: `record` (the page record; `record.<reference>.<field>` one hop is a contract read for a reference the page expands), `current_user`, `page.<var>`. Re-evaluated after every inline save and on every inline draft change. A predicate that cannot be evaluated SHOWS the field (ADR-0137 D3).',
+  ),
+  requiredWhen: EvaluatedExpressionInputSchema.optional().describe(
+    'Predicate (CEL) — the cell draws the required marker while TRUE and the inline save is refused, naming the field, while it is empty (ADR-0168 D8). A courtesy: the server enforces only what the object declares (a field `requiredWhen` or a validation rule); the lint warns when the object declares none. Same environment as `visibleWhen`.',
+  ),
+  readonlyWhen: EvaluatedExpressionInputSchema.optional().describe(
+    'Predicate (CEL) — no inline-edit affordance while TRUE (ADR-0168 D8). The object\'s own `readonlyWhen` still decides the write on the server. Same environment as `visibleWhen`.',
+  ),
+}).describe('Section field entry: `{ field, label?, hideLabel?, colSpan?, span?, readonly?, visibleWhen?, requiredWhen?, readonlyWhen? }` (ADR-0168 D1, D8)');
 export type RecordDetailsFieldEntry = z.input<typeof RecordDetailsFieldEntry>;
 
 export const RecordDetailsProps = strictObject({
@@ -1428,7 +1438,15 @@ export const RecordDetailsProps = strictObject({
      * renderer without a member source, which is what the previously-required
      * key guaranteed.
      */
-    fields: z.array(z.union([z.string(), RecordDetailsFieldEntry])).optional().describe('Fields rendered in this section, in order: a bare field name, or an entry object `{ field, label?, hideLabel?, colSpan?, span?, readonly? }` (ADR-0168 D1; `field` may be a one-hop reference path `<reference>.<field>`, D1b). An entry is an explicit placement the title dedupe never removes. Omit only when `group` supplies the members instead.'),
+    /**
+     * ADR-0168 D8: the whole section (heading and fields) is drawn only when the
+     * predicate holds. An ENUMERATED section only: a `{ group }` section's
+     * visibility belongs to the object's field group (`derivedKeys` below).
+     */
+    visibleWhen: EvaluatedExpressionInputSchema.optional().describe(
+      'Predicate (CEL) — the whole section, heading and fields, is drawn only when TRUE (ADR-0168 D8). Page-component environment: `record` (one hop `record.<reference>.<field>` is a contract read for a reference the page expands), `current_user`, `page.<var>`. A predicate that cannot be evaluated HIDES the section. Not allowed beside `group`: the object\'s field group owns that section\'s visibility.',
+    ),
+    fields: z.array(z.union([z.string(), RecordDetailsFieldEntry])).optional().describe('Fields rendered in this section, in order: a bare field name, or an entry object `{ field, label?, hideLabel?, colSpan?, span?, readonly?, visibleWhen?, requiredWhen?, readonlyWhen? }` (ADR-0168 D1, D8; `field` may be a one-hop reference path `<reference>.<field>`, D1b). An entry is an explicit placement the title dedupe never removes. Omit only when `group` supplies the members instead.'),
     /**
      * The three presentation keys the renderer has honoured all along,
      * declared at last (#11289, maintainer ruling 2026-08-23 — direction 1:
@@ -1594,8 +1612,8 @@ export const RecordDetailsProps = strictObject({
     // NOT in the list, deliberately: `columns`, `hideEmpty`, `showBorder`,
     // `headerColor`. Those are how THIS page lays the section out and the group
     // declares nothing about them, so there is no second source to create.
-    derivedKeys: ['name', 'label', 'icon', 'description', 'collapsible', 'defaultCollapsed'],
-  })).superRefine(sectionHeadingCountRefinement)).optional().describe('Field groups rendered as the detail body, in order. Object form: `{ name?, label?, columns?, fields, hideEmpty?, collapsible?, showBorder?, defaultCollapsed?, icon?, description?, headerColor?, count? }` — or the group-reference form `{ group, columns?, hideEmpty?, showBorder?, headerColor? }`, which inherits members and presentation from the object\'s `fieldGroups` entry (ADR-0085 §5). `count: { field }` shows how many values a multi-value field holds in the heading, through its `{{ count }}` hole.'),
+    derivedKeys: ['name', 'label', 'icon', 'description', 'collapsible', 'defaultCollapsed', 'visibleWhen'],
+  })).superRefine(sectionHeadingCountRefinement)).optional().describe('Field groups rendered as the detail body, in order. Object form: `{ name?, label?, columns?, fields, hideEmpty?, collapsible?, showBorder?, defaultCollapsed?, icon?, description?, headerColor?, count?, visibleWhen? }` — or the group-reference form `{ group, columns?, hideEmpty?, showBorder?, headerColor? }`, which inherits members and presentation from the object\'s `fieldGroups` entry (ADR-0085 §5). `count: { field }` shows how many values a multi-value field holds in the heading, through its `{{ count }}` hole.'),
   fields: z.array(z.string()).optional().describe('Explicit field list to display (optional, overrides highlightFields)'),
   /**
    * Field names to omit from the body, applied to both `fields` and every

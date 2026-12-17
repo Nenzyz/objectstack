@@ -223,6 +223,15 @@ export interface DetailViewField {
    */
   refused?: boolean;
   /**
+   * ADR-0168 D8: an entry's page-level predicates, evaluated by `DetailSection`
+   * in the page-component environment over the live (draft-merged) record.
+   * `visibleWhen` faults SHOW the cell; `requiredWhen` draws the marker and
+   * refuses the inline save while empty; `readonlyWhen` removes the affordance.
+   */
+  visibleWhen?: string | { dialect?: string; source: string };
+  requiredWhen?: string | { dialect?: string; source: string };
+  readonlyWhen?: string | { dialect?: string; source: string };
+  /**
    * Options for select/lookup fields
    */
   options?: SelectOptionMetadata[];

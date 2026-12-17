@@ -81,6 +81,9 @@ export const DetailViewFieldSchema = z.looseObject({
   spanFull: z.boolean().optional().describe('Span every column of the section (ADR-0168 D1 `span: full`)'),
   hideLabel: z.boolean().optional().describe('Draw no caption row; the caption stays the accessible name (ADR-0168 D1)'),
   labelAuthored: z.boolean().optional().describe('`label` was authored on this entry and outranks the translation bundle (ADR-0168 D1)'),
+  visibleWhen: z.union([z.string(), z.looseObject({ dialect: z.string().optional(), source: z.string() })]).optional().describe('Entry predicate: the cell is drawn only while TRUE (ADR-0168 D8)'),
+  requiredWhen: z.union([z.string(), z.looseObject({ dialect: z.string().optional(), source: z.string() })]).optional().describe('Entry predicate: required marker and inline-save refusal while TRUE (ADR-0168 D8)'),
+  readonlyWhen: z.union([z.string(), z.looseObject({ dialect: z.string().optional(), source: z.string() })]).optional().describe('Entry predicate: no inline-edit affordance while TRUE (ADR-0168 D8)'),
   refused: z.boolean().optional().describe('The reader may not read this reference-path value; the cell draws the no-access mark (ADR-0168 D1b)'),
   /**
    * The spec's AUTHORING option schema, by reference (objectui#10296, ruling F1

@@ -18,6 +18,7 @@
  */
 
 import type { ElementDataSource, EmptyState, I18nLabel, ViewFilterElement } from '@objectstack/spec/ui';
+import type { EvaluatedExpressionInput } from '@objectstack/spec/shared';
 
 /**
  * ARIA props shared across all record components.
@@ -113,6 +114,12 @@ export interface RecordDetailsFieldEntry {
   span?: 'full';
   /** No inline-edit affordance on this cell. */
   readonly?: boolean;
+  /** ADR-0168 D8: the cell is drawn only while TRUE (page-component environment; faults SHOW it). */
+  visibleWhen?: EvaluatedExpressionInput;
+  /** ADR-0168 D8: the required marker and the inline-save refusal while TRUE. */
+  requiredWhen?: EvaluatedExpressionInput;
+  /** ADR-0168 D8: no inline-edit affordance while TRUE. */
+  readonlyWhen?: EvaluatedExpressionInput;
 }
 
 /**
@@ -179,6 +186,12 @@ export interface RecordDetailsComponentProps {
      * (ADR-0168 D1).
      */
     fields?: Array<string | RecordDetailsFieldEntry>;
+    /**
+     * The whole section is drawn only while TRUE (ADR-0168 D8). Enumerated
+     * sections only; a `group` section's visibility is the field group's.
+     * A predicate that faults HIDES the section.
+     */
+    visibleWhen?: EvaluatedExpressionInput;
     /**
      * Reference a declared field GROUP instead of enumerating members
      * (`@objectstack/spec` 17.3.0, objectstack#13855, ADR-0085 §5).

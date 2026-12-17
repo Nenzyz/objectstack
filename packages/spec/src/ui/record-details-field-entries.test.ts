@@ -73,3 +73,37 @@ describe("ADR-0168 D2 / D9: emptyFields 'show' and density", () => {
     expect(Object.keys(RecordDetailsProps.parse({ inlineEdit: true }))).not.toContain('density');
   });
 });
+
+describe('ADR-0168 D8: conditional state on sections and entries', () => {
+  it('takes visibleWhen on an enumerated section', () => {
+    const r = RecordDetailsProps.safeParse({
+      sections: [{ name: 's', label: 'S', fields: ['a'], visibleWhen: "record.status == 'lost'" }],
+    });
+    expect(r.success).toBe(true);
+  });
+
+  it('refuses visibleWhen beside a group reference, naming the key (the group owns it)', () => {
+    const r = RecordDetailsProps.safeParse({
+      sections: [{ group: 'contact_info', visibleWhen: "record.status == 'lost'" }],
+    });
+    expect(r.success).toBe(false);
+    if (!r.success) expect(JSON.stringify(r.error.issues)).toMatch(/visibleWhen/);
+  });
+
+  it('takes visibleWhen, requiredWhen and readonlyWhen on an entry', () => {
+    const r = parse([
+      {
+        field: 'lost_reason',
+        visibleWhen: "record.stage.code == 'lost'",
+        requiredWhen: "record.stage.code == 'lost'",
+        readonlyWhen: "record.status == 'won'",
+      },
+    ]);
+    expect(r.success).toBe(true);
+  });
+
+  it('refuses a misspelt condition key on an entry', () => {
+    const r = parse([{ field: 'a', visibleWen: 'true' }]);
+    expect(r.success).toBe(false);
+  });
+});
