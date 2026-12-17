@@ -331,8 +331,8 @@ describe('an authored `{ group }` reference inherits the group\'s visibleWhen (o
   });
 });
 
-describe('an ENUMERATED section\'s visibleWhen is not read (objectui#11630)', () => {
-  it('a spec-refused `visibleWhen` on a hand-enumerated section gates nothing', () => {
+describe('an ENUMERATED section\'s visibleWhen is read as the page predicate (ADR-0168 D8, was refused at objectui#11630)', () => {
+  it('a `visibleWhen` on a hand-enumerated section gates it, in the page-component environment', () => {
     // The group itself declares no predicate here, so the only predicate on the
     // page is the one written on the enumerated entry — the key
     // `RecordDetailsProps.sections[]` refuses with `unrecognized_keys`.
@@ -345,6 +345,6 @@ describe('an ENUMERATED section\'s visibleWhen is not read (objectui#11630)', ()
     expect([
       detailShowsPro(undefined, BASIC, {}, enumerated),
       detailShowsPro(undefined, PRO, {}, enumerated),
-    ]).toEqual([true, true]);
+    ]).toEqual([false, true]);
   });
 });

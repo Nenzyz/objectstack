@@ -102,8 +102,10 @@ describe('the synthesized record:details body references groups (objectui#11630)
     expect(issuesOf(details.properties)).toEqual([]);
 
     // Controls: the instrument CAN refuse, and refuses for the reason named.
-    expect(issuesOf({ sections: [{ name: 'pro', label: 'Pro details', fields: ['pro_a'], visibleWhen: BARE }] }))
-      .toEqual(['unrecognized_keys @ sections.0 [visibleWhen]']);
+    expect(issuesOf({ sections: [{ name: 'pro', label: 'Pro details', fields: ['pro_a'], visibleWen: BARE }] }))
+      .toEqual(['unrecognized_keys @ sections.0 [visibleWen]']);
+    // ADR-0168 D8: an enumerated section now takes `visibleWhen`; a `{ group }` section still refuses it.
+    expect(issuesOf({ sections: [{ group: 'pro', visibleWhen: BARE }] })).toEqual(['custom @ sections.0.visibleWhen']);
     expect(issuesOf({ sections: [{ name: 'pro', label: 'Pro details', fields: [{ name: 'pro_a', label: 'Pro A' }] }] }))
       // ADR-0168 D1: an item is a bare name or an entry object, so an object
       // without `field` is refused by the union, at the same position.

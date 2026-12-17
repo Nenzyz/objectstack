@@ -1,0 +1,7 @@
+{
+  "file": "ui/packages/react/src/context/InlineEditContext.tsx",
+  "adrs": [
+    "ADR-0168"
+  ],
+  "invariant": "The inline-edit session carries pre-save checks a body registers (`registerValidator`) and runs them over the staged draft (`validate`); registration is a ref, never state, so it does not re-render the session (ADR-0168 D8)."
+}

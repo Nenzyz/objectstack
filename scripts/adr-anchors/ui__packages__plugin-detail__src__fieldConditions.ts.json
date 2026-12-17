@@ -1,0 +1,7 @@
+{
+  "file": "ui/packages/plugin-detail/src/fieldConditions.ts",
+  "adrs": [
+    "ADR-0168"
+  ],
+  "invariant": "A `record:details` cell's conditions are decided in one place over the draft-merged record: `visible` is the page entry AND the object field, `readonly` and `required` are either; faults follow ADR-0137 D3 (an entry `visibleWhen` that faults shows the cell). `requiredFieldErrors` is a courtesy that stops the inline save; the object's `requiredWhen` keeps the ADR-0113 transition gate (a stored row already in violation rests), the page's does not, and the server stays the validation authority (ADR-0168 D8, ADR-0124)."
+}

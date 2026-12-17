@@ -1,0 +1,7 @@
+{
+  "file": "ui/packages/core/src/evaluator/fieldRules.ts",
+  "adrs": [
+    "ADR-0168"
+  ],
+  "invariant": "The page-component predicate environment of `record:details` (ADR-0168 D8) is `record` as the page READ it (references stay expanded, declared columns seeded `null`, so `record.<reference>.<field>` is a one-hop contract read), plus the host scope, `current_user` and `page.<var>`; a section `visibleWhen` fails closed, an entry's three predicates fail in the ADR-0137 D3 directions. Object-level rules keep their own-columns root (`toPredicateRecord`, ADR-0160 Q1) and are not touched by this."
+}

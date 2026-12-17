@@ -3,5 +3,5 @@
   "adrs": [
     "ADR-0168"
   ],
-  "invariant": "`RecordDetailsFieldEntry` is the one shape of a `record:details` section field entry (D1); `colSpan` beside `span` is refused by the lint, not by a refinement here, because a refinement is dropped from the published JSON Schema; `emptyFields` gains 'show' (D2) and `density` has no schema default and no pixel values (D9)."
+  "invariant": "`RecordDetailsFieldEntry` is the one shape of a `record:details` section field entry (D1); `colSpan` beside `span` is refused by the lint, not by a refinement here, because a refinement is dropped from the published JSON Schema; `emptyFields` gains 'show' (D2) and `density` has no schema default and no pixel values (D9). Conditions (D8): a section takes `visibleWhen` only on the enumerated form (a `{ group }` section's visibility stays the field group's, so `derivedKeys` carries it), and an entry takes `visibleWhen`, `requiredWhen` and `readonlyWhen`, all in the page-component environment."
 }

@@ -1,0 +1,7 @@
+{
+  "file": "ui/packages/plugin-detail/src/InlineEditSaveBar.tsx",
+  "adrs": [
+    "ADR-0168"
+  ],
+  "invariant": "The bar writes nothing the body's registered checks refuse: `inline.validate(draft)` runs before the atomic write and publishes its refusals per field, where a server refusal lands (ADR-0168 D8). The bar evaluates no rule of its own; the server stays the validation authority (objectui#6868, ADR-0124)."
+}
