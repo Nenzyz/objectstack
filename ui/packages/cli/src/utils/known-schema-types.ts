@@ -401,6 +401,7 @@ export const KNOWN_SCHEMA_TYPES: readonly string[] = [
   'record:highlights',
   'record:history',
   'record:line_items',
+  'record:metrics',
   'record:path',
   'record:quick_actions',
   'record:reference_rail',

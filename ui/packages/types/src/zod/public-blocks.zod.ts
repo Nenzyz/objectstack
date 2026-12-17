@@ -208,6 +208,7 @@ import {
   RecordActivityProps as SpecRecordActivityProps,
   RecordChatterProps as SpecRecordChatterProps,
   RecordHistoryProps as SpecRecordHistoryProps,
+  RecordMetricsProps as SpecRecordMetricsProps,
   RecordQuickActionsProps as SpecRecordQuickActionsProps,
   RecordReferenceRailProps as SpecRecordReferenceRailProps,
   RecordAlertProps as SpecRecordAlertProps,
@@ -994,6 +995,17 @@ const RECORD_HISTORY_HOST_LOADING = hostFeedSlotGuidance(
   'with `entries` omitted the block manages its own loading state.',
 );
 
+/**
+ * `record:metrics` — `ComponentPropsMap['record:metrics']` (ADR-0168 D5): a row of 1-6 figure tiles.
+ * Its authored surface is the `tiles` member of `properties`, as the spec declares it.
+ */
+export const RecordMetricsBlockSchema = BaseSchema.extend({
+  type: z.literal('record:metrics'),
+  ...NODE_ENVELOPE,
+  ...flatPropRefusals('record:metrics', stripImportedDefaults(SpecRecordMetricsProps)),
+  properties: propsBag('record:metrics', stripImportedDefaults(SpecRecordMetricsProps)),
+});
+
 /** `record:history` — `ComponentPropsMap['record:history']`. */
 export const RecordHistoryBlockSchema = BaseSchema.extend({
   type: z.literal('record:history'),
@@ -1628,6 +1640,7 @@ const PublicBlockComponentSchemaInferred = z.discriminatedUnion('type', [
   RecordActivityBlockSchema,
   RecordDiscussionBlockSchema,
   RecordHistoryBlockSchema,
+  RecordMetricsBlockSchema,
   RecordQuickActionsBlockSchema,
   RecordReferenceRailBlockSchema,
   RecordAlertBlockSchema,

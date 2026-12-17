@@ -62,6 +62,7 @@ const VALID_BAG: Readonly<Record<string, Record<string, unknown>>> = {
   'record:activity': { limit: 10 },
   'record:discussion': { collapsible: true },
   'record:history': { limit: 20 },
+  'record:metrics': { tiles: [{ label: 'Amount', value: { field: 'amount' } }] },
   'record:quick_actions': { actionNames: ['edit'] },
   'record:reference_rail': { entries: [{ objectName: 'contact', relationshipField: 'account' }] },
   'record:alert': { severity: 'warning', title: 'Overdue' },

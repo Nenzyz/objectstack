@@ -526,6 +526,7 @@ export {
   RecordActivityBlockSchema,
   RecordDiscussionBlockSchema,
   RecordHistoryBlockSchema,
+  RecordMetricsBlockSchema,
   RecordQuickActionsBlockSchema,
   RecordReferenceRailBlockSchema,
   RecordAlertBlockSchema,

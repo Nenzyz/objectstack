@@ -684,6 +684,14 @@ const specCarries176Blocks = MINOR_17_6_BLOCKS.every((type) => type in Component
  */
 const MINOR_18_MAIN_BLOCKS = ['list-view'];
 
+/**
+ * ADR-0168 D5: `record:metrics`, a new record-page block. Its spec row and its
+ * registration (`plugin-detail/src/index.tsx`) arrive in the same change, so it
+ * is judged from the first day; `tiles` is its one array input (pinned below).
+ */
+const ADR_0168_BLOCKS = ['record:metrics'];
+const specCarriesAdr0168Blocks = ADR_0168_BLOCKS.every((type) => type in ComponentPropsMap);
+
 /** Does the spec this tree resolves carry the post-next.3 set? `every`, for the reason `specCarriesGaBlocks` gives. */
 const specCarries18MainBlocks = MINOR_18_MAIN_BLOCKS.every((type) => type in ComponentPropsMap);
 
@@ -696,6 +704,7 @@ const EXPECTED_COVERED = [
   ...(specCarries175LoadedBlocks ? MINOR_17_5_LOADED_BLOCKS : []),
   ...(specCarries176Blocks ? MINOR_17_6_BLOCKS : []),
   ...(specCarries18MainBlocks ? MINOR_18_MAIN_BLOCKS : []),
+  ...(specCarriesAdr0168Blocks ? ADR_0168_BLOCKS : []),
 ].sort();
 
 /**
@@ -3598,6 +3607,10 @@ const MEMBER_PINS: Record<string, MemberPin> = {
     file: 'packages/plugin-detail/src/renderers/__tests__/recordBinding.emptyState-12932.test.tsx',
     pins: 'The members of the spec\'s `EmptyStateSchema` (by reference on this block\'s row, objectstack#24266) as a BOUND record block draws them (objectui#12932), through the REAL registration and `SchemaRenderer` on an `app` page, with the key in the `properties` bag: with a `dataSource` binding whose read answers no row, `title` and `message` are drawn in the block\'s place, and a read refused as forbidden draws them too. Its controls: with no `emptyState` the block keeps its own default (nothing); a bound row draws the row; a failed read draws the error panel; an unbound block on a record page draws the page\'s record and, with no record, its own default. On `record:details` the same file pins a `title` left out (the heading reads "Record not found"), a `title` as an inline locale map (its `en` entry under the display locale) and `link` (drawn through the shared `EmptyStateLink`); `icon` reaches `resolveIcon`, the grid\'s own resolver.',
   },
+  'record:metrics.tiles': {
+    file: 'packages/plugin-detail/src/renderers/__tests__/record-metrics.adr0168.test.tsx',
+    pins: 'Members are tile objects { label, value, format?, color?, icon?, description? } read through the REAL renderer against an in-memory data door that evaluates the filter it is sent (ADR-0168 D5): the three `value` arms (a field, an aggregate tied by `relationshipField` / `relationshipValueField` plus an authored `filter`, and `daysSince`), the formats, the colour token and icon, and the refusal / error / empty states that are never drawn as 0.',
+  },
   'record:highlights.fields': {
     file: 'packages/plugin-detail/src/__tests__/recordHighlightsInputs.spec-parity.test.ts',
     pins: 'Members are objects carrying `readonly` PER ENTRY — asserted to be per-entry rather than top-level, and every spec entry key must be discoverable from the `fields` description (objectui#3407).',
@@ -4896,8 +4909,10 @@ describe('registry `inputs` vs `@objectstack/spec` ComponentPropsMap (repo-wide)
       // pin retires `record:json` and `marketplace:installed-list`, whose rows
       // stay as refusal doors and whose ledger entries now read RETIRED
       // UPSTREAM, so `ledgeredUnjudgeable` does not move. 41 + 7 + 13 = 61.
-      specCarried: 61,
-      judged: 41,
+      // 61 -> 62 on ADR-0168 D5: `record:metrics`, specced and registered together,
+      // so it is judged (41 -> 42). 42 + 7 + 13 = 62.
+      specCarried: 62,
+      judged: 42,
       registeredPropless: 7,
       ledgeredUnjudgeable: 13,
     });

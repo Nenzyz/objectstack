@@ -315,7 +315,7 @@ Every arm except the four `page:` containers (`page:card`, `page:section`, `page
 - `PageSectionBlockSchema`, `PageFooterBlockSchema`, `PageSidebarBlockSchema`
 - `RecordDetailsBlockSchema`, `RecordHighlightsBlockSchema`, `RecordRelatedListBlockSchema`
 - `RecordPathBlockSchema`, `RecordActivityBlockSchema`, `RecordDiscussionBlockSchema`
-- `RecordHistoryBlockSchema`, `RecordQuickActionsBlockSchema`, `RecordReferenceRailBlockSchema`
+- `RecordHistoryBlockSchema`, `RecordMetricsBlockSchema`, `RecordQuickActionsBlockSchema`, `RecordReferenceRailBlockSchema`
 - `RecordAlertBlockSchema`, `ElementTextBlockSchema`, `ElementNumberBlockSchema`, `ElementButtonBlockSchema`, `ElementDividerBlockSchema`
 - `ElementDefinitionListBlockSchema`, `ElementRepeaterBlockSchema`
 - `ActionButtonBlockSchema`, `ActionIconBlockSchema`, `ActionGroupBlockSchema`, `ActionMenuBlockSchema`

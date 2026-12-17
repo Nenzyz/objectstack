@@ -28,6 +28,7 @@ import { RecordChatterRenderer } from './renderers/record-chatter';
 import { RecordPathRenderer } from './renderers/record-path';
 import { RecordQuickActionsRenderer } from './renderers/record-quick-actions';
 import { RecordHistoryRenderer } from './renderers/record-history';
+import { RecordMetricsRenderer } from './renderers/record-metrics';
 import { RecordReferenceRailRenderer } from './renderers/record-reference-rail';
 import { RecordAlertRenderer } from './renderers/record-alert';
 import type { DataSource, DetailViewSchema } from '@object-ui/types';
@@ -43,6 +44,7 @@ export {
   RecordPathRenderer,
   RecordQuickActionsRenderer,
   RecordHistoryRenderer,
+  RecordMetricsRenderer,
   RecordReferenceRailRenderer,
   RecordAlertRenderer,
 };
@@ -1041,6 +1043,18 @@ ComponentRegistry.register('history', RecordHistoryRenderer, {
     { name: 'limit', type: 'number', description: 'Maximum history entries to display' },
     { name: 'emptyText', type: 'string', description: 'Copy shown when the record has no history' },
     { name: 'unknownUserText', type: 'string', description: 'Copy substituted when an entry has no resolvable actor' },
+  ],
+});
+
+// ADR-0168 D5: a row of 1-6 figure tiles about this record.
+ComponentRegistry.register('metrics', RecordMetricsRenderer, {
+  namespace: 'record',
+  skipFallback: true,
+  category: 'record',
+  label: 'Metrics',
+  icon: 'Gauge',
+  inputs: [
+    { name: 'tiles', type: 'array', required: true, description: '1-6 figure tiles: { label, value: { field } | { aggregate, object, field?, relationshipField, relationshipValueField?, filter? } | { daysSince }, format?, color?, icon?, description? }' },
   ],
 });
 
