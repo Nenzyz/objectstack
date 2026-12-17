@@ -139,3 +139,13 @@ export function resolveDataLocale(
   if (base !== undefined && fold(hit) === fold(base)) return undefined;
   return hit;
 }
+
+/**
+ * The operation-private context key the engine's own pre-write reads carry to
+ * ask for BASE values (ADR-0169 D3, AC-F9): a read a write is computed from
+ * must be in the write's language, or a served translation would be written
+ * back into the column. The `RAW_FILE_VALUES_CONTEXT_KEY` pattern: a spec
+ * constant, because the engine that honours it and the paths that send it must
+ * agree on the exact string.
+ */
+export const RECORD_BASE_VALUES_CONTEXT_KEY = '__recordBaseValues' as const;

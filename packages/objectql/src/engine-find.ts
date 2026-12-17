@@ -52,6 +52,7 @@ import {
   withoutFormulaWidening, writeFailureLogMeta,
 } from './engine-top-level.js';
 import type { EngineReadOptions, OperationContext } from './engine-top-level.js';
+import { overlayRecordTranslations, projectionNeedsRecordId } from './record-translation.js';
 import type { ObjectQL } from './engine.js';
 
 /**
@@ -483,7 +484,14 @@ export class FindFacet {
     if (_findProjection.projected) ast.fields = _findProjection.projected;
     // [#22300] The columns that widening added, cut back off the answer at the
     // `return` — see `withoutFormulaWidening`.
-    const _findWidened = _findProjection.widened ? new Set(_findProjection.widened) : undefined;
+    let _findWidened = _findProjection.widened ? new Set(_findProjection.widened) : undefined;
+    // [ADR-0169 D3] The overlay keys on the record id: a projection that names a
+    // translatable field without `id` carries it for the overlay and cuts it back
+    // off the answer, as the formula widening is.
+    if (projectionNeedsRecordId(_findSchema, ast.fields)) {
+      ast.fields = [...(ast.fields as string[]), 'id'];
+      (_findWidened ??= new Set<string>()).add('id');
+    }
 
     // Drop any requested PLAIN field that doesn't exist on the schema.
     // Without this, drivers (notably SqlDriver) emit `SELECT unknown_col
@@ -580,6 +588,12 @@ export class FindFacet {
             // formula and FLS-refused columns stay absent; see
             // `selectedStoredColumns`.
             result = rowsWithSelectedColumnsAnswered(result, selectedStoredColumns(_findSchema, driverAst?.fields));
+            // [ADR-0169 D3] The reader's locale, on the declared record, before
+            // formulas, `expand`, file references and `afterFind` read it.
+            await overlayRecordTranslations({
+              driverOf: (o) => this.getDriver(o), object, schema: _findSchema, rows: result,
+              context: opCtx.context, i18n: this.facade.recordDataLocales,
+            });
           }
 
           // Post-process: evaluate formula virtual fields against the raw rows.
@@ -803,7 +817,12 @@ export class FindFacet {
     const _findOneProjection = withFileOwnerKey(_findOneSchema, ast.fields, _findOneFormula);
     if (_findOneProjection.projected) ast.fields = _findOneProjection.projected;
     // [#22300] Same as `find`: what the widening added is cut at the `return`.
-    const _findOneWidened = _findOneProjection.widened ? new Set(_findOneProjection.widened) : undefined;
+    let _findOneWidened = _findOneProjection.widened ? new Set(_findOneProjection.widened) : undefined;
+    // [ADR-0169 D3] Same as `find`: the overlay's record id is read, then cut off.
+    if (projectionNeedsRecordId(_findOneSchema, ast.fields)) {
+      ast.fields = [...(ast.fields as string[]), 'id'];
+      (_findOneWidened ??= new Set<string>()).add('id');
+    }
 
     // Drop unknown PLAIN fields — see the equivalent block in `find()` for
     // the rationale, and for why this tolerance is plain-columns-only ([#7589]
@@ -858,6 +877,13 @@ export class FindFacet {
       result = withDeclaredColumnsOnly(result, declaredColumnSet(_findOneSchema));
       // [#29408] Same answer on the selected stored columns as `find`.
       result = withSelectedColumnsAnswered(result, selectedStoredColumns(_findOneSchema, driverAst?.fields));
+      // [ADR-0169 D3] The reader's locale, as in `find`, before formulas and `expand`.
+      if (result != null) {
+        await overlayRecordTranslations({
+          driverOf: (o) => this.getDriver(o), object: objectName, schema: _findOneSchema, rows: [result],
+          context: opCtx.context, i18n: this.facade.recordDataLocales,
+        });
+      }
 
       // Post-process: evaluate formula virtual fields against the raw row
       // ([#20082] with the caller's permission map when a formula calls `can`).

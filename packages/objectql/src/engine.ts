@@ -2,6 +2,7 @@
 
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { QueryAST, QueryInput, HookContext, ServiceObject } from '@objectstack/spec/data';
+import type { DataLocaleConfig } from '@objectstack/spec/data';
 // [commit 74155c735] The defaulting node schema `fillQueryAstDefaults` runs author input
 // through — the declared `.default()` stays in `packages/spec`, the engine
 // only invokes it.
@@ -544,6 +545,28 @@ export class ObjectQL implements IObjectQLEngine {
   residualOwnerSource(ownerId: string): 'code' | 'marketplace' | undefined {
     // [#29986 codemod] The body moved to `engine-hooks-and-functions.ts` (see `HooksAndFunctionsHost`).
     return HooksAndFunctionsFacet.residualOwnerSource.call(hooksAndFunctionsHost.of(this), ownerId);
+  }
+
+  // [ADR-0169 O1] The stack's declared `i18n`, as far as record data is
+  // concerned: the base data locale (`sourceLocale`, else `defaultLocale`) and
+  // the supported locales. Set once by the host that composes the stack
+  // (AppPlugin) through {@link setRecordDataLocales}; absent, every
+  // `translatable` field reads and writes its column.
+  private _recordDataLocales: DataLocaleConfig | undefined;
+
+  /**
+   * [ADR-0169 D2/D3, O1] Tell the engine which locales a `translatable` field
+   * holds. `defaultLocale` / `sourceLocale` name the base data locale (the
+   * language the column holds); `supportedLocales` bounds the translations.
+   * A later call replaces the earlier one.
+   */
+  setRecordDataLocales(i18n: DataLocaleConfig | undefined): void {
+    this._recordDataLocales = i18n;
+  }
+
+  /** The declared locales of record data, or `undefined` when none were set (ADR-0169 O1). */
+  get recordDataLocales(): DataLocaleConfig | undefined {
+    return this._recordDataLocales;
   }
 
   // Datasource definitions by name (ADR-0015): carries schemaMode +
