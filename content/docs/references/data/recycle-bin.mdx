@@ -60,7 +60,7 @@ One recycle-bin entry: one delete operation
 
 | Property | Type | Required | Description |
 | :--- | :--- | :--- | :--- |
-| **rows** | `{ object: string; id: string; values: Record<string, any> }[]` | ✅ | The removed rows, the master first, then its details in cascade order |
+| **rows** | `{ object: string; id: string; values: Record<string, any>; translations?: object[] }[]` | ✅ | The removed rows, the master first, then its details in cascade order |
 | **clearedReferences** | `{ object: string; id: string; field: string; value: string }[]` | ✅ | The set_null references the delete cleared |
 
 
@@ -92,7 +92,7 @@ The cascade set a recycle-bin entry holds
 
 | Property | Type | Required | Description |
 | :--- | :--- | :--- | :--- |
-| **rows** | `{ object: string; id: string; values: Record<string, any> }[]` | ✅ | The removed rows, the master first, then its details in cascade order |
+| **rows** | `{ object: string; id: string; values: Record<string, any>; translations?: object[] }[]` | ✅ | The removed rows, the master first, then its details in cascade order |
 | **clearedReferences** | `{ object: string; id: string; field: string; value: string }[]` | ✅ | The set_null references the delete cleared |
 
 ### Nested Shape: `RecycleBinSnapshot.rows[number]`
@@ -104,6 +104,7 @@ One snapshotted row of a recycle-bin entry
 | **object** | `string` | ✅ | Object name of the deleted row |
 | **id** | `string` | ✅ | The row id, restored unchanged |
 | **values** | `Record<string, any>` | ✅ | The row as it stood at delete time, secret-channel refs left out |
+| **translations** | `{ field: string; locale: string; value: string }[]` | optional | The row's per-locale values of translatable fields, kept with it so a restore brings them back (ADR-0169 D2) |
 
 ### Nested Shape: `RecycleBinSnapshot.clearedReferences[number]`
 
@@ -130,6 +131,15 @@ One snapshotted row of a recycle-bin entry
 | **object** | `string` | ✅ | Object name of the deleted row |
 | **id** | `string` | ✅ | The row id, restored unchanged |
 | **values** | `Record<string, any>` | ✅ | The row as it stood at delete time, secret-channel refs left out |
+| **translations** | `{ field: string; locale: string; value: string }[]` | optional | The row's per-locale values of translatable fields, kept with it so a restore brings them back (ADR-0169 D2) |
+
+### Nested Shape: `RecycleBinSnapshotRow.translations[number]`
+
+| Property | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| **field** | `string` | ✅ | The translatable field |
+| **locale** | `string` | ✅ | The locale of the value |
+| **value** | `string` | ✅ | The translated value |
 
 
 ---

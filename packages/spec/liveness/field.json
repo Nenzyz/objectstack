@@ -423,6 +423,11 @@
       "evidence": "packages/spec/src/data/search-fields.ts (admittedBySearchableFlag, the auto branch of resolveSearchFieldResolution); read by packages/objectql/src/search-filter.ts (the search expansion), packages/metadata-protocol/src/protocol-query-validation.ts (the $searchFields ingress allow-list) and packages/lint/src/validate-searchable-fields.ts",
       "note": "Honoured since #29008 (ruling record 6573569376, letter A): with no object searchableFields, a field marked searchable: true joins the search set whatever its type, except secret / password / vector and a virtual formula field; a declared searchableFields stays the whole set and the flag is not read there. The row's earlier evidence, ui/packages/plugin-dashboard/src/WidgetConfigPanel.tsx, reads a dashboard WIDGET's searchable option, not this field key: before #29008 nothing read FieldSchema.searchable, as the card measured."
     },
+    "translatable": {
+      "status": "live",
+      "evidence": "packages/objectql/src/record-translation.ts (translatableFieldNames, the read overlay and the write plan), read by packages/objectql/src/engine-find.ts (find and findOne), engine-insert.ts, engine-update.ts, engine-delete-and-aggregate.ts and recycle-bin/capture.ts",
+      "note": "ADR-0169 D1-D4: a text or textarea field with translatable: true keeps the base data locale in its column and its other supported locales in sys_record_translation; every read serves the reader's locale and a write in a translated locale writes that locale's translation. The author lint of the key (type, unique, seed externalId, formula, internal) lands with the second slice."
+    },
     "externalId": {
       "status": "dead",
       "verifiedAt": "2026-10-27",

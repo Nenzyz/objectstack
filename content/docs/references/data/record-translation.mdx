@@ -1,0 +1,51 @@
+---
+title: Record Translation — Data Protocol reference
+navTitle: Record Translation
+description: "Record Translation schemas of the ObjectStack Data Protocol: RecordTranslationEntry and 1 more — each property with its type, default and a TypeScript example."
+---
+
+{/* ⚠️  AUTO-GENERATED — DO NOT EDIT. Run build-docs.ts to regenerate. Hand-written docs live in the module folders under content/docs/. */}
+
+<Callout type="info">
+**Source:** `packages/spec/src/data/record-translation.zod.ts`
+</Callout>
+
+## TypeScript Usage
+
+```typescript
+import { RecordTranslationEntrySchema, RecordTranslationsMapSchema } from '@objectstack/spec/data';
+import type { RecordTranslationEntry, RecordTranslationsMap } from '@objectstack/spec/data';
+
+// Validate data
+const result = RecordTranslationEntrySchema.parse(data);
+```
+
+---
+
+## RecordTranslationEntry
+
+One translation of one field of one record
+
+### Properties
+
+| Property | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| **id** | `string` | optional | Row id |
+| **object_name** | `string` | ✅ | The object the record belongs to |
+| **record_id** | `string` | ✅ | The record the translation belongs to |
+| **field_name** | `string` | ✅ | The translatable field |
+| **locale** | `string` | ✅ | The locale of the value |
+| **value** | `string` | ✅ | The translated value |
+
+
+---
+
+## RecordTranslationsMap
+
+Per-field, per-locale values of translatable fields
+
+**Type:** `Record<string, Record<string, string | null>>`
+
+
+---
+
