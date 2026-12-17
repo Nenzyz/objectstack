@@ -4871,7 +4871,7 @@ const PAGE_SECTION_COUNT_NOT_MULTI_VALUE_EXPLANATION: RuleExplanation = {
 
 const PAGE_FIELD_PATH_INVALID_EXPLANATION: RuleExplanation = {
   rule: 'page-field-path-invalid',
-  covers: 'which `<reference>.<field>` paths a record page can read',
+  covers: 'which one-hop reference paths a record page can read',
   paragraphs: [
     'A `record:details` field may be a one-hop path `<reference>.<field>`: a single-value `lookup`, `master_detail` ' +
       'or `user` field of the bound object, then a field of the object it references. The value is read from the ' +
@@ -4894,7 +4894,7 @@ const PAGE_DETAILS_ENTRY_SPAN_CONFLICT_EXPLANATION: RuleExplanation = {
 
 const PAGE_DETAILS_PROFILE_INVALID_EXPLANATION: RuleExplanation = {
   rule: 'page-details-profile-invalid',
-  covers: 'why a details profile entry sits on a reference or the title field',
+  covers: 'where a details profile entry may sit',
   paragraphs: [
     'A `record:details` entry with `display: \'profile\'` draws a compact profile: an image, the record\'s name and a subtitle line. ' +
       'It profiles one record, so its `field` is a single-value reference (lookup, master_detail or user) or the object\'s title field (`nameField`), whose profile is the page\'s own record.',
@@ -4904,7 +4904,7 @@ const PAGE_DETAILS_PROFILE_INVALID_EXPLANATION: RuleExplanation = {
 
 const PAGE_DETAILS_SUBTITLE_INVALID_EXPLANATION: RuleExplanation = {
   rule: 'page-details-subtitle-invalid',
-  covers: 'why profile subtitle fields are plain field names beside display profile',
+  covers: 'why subtitle fields need a profile entry and plain names',
   paragraphs: [
     '`subtitleFields` lists up to three fields of the profiled object, drawn in one muted line under the name. ' +
       'They are plain field names of that object (the reference\'s target, or the page\'s own object for a title-field profile), never paths, and they only mean something beside `display: \'profile\'`.',
