@@ -32,6 +32,7 @@ import {
   useInlineEdit,
   usePrintPage,
   usePredicateScope,
+  usePageVariables,
 } from '@object-ui/react';
 import { resolveFieldAffordance, isDeadlineSettled } from '@object-ui/core';
 import { withHomeAmountSource } from '@object-ui/i18n';
@@ -46,6 +47,8 @@ import {
   coerceToSafeValue,
   FormulaCellRenderer,
   FormulaField,
+  RECORD_BEING_EDITED_KEY,
+  withRecordBeingEdited,
   TextAreaField,
   TextCellRenderer,
   TextField,
@@ -56,6 +59,7 @@ import { useDetailTranslation } from './useDetailTranslation';
 import { useSafeFieldLabel } from '@object-ui/react';
 import { NON_EDITABLE_SYSTEM_FIELDS } from './systemFields';
 import { InlineFieldInput } from './InlineFieldInput';
+import { resolveCellConditions } from './fieldConditions';
 import { headerColorClass } from './headerColor';
 import { DetailsColumnCapContext, framelessSectionColumns, useDefaultRecordPage } from './defaultRecordPage';
 import { resolveSectionFace } from './sectionFace';
@@ -190,6 +194,23 @@ export interface DetailSectionProps {
   density?: 'comfortable' | 'compact';
 }
 
+/**
+ * ADR-0168 D8: the record form's statement that a lookup is drawn for ONE record
+ * being edited, which is what lets its `{ $record }` filter comparands resolve
+ * (`withRecordBeingEdited`). Inline edit on a record page is such a host. The
+ * stamp is issued once per object field and reused, so the widget's memos see a
+ * stable identity across renders. A field whose filters read no record gets none.
+ */
+const recordBeingEditedStamps = new WeakMap<object, unknown>();
+function recordBeingEditedStampOf(objectDefField: any, objectFields: Record<string, unknown> | undefined): unknown {
+  if (!objectDefField || typeof objectDefField !== 'object' || !Array.isArray(objectDefField.lookupFilters)) return undefined;
+  if (recordBeingEditedStamps.has(objectDefField)) return recordBeingEditedStamps.get(objectDefField);
+  const stamped = withRecordBeingEdited(objectDefField, objectFields) as Record<string, unknown>;
+  const stamp = stamped === objectDefField ? undefined : stamped[RECORD_BEING_EDITED_KEY];
+  recordBeingEditedStamps.set(objectDefField, stamp);
+  return stamp;
+}
+
 export const DetailSection: React.FC<DetailSectionProps> = ({
   section,
   data,
@@ -271,6 +292,8 @@ export const DetailSection: React.FC<DetailSectionProps> = ({
    * beside this record (objectui#11815) — the scope the grid reads too.
    */
   const predicateScope = usePredicateScope();
+  // ADR-0168 D8: the page variables a page predicate reads as `page.<var>`.
+  const pageVariables = usePageVariables().variables;
 
   /**
    * What the copy affordance WRITES (objectui#8395).
@@ -385,8 +408,25 @@ export const DetailSection: React.FC<DetailSectionProps> = ({
   // missing. The AUTHORED all-empty hide below is not gated: it is what the
   // section declares, and it leaves no control behind.
   const isMobile = useIsMobile();
+  // ADR-0168 D8: conditional cell state. A cell that declares no rule (no entry
+  // predicate, no object `visibleWhen` / `readonlyWhen` / `requiredWhen`) is not
+  // in the map and is drawn exactly as before; a cell the rules hide leaves the
+  // section here, so no emptiness fold or column count ever sees it.
+  const cellRules = React.useMemo(
+    () => resolveCellConditions(
+      section.fields as unknown as Array<Record<string, unknown>>,
+      { data, objectSchema, predicateScope, pageVariables, where: `object '${objectName ?? ''}'` },
+      isEditing,
+    ),
+    [section.fields, data, objectSchema, predicateScope, pageVariables, objectName, isEditing],
+  );
+  const ruledFields = React.useMemo(
+    () => (cellRules.size === 0 ? section.fields : section.fields.filter((f) => cellRules.get(f.name)?.visible !== false)),
+    [section.fields, cellRules],
+  );
+  const ruledSection = ruledFields === section.fields ? section : { ...section, fields: ruledFields };
   const { emptyCount, filledCount, shouldAutoHide: shouldAutoHideEmpty, hideSection: hideAllEmptySection, foldSection: foldAllEmptySection, alwaysHide } =
-    sectionEmptyFold(section, data, { isEditing, isPrintPage, isMobile, mode: emptyFields });
+    sectionEmptyFold(ruledSection, data, { isEditing, isPrintPage, isMobile, mode: emptyFields });
 
   // The authored `record:details` section key, restored under objectui#8603
   // (director seat batch #137 item 3, maintainer 2026-09-15) after
@@ -448,8 +488,8 @@ export const DetailSection: React.FC<DetailSectionProps> = ({
   // all-empty section is folded, or when one is hiding itself (its early
   // return is below every hook).
   const visibleFields = hideEmptyEffective
-    ? section.fields.filter((field) => !isEmptyValue(field))
-    : section.fields;
+    ? ruledFields.filter((field) => !isEmptyValue(field))
+    : ruledFields;
 
   // Apply auto-layout: infer columns and auto-span wide fields
   const { fields: layoutFields, columns: rawColumns } = applyDetailAutoLayout(
@@ -499,6 +539,8 @@ export const DetailSection: React.FC<DetailSectionProps> = ({
       objectSchema?.fields,
       field.name,
     );
+    const beingEdited = recordBeingEditedStampOf(objectDefField, objectSchema?.fields);
+    if (beingEdited) enrichedField[RECORD_BEING_EDITED_KEY] = beingEdited;
     if (objectName && Array.isArray(enrichedField.options) && enrichedField.options.length > 0) {
       enrichedField.options = translateOptions(objectName, field.name, enrichedField.options as any);
     }
@@ -522,7 +564,8 @@ export const DetailSection: React.FC<DetailSectionProps> = ({
     // framework flags `readonly:true` even when the view schema doesn't). And
     // never offer inline edit on immutable audit/identity fields by name
     // (created_at / id / …), in case a schema surfaces one as a section row.
-    const isReadonly = field.readonly === true || objectDefField?.readonly === true;
+    const cellState = cellRules.get(field.name);
+    const isReadonly = field.readonly === true || objectDefField?.readonly === true || cellState?.readonly === true;
     const isSystemField = NON_EDITABLE_SYSTEM_FIELDS.has(field.name);
     // Types the fields package excludes from in-place editing — the SAME
     // alias-aware contract the grid consults, not a second list (objectui#4221).
@@ -807,6 +850,9 @@ export const DetailSection: React.FC<DetailSectionProps> = ({
     // cell's accessible name. Inline-edit mode draws it (an input needs a
     // visible label).
     const captionHidden = field.hideLabel === true && !(isEditing && fieldEditable);
+    // ADR-0168 D8: the required marker follows the conditions on the live record.
+    // A readonly cell cannot be filled in, so it carries none.
+    const showRequiredMark = cellState?.required === true && !isReadonly;
     return (
       <div
         key={field.name}
@@ -814,6 +860,7 @@ export const DetailSection: React.FC<DetailSectionProps> = ({
         // carries no marker, so its DOM is byte for byte what it was.
         {...(field.entry ? { 'data-detail-entry': field.name } : {})}
         {...(captionHidden ? { role: 'group', 'aria-label': fieldLabelText } : {})}
+        {...(showRequiredMark ? { 'data-required': 'true' } : {})}
         className={cn(
           inlineLabels && !captionHidden
             // ADR-0168 D9: the label column starts at a container width the
@@ -834,6 +881,9 @@ export const DetailSection: React.FC<DetailSectionProps> = ({
             title={inlineLabels ? fieldLabelText : undefined}
           >
             {fieldLabelText}
+            {showRequiredMark && (
+              <span aria-hidden="true" className="ml-0.5 text-destructive">*</span>
+            )}
           </div>
         )}
         {isEditing && fieldEditable ? (
@@ -851,6 +901,11 @@ export const DetailSection: React.FC<DetailSectionProps> = ({
               // inline draft, so a parent edited in this session re-scopes the
               // child before anything is saved.
               dependentValues={data}
+              // ADR-0168 D8: a pick fills the declared `lookupAutofill` targets, each
+              // through the same draft path a typed value takes.
+              onAutofill={(patch) => {
+                for (const [target, v] of Object.entries(patch)) onFieldChange?.(target, v);
+              }}
             />
             {/* The SERVER's reason for refusing this field, in place
                 (objectui#6868). Published by `<InlineEditSaveBar>` onto the
@@ -995,7 +1050,7 @@ export const DetailSection: React.FC<DetailSectionProps> = ({
   // its sections flip from empty to populated. Keeping the guard below all
   // hooks makes the hook count invariant. A FOLDED all-empty section is not
   // hidden: it draws its heading and the fold row (objectui#13386).
-  if (visibleFields.length === 0 && emptyCount === section.fields.length && !foldAllEmptySection) return null;
+  if (visibleFields.length === 0 && emptyCount === ruledFields.length && !foldAllEmptySection) return null;
 
   const renderedFields = visibleCount !== undefined
     ? layoutFields.slice(0, visibleCount)

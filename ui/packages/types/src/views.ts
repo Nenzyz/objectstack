@@ -361,6 +361,13 @@ export interface DetailViewSection {
    */
   visible?: boolean | string;
   /**
+   * ADR-0168 D8: a `record:details` ENUMERATED section's page predicate. The
+   * section (heading and fields) is drawn only while TRUE, evaluated by
+   * `DetailView` over the live (draft-merged) record in the page-component
+   * environment; a predicate that faults HIDES the section.
+   */
+  visibleWhen?: string | { dialect?: string; source: string };
+  /**
    * Show border around section
    * @default true
    */

@@ -281,6 +281,8 @@ export const ENRICHED_FIELD_METADATA_KEYS = [
   'lookupColumns',
   'lookupPageSize',
   'lookupFilters',
+  // ADR-0168 D8: inline edit applies the declared autofill pairs as the record form does.
+  'lookupAutofill',
   'picker',
   'subtitle',
   'avatar_field',

@@ -574,3 +574,91 @@ export function requiredWhenRestsOnStoredRecord(
   if (!isMissingForRequired(stored[name])) return false;
   return evalFieldPredicate(pred, stored, false, stored, scope, { warn: false });
 }
+
+/* ───────────────────────── ADR-0168 D8: page-environment binding ───────────────────────── */
+
+/**
+ * The record a `record:details` PAGE predicate (a section's or an entry's
+ * `visibleWhen`, an entry's `requiredWhen` / `readonlyWhen`) reads as `record`
+ * (ADR-0168 D8).
+ *
+ * Unlike the object-level root (`toPredicateRecord`: references collapsed to
+ * their stored key, own columns only, ADR-0160 Q1), the page-component
+ * environment sees the record the page READ, expanded: `record.stage.code` is a
+ * contract read of one hop for a single-value reference the page expands. Every
+ * declared field is seeded `null` first, so a predicate naming a declared column
+ * the read did not return compares against `null` instead of faulting; a key the
+ * object does not declare stays absent and faults, which is what the fault
+ * directions below rest on.
+ */
+export function pageConditionRecord(
+  data: Record<string, unknown> | null | undefined,
+  objectFields: Record<string, unknown> | undefined,
+): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  if (objectFields && typeof objectFields === 'object' && !Array.isArray(objectFields)) {
+    for (const name of Object.keys(objectFields)) out[name] = null;
+  }
+  for (const key of Object.keys(data ?? {})) {
+    const v = (data as Record<string, unknown>)[key];
+    if (v !== undefined) out[key] = v;
+  }
+  return out;
+}
+
+/**
+ * The roots beside `record` a page predicate binds (ADR-0168 D8): the host's
+ * predicate scope, `current_user` (alias of `user`) and `page.<var>`, the three
+ * `buildNodeEvaluationScope` binds on a page node. `record` is NOT in it: it
+ * travels as the evaluator's own `record` argument.
+ */
+export function pageConditionScope(
+  predicateScope: Record<string, unknown> | undefined,
+  pageVariables: unknown,
+): Record<string, unknown> {
+  return {
+    ...(predicateScope ?? {}),
+    current_user: predicateScope?.user,
+    page: pageVariables,
+  };
+}
+
+/**
+ * Does a section's page `visibleWhen` admit it? FAIL-CLOSED: a predicate that
+ * cannot be evaluated withholds the section, as a page component's does and as
+ * an object field group's does (ADR-0168 D8).
+ */
+export function evalPageSectionVisible(
+  visibleWhen: FieldRulePredicate | undefined | null,
+  record: Record<string, unknown>,
+  scope: Record<string, unknown>,
+  where: string,
+): boolean {
+  if (visibleWhen == null) return true;
+  return evalFieldPredicate(visibleWhen, record, false, record, scope, {
+    context: `visibleWhen of ${where} — fail-closed, the section is hidden`,
+  });
+}
+
+/**
+ * The page-level state of one `record:details` entry (ADR-0168 D8). Fault
+ * directions are the field rules' (ADR-0137 D3): `visibleWhen` that faults SHOWS
+ * the field; `readonlyWhen` and `requiredWhen` that fault leave it editable and
+ * optional.
+ */
+export function resolvePageEntryState(
+  rules: { visibleWhen?: FieldRulePredicate; readonlyWhen?: FieldRulePredicate; requiredWhen?: FieldRulePredicate },
+  record: Record<string, unknown>,
+  scope: Record<string, unknown>,
+  where: string,
+): { visible: boolean; readonly: boolean; required: boolean } {
+  const ask = (rule: keyof typeof rules, fallback: boolean, absent: boolean): boolean =>
+    rules[rule] != null
+      ? evalFieldPredicate(rules[rule], record, fallback, record, scope, { context: `${rule} of ${where}` })
+      : absent;
+  return {
+    visible: ask('visibleWhen', VISIBLE_WHEN_FAULTED, VISIBLE_WHEN_ABSENT),
+    readonly: ask('readonlyWhen', READONLY_WHEN_FAULTED, READONLY_WHEN_ABSENT),
+    required: ask('requiredWhen', REQUIRED_WHEN_FAULTED, REQUIRED_WHEN_ABSENT),
+  };
+}

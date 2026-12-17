@@ -115,6 +115,7 @@ export const DetailViewSectionSchema = z.looseObject({
   defaultCollapsed: z.boolean().optional().describe('Default collapsed state'),
   columns: z.number().optional().describe('Grid columns for field layout'),
   visible: z.union([z.boolean(), z.string()]).optional().describe('Section visibility condition'),
+  visibleWhen: z.union([z.string(), z.looseObject({ dialect: z.string().optional(), source: z.string() })]).optional().describe('Section page predicate: the section is drawn only while TRUE; a fault hides it (ADR-0168 D8)'),
   showBorder: z.boolean().optional().describe('Show border around section'),
   // Mirrors `DetailViewSection.hideEmpty`, restored under objectui#8603
   // (director seat batch #137 item 3, maintainer 2026-09-15) after

@@ -57,15 +57,25 @@ export const fcDealSchema = {
   fields: {
     name: { type: 'text', label: 'Name' },
     customer: { type: 'lookup', label: 'Customer', reference: 'fc_fixture_customer' },
-    contact: { type: 'lookup', label: 'Contact', reference: 'fc_fixture_person' },
+    // ADR-0168 D8 (AC-C6): the contact is offered only from the deal's customer,
+    // and picking one fills the customer back.
+    contact: {
+      type: 'lookup',
+      label: 'Contact',
+      reference: 'fc_fixture_person',
+      lookupFilters: [{ field: 'customer', operator: 'eq', value: { $record: 'customer' } }],
+      lookupAutofill: [{ target: 'customer', source: 'customer' }],
+    },
     stage: { type: 'lookup', label: 'Stage', reference: 'fc_fixture_stage' },
     status: {
       type: 'select',
       label: 'Status',
       options: [{ value: 'open', label: 'Open' }, { value: 'won', label: 'Won' }, { value: 'lost', label: 'Lost' }],
     },
-    lost_reason: { type: 'text', label: 'Lost reason' },
-    amount: { type: 'currency', label: 'Amount', currency: 'USD' },
+    // ADR-0168 D8 (AC-C3, AC-C5): the object's own rules, which a page `requiredWhen`
+    // must agree with, and which inline edit honours.
+    lost_reason: { type: 'text', label: 'Lost reason', requiredWhen: "record.status == 'lost'" },
+    amount: { type: 'currency', label: 'Amount', currency: 'USD', readonlyWhen: "record.status == 'won'" },
     created_at: { type: 'datetime', label: 'Created' },
     notes: { type: 'textarea', label: 'Notes' },
   },

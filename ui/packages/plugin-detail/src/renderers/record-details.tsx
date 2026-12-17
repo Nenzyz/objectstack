@@ -668,6 +668,12 @@ const RecordDetailsBody: React.FC<RecordDetailsRendererProps> = ({
     if (typeof colSpan === 'number') out.span = colSpan;
     if (span === 'full') out.spanFull = true;
     if (readonly === true) out.readonly = true;
+    // ADR-0168 D8: the entry's page predicates ride on the cell; `DetailSection`
+    // evaluates them over the live record (draft included) in the page-component
+    // environment. Declared = carried, so an absent key stays absent.
+    if (entry.visibleWhen != null) out.visibleWhen = entry.visibleWhen;
+    if (entry.requiredWhen != null) out.requiredWhen = entry.requiredWhen;
+    if (entry.readonlyWhen != null) out.readonlyWhen = entry.readonlyWhen;
     const authored = label !== undefined ? pickLocalized(label, language) : '';
     if (authored) {
       out.label = authored;

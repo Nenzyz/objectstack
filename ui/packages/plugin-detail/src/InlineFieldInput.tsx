@@ -251,6 +251,12 @@ export interface InlineFieldInputProps {
    * watched record.
    */
   dependentValues?: Record<string, unknown>;
+  /**
+   * The writer for the SIBLING fields of the record being edited (ADR-0168 D8): a
+   * lookup pick fills the targets of its declared `lookupAutofill`, as the record
+   * form does. Only the lookup widgets read it.
+   */
+  onAutofill?: (patch: Record<string, unknown>) => void;
 }
 
 /**
@@ -308,6 +314,7 @@ export const InlineFieldInput: React.FC<InlineFieldInputProps> = ({
   autoFocus,
   error,
   dependentValues,
+  onAutofill,
 }) => {
   const editType = field.type;
   // Per-field widget override (ADR-0056 P1) — honor a `widget` hint before the
@@ -448,6 +455,7 @@ export const InlineFieldInput: React.FC<InlineFieldInputProps> = ({
         dataSource={dataSource}
         error={error}
         dependentValues={dependentValues}
+        onAutofill={isUserRef ? undefined : onAutofill}
       />
     );
   }
