@@ -394,6 +394,14 @@ describe('placeholders that must NOT be translated (#3979)', () => {
     },
     // `5`, not the `10` it read before: the renderer's own default when the
     // box is empty (`SPEC_DEFAULT_LIMIT`, the spec's `.default(5)`).
+    'record:details.sections.visibleWhen': {
+      literal: "record.status == 'lost'",
+      because: 'a predicate sample (CEL source) the author copies — the expression language is not translated (ADR-0168 D8)',
+    },
+    'record:metrics.tiles': {
+      literal: '[{ "label": "Employees", "value": { "field": "customer.employees" } }]',
+      because: 'a JSON sample the author copies — translated keys would fail the tiles schema (ADR-0168 D5)',
+    },
     'record:related_list.add': {
       literal: '{ "picker": { "object": "sys_user" }, "linkField": "user_id" }',
       because: 'a JSON sample the author copies — translated keys would fail the add config schema',
@@ -423,10 +431,12 @@ describe('placeholders that must NOT be translated (#3979)', () => {
     // until objectstack#26703 gave `list-view` its row-cap box, a VALUE
     // placeholder (`5`, the capped list's own count). Then 19 / 6 / 13 since
     // `record:related_list.add` got its JSON box, a VALUE placeholder (a JSON
-    // sample of the add config).
-    expect(PLACEHOLDERS.length).toBe(19);
+    // sample of the add config). Then 21 / 6 / 15 with ADR-0168's two value
+    // placeholders: a section `visibleWhen` predicate sample and the
+    // `record:metrics` tiles JSON sample.
+    expect(PLACEHOLDERS.length).toBe(21);
     expect(PLACEHOLDERS.filter((p) => p.spec.key !== undefined).length).toBe(6);
-    expect(PLACEHOLDERS.filter((p) => p.spec.literal !== undefined).length).toBe(13);
+    expect(PLACEHOLDERS.filter((p) => p.spec.literal !== undefined).length).toBe(15);
   });
 
   it('every placeholder declares exactly one of key / literal', () => {

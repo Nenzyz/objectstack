@@ -320,6 +320,16 @@ const DECLARED: Exemption[] = [
       'context-menu edit both seed it).',
   },
   {
+    file: 'packages/plugin-detail/src/renderers/record-metrics.tsx',
+    expression: "new Intl.DateTimeFormat('en-CA', {",
+    count: 1,
+    verdict: 'deliberate fallback',
+    reason:
+      'a machine reading, not a display string (ADR-0168 D5): `formatToParts` is asked for the numeric year, month and day of an ' +
+      'instant in the reader\'s zone, to count whole days for a `daysSince` tile; no part of it is shown. The tag only fixes ' +
+      'the part order and numerals, as the gantt ISO formatter above does.',
+  },
+  {
     file: 'packages/plugin-gantt/src/tzShift.ts',
     expression: "new Intl.DateTimeFormat('en-US', {",
     count: 1,

@@ -616,7 +616,18 @@ export const BLOCK_CONFIG: Record<string, BlockPropField[]> = {
         { name: 'showBorder', label: 'engine.inspector.pageBlock.field.record:details.sections.showBorder', kind: 'boolean' },
         { name: 'collapsible', label: 'engine.inspector.pageBlock.field.record:details.sections.collapsible', kind: 'boolean' },
         { name: 'hideEmpty', label: 'engine.inspector.pageBlock.field.record:details.sections.hideEmpty', kind: 'boolean', defaultValue: true },
+        // ADR-0168 D8: the string spelling of the page predicate (the envelope spelling stays source-mode).
+        { name: 'visibleWhen', label: 'engine.inspector.pageBlock.field.record:details.sections.visibleWhen', kind: 'text', placeholder: { literal: "record.status == 'lost'" } },
       ],
+    },
+  ],
+  // ADR-0168 D5. `tiles` is `[{ label, value, format?, color?, icon?, description? }]`,
+  // where `value` is one of three shapes (`{ field }`, an aggregate, `{ daysSince }`):
+  // a nested union this table has no field kind for, so JSON, as `add` is above.
+  'record:metrics': [
+    {
+      name: 'tiles', label: 'engine.inspector.pageBlock.field.record:metrics.tiles', kind: 'json',
+      placeholder: { literal: '[{ "label": "Employees", "value": { "field": "customer.employees" } }]' },
     },
   ],
   'record:alert': [

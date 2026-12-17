@@ -58,7 +58,7 @@ export type BlockTypeId =
   // record:*
   | 'record:details' | 'record:highlights' | 'record:related_list'
   | 'record:activity' | 'record:discussion' | 'record:path' | 'record:alert'
-  | 'record:quick_actions' | 'record:reference_rail' | 'record:history'
+  | 'record:quick_actions' | 'record:reference_rail' | 'record:history' | 'record:metrics'
   // nav:* — page-content navigation (shell singletons like app:launcher /
   // global:notifications / user:profile are intentionally NOT page blocks)
   | 'nav:menu' | 'nav:breadcrumb'
@@ -119,6 +119,7 @@ export const BLOCK_TYPE_META: Record<BlockTypeId, Omit<BlockTypeMeta, 'id'>> = {
   'record:quick_actions': { label: 'Quick actions', labelKey: 'engine.pageBlockCanvas.type.recordQuickActions', category: 'record', Icon: Zap },
   'record:reference_rail': { label: 'Reference rail', labelKey: 'engine.pageBlockCanvas.type.recordReferenceRail', category: 'record', Icon: BookOpen },
   'record:history': { label: 'History', labelKey: 'engine.pageBlockCanvas.type.recordHistory', category: 'record', Icon: History },
+  'record:metrics': { label: 'Metrics', labelKey: 'engine.pageBlockCanvas.type.recordMetrics', category: 'record', Icon: Gauge },
 
   // Navigation (page-content only; shell singletons are not page blocks)
   'nav:menu': { label: 'Nav menu', labelKey: 'engine.pageBlockCanvas.type.navMenu', category: 'navigation', Icon: Menu },
