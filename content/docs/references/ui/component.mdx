@@ -1,7 +1,7 @@
 ---
 title: Component schema — UI Protocol reference
 navTitle: Component
-description: "Component schemas of the ObjectStack UI Protocol: ActionButtonProps and 44 more — each property with its type, default and a TypeScript example."
+description: "Component schemas of the ObjectStack UI Protocol: ActionButtonProps and 49 more — each property with its type, default and a TypeScript example."
 ---
 
 {/* ⚠️  AUTO-GENERATED — DO NOT EDIT. Run build-docs.ts to regenerate. Hand-written docs live in the module folders under content/docs/. */}
@@ -13,8 +13,8 @@ description: "Component schemas of the ObjectStack UI Protocol: ActionButtonProp
 ## TypeScript Usage
 
 ```typescript
-import { ActionButtonPropsSchema, ActionGroupPropsSchema, ActionIconPropsSchema, ActionMenuPropsSchema, ElementButtonPropsSchema, ElementDefinitionListPropsSchema, ElementFilterPropsSchema, ElementFormPropsSchema, ElementImagePropsSchema, ElementMetadataViewerPropsSchema, ElementNumberPropsSchema, ElementRecordPickerPropsSchema, ElementRepeaterPropsSchema, ElementTextInputPropsSchema, ElementTextPropsSchema, ObjectCalendarPropsSchema, ObjectFormPropsSchema, ObjectGanttPropsSchema, ObjectGridPropsSchema, ObjectKanbanPropsSchema, ObjectMapPropsSchema, ObjectMasterDetailFormPropsSchema, ObjectMetricPropsSchema, ObjectTimelinePropsSchema, ObjectTreePropsSchema, PageAccordionProps, PageCardProps, PageContainerProps, PageHeaderProps, PageTabsProps, RecordActivityProps, RecordAlertActionSchema, RecordAlertProps, RecordChatterProps, RecordDetailsFieldEntry, RecordDetailsProps, RecordHighlightsField, RecordHighlightsProps, RecordHistoryProps, RecordLineItemsProps, RecordPathProps, RecordQuickActionsProps, RecordReferenceRailProps, RecordRelatedListProps, ReferenceRailEntrySchema } from '@objectstack/spec/ui';
-import type { ActionButtonProps, ActionGroupProps, ActionIconProps, ActionMenuProps, ElementDefinitionListProps, ElementNumberProps, ElementRecordPickerProps, ElementRepeaterProps, ObjectCalendarProps, ObjectFormProps, ObjectGanttProps, ObjectGridProps, ObjectKanbanProps, ObjectMapProps, ObjectMasterDetailFormProps, ObjectMetricProps, ObjectTimelineProps, ObjectTreeProps, PageContainerProps, RecordAlertAction, RecordAlertProps, RecordDetailsFieldEntry, RecordHighlightsField, RecordHistoryProps, RecordLineItemsProps, RecordPathProps, RecordQuickActionsProps, RecordReferenceRailProps, ReferenceRailEntry } from '@objectstack/spec/ui';
+import { ActionButtonPropsSchema, ActionGroupPropsSchema, ActionIconPropsSchema, ActionMenuPropsSchema, ElementButtonPropsSchema, ElementDefinitionListPropsSchema, ElementFilterPropsSchema, ElementFormPropsSchema, ElementImagePropsSchema, ElementMetadataViewerPropsSchema, ElementNumberPropsSchema, ElementRecordPickerPropsSchema, ElementRepeaterPropsSchema, ElementTextInputPropsSchema, ElementTextPropsSchema, ObjectCalendarPropsSchema, ObjectFormPropsSchema, ObjectGanttPropsSchema, ObjectGridPropsSchema, ObjectKanbanPropsSchema, ObjectMapPropsSchema, ObjectMasterDetailFormPropsSchema, ObjectMetricPropsSchema, ObjectTimelinePropsSchema, ObjectTreePropsSchema, PageAccordionProps, PageCardProps, PageContainerProps, PageHeaderProps, PageTabsProps, RecordActivityProps, RecordAlertActionSchema, RecordAlertProps, RecordChatterProps, RecordDetailsFieldEntry, RecordDetailsProps, RecordHighlightsField, RecordHighlightsProps, RecordHistoryProps, RecordLineItemsProps, RecordMetricsColor, RecordMetricsFormat, RecordMetricsProps, RecordMetricsTile, RecordMetricsValue, RecordPathProps, RecordQuickActionsProps, RecordReferenceRailProps, RecordRelatedListProps, ReferenceRailEntrySchema } from '@objectstack/spec/ui';
+import type { ActionButtonProps, ActionGroupProps, ActionIconProps, ActionMenuProps, ElementDefinitionListProps, ElementNumberProps, ElementRecordPickerProps, ElementRepeaterProps, ObjectCalendarProps, ObjectFormProps, ObjectGanttProps, ObjectGridProps, ObjectKanbanProps, ObjectMapProps, ObjectMasterDetailFormProps, ObjectMetricProps, ObjectTimelineProps, ObjectTreeProps, PageContainerProps, RecordAlertAction, RecordAlertProps, RecordDetailsFieldEntry, RecordHighlightsField, RecordHistoryProps, RecordLineItemsProps, RecordMetricsColor, RecordMetricsFormat, RecordMetricsProps, RecordMetricsTile, RecordMetricsValue, RecordPathProps, RecordQuickActionsProps, RecordReferenceRailProps, ReferenceRailEntry } from '@objectstack/spec/ui';
 
 // Validate data
 const result = ActionButtonPropsSchema.parse(data);
@@ -1981,6 +1981,156 @@ Sort field and direction pair
 | :--- | :--- | :--- | :--- |
 | **field** | `string` | ✅ | Field name to sort by |
 | **order** | `Enum<'asc' \| 'desc'>` | ✅ | Sort direction |
+
+
+---
+
+## RecordMetricsColor
+
+### Allowed Values
+
+* `neutral`
+* `info`
+* `success`
+* `warning`
+* `danger`
+
+
+---
+
+## RecordMetricsFormat
+
+### Allowed Values
+
+* `number`
+* `currency`
+* `percent`
+* `date`
+* `days`
+
+
+---
+
+## RecordMetricsProps
+
+### Properties
+
+| Property | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| **tiles** | `{ label: string \| Record<string, string>; value: object \| object \| object \| object; format?: Enum<'number' \| 'currency' \| 'percent' \| 'date' \| 'days'>; color?: Enum<'neutral' \| 'info' \| 'success' \| 'warning' \| 'danger'>; … }[]` | ✅ | ADR-0168 D5. 1-6 figure tiles about this record. Valid on `type: record` pages only. |
+
+### Nested Shape: `RecordMetricsProps.tiles[number]`
+
+| Property | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| **label** | `string \| Record<string, string>` | ✅ | Tile caption. |
+| **value** | `{ field: string } \| { aggregate: 'count'; object: string; field?: string; relationshipField: string; … } \| { aggregate: Enum<'sum' \| 'avg' \| 'min' \| 'max'>; object: string; field: string; relationshipField: string; … } \| { daysSince: object \| object }` | ✅ |  |
+| **format** | `Enum<'number' \| 'currency' \| 'percent' \| 'date' \| 'days'>` | optional | Default: from the field type, else `number`. |
+| **color** | `Enum<'neutral' \| 'info' \| 'success' \| 'warning' \| 'danger'>` | optional | Accent colour token; never the only carrier of the value. |
+| **icon** | `string` | optional | A lucide icon name. |
+| **description** | `string \| Record<string, string>` | optional | Secondary line under the value. |
+
+
+---
+
+## RecordMetricsTile
+
+### Properties
+
+| Property | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| **label** | `string \| Record<string, string>` | ✅ | Tile caption. |
+| **value** | `{ field: string } \| { aggregate: 'count'; object: string; field?: string; relationshipField: string; … } \| { aggregate: Enum<'sum' \| 'avg' \| 'min' \| 'max'>; object: string; field: string; relationshipField: string; … } \| { daysSince: object \| object }` | ✅ |  |
+| **format** | `Enum<'number' \| 'currency' \| 'percent' \| 'date' \| 'days'>` | optional | Default: from the field type, else `number`. |
+| **color** | `Enum<'neutral' \| 'info' \| 'success' \| 'warning' \| 'danger'>` | optional | Accent colour token; never the only carrier of the value. |
+| **icon** | `string` | optional | A lucide icon name. |
+| **description** | `string \| Record<string, string>` | optional | Secondary line under the value. |
+
+### Nested Shape: `RecordMetricsTile.value[option 1]`
+
+| Property | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| **field** | `string` | ✅ | A field (or a one-hop reference path) of this record. |
+
+### Nested Shape: `RecordMetricsTile.value[option 2][option 1]`
+
+| Property | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| **aggregate** | `'count'` | ✅ |  |
+| **object** | `string` | ✅ | The object whose rows are aggregated. |
+| **field** | `string` | optional | The field aggregated; required for every aggregate but `count`. |
+| **relationshipField** | `string` | ✅ | Field on `object` that stores this record (or, with `relationshipValueField`, this record's value of that field). |
+| **relationshipValueField** | `string` | optional | Parent-record field whose value `relationshipField` stores (default 'id'), as `record:related_list`. |
+| **filter** | `({ field: string; operator: Enum<'equals' \| 'not_equals' \| 'contains' \| 'not_contains' \| 'icontains' \| …>; value?: string \| number \| boolean \| null \| (string \| number)[] } \| { or: object[] })[]` | optional | Additional filter criteria for the aggregated rows (the array `record:related_list` takes). |
+
+### Nested Shape: `RecordMetricsTile.value[option 2][option 2]`
+
+| Property | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| **aggregate** | `Enum<'sum' \| 'avg' \| 'min' \| 'max'>` | ✅ |  |
+| **object** | `string` | ✅ | The object whose rows are aggregated. |
+| **field** | `string` | ✅ | The field aggregated. |
+| **relationshipField** | `string` | ✅ | Field on `object` that stores this record (or, with `relationshipValueField`, this record's value of that field). |
+| **relationshipValueField** | `string` | optional | Parent-record field whose value `relationshipField` stores (default 'id'), as `record:related_list`. |
+| **filter** | `({ field: string; operator: Enum<'equals' \| 'not_equals' \| 'contains' \| 'not_contains' \| 'icontains' \| …>; value?: string \| number \| boolean \| null \| (string \| number)[] } \| { or: object[] })[]` | optional | Additional filter criteria for the aggregated rows (the array `record:related_list` takes). |
+
+### Nested Shape: `RecordMetricsTile.value[option 3]`
+
+| Property | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| **daysSince** | `{ field: string } \| { aggregate: Enum<'min' \| 'max'>; object: string; field: string; relationshipField: string; … }` | ✅ | Whole days from a date to today, in the reader's time zone. |
+
+
+---
+
+## RecordMetricsValue
+
+### Union Options
+
+This schema accepts one of the following structures:
+
+#### Option 1
+
+### Properties
+
+| Property | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| **field** | `string` | ✅ | A field (or a one-hop reference path) of this record. |
+
+---
+
+#### Option 2
+
+Type: `{ aggregate: 'count'; object: string; field?: string; relationshipField: string; … } | { aggregate: Enum<'sum' | 'avg' | 'min' | 'max'>; object: string; field: string; relationshipField: string; … }`
+
+---
+
+#### Option 3
+
+### Properties
+
+| Property | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| **daysSince** | `{ field: string } \| { aggregate: Enum<'min' \| 'max'>; object: string; field: string; relationshipField: string; … }` | ✅ | Whole days from a date to today, in the reader's time zone. |
+
+### Nested Shape: `RecordMetricsValue[option 3].daysSince[option 1]`
+
+| Property | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| **field** | `string` | ✅ | A date field of this record. |
+
+### Nested Shape: `RecordMetricsValue[option 3].daysSince[option 2]`
+
+| Property | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| **aggregate** | `Enum<'min' \| 'max'>` | ✅ |  |
+| **object** | `string` | ✅ | The object whose rows are aggregated. |
+| **field** | `string` | ✅ | The field aggregated. |
+| **relationshipField** | `string` | ✅ | Field on `object` that stores this record (or, with `relationshipValueField`, this record's value of that field). |
+| **relationshipValueField** | `string` | optional | Parent-record field whose value `relationshipField` stores (default 'id'), as `record:related_list`. |
+| **filter** | `({ field: string; operator: Enum<'equals' \| 'not_equals' \| 'contains' \| 'not_contains' \| 'icontains' \| …>; value?: string \| number \| boolean \| null \| (string \| number)[] } \| { or: object[] })[]` | optional | Additional filter criteria for the aggregated rows (the array `record:related_list` takes). |
+
+---
 
 
 ---

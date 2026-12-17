@@ -2143,6 +2143,24 @@
         "filter.element.options[0]"
       ]
     },
+    "ui/RecordMetricsProps": {
+      "sites": [
+        "tiles.element.value.options[1].options[0].filter.element",
+        "tiles.element.value.options[1].options[0].filter.element.options[0]"
+      ]
+    },
+    "ui/RecordMetricsTile": {
+      "sites": [
+        "value.options[1].options[0].filter.element",
+        "value.options[1].options[0].filter.element.options[0]"
+      ]
+    },
+    "ui/RecordMetricsValue": {
+      "sites": [
+        "options[1].options[0].filter.element",
+        "options[1].options[0].filter.element.options[0]"
+      ]
+    },
     "ui/RecordQuickActionsProps": {
       "sites": [
         "emptyState.link.url"

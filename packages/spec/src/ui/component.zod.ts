@@ -2665,7 +2665,8 @@ export type RecordHistoryProps = z.input<typeof RecordHistoryProps>;
 export const RECORD_METRICS_MAX_TILES = 6;
 export const RecordMetricsFormat = z.enum(['number', 'currency', 'percent', 'date', 'days']);
 export const RecordMetricsColor = z.enum(['neutral', 'info', 'success', 'warning', 'danger']);
-const RecordMetricsAggregateFn = z.enum(['count', 'sum', 'avg', 'min', 'max']);
+export type RecordMetricsColor = z.infer<typeof RecordMetricsColor>;
+export type RecordMetricsFormat = z.infer<typeof RecordMetricsFormat>;
 
 const recordMetricsAggregateShape = {
   object: z.string().min(1).describe('The object whose rows are aggregated.'),
@@ -2675,38 +2676,40 @@ const recordMetricsAggregateShape = {
   filter: z.array(ViewFilterElementSchema).optional().describe('Additional filter criteria for the aggregated rows (the array `record:related_list` takes).'),
 };
 
-const RecordMetricsAggregate = strictObject({ surface: 'this `record:metrics` aggregate' }, {
-  aggregate: RecordMetricsAggregateFn.describe('count | sum | avg | min | max'),
+const recordMetricsAggregateShapeWith = (fn: z.ZodType, fieldRequired: boolean) => ({
+  aggregate: fn,
   ...recordMetricsAggregateShape,
-}).superRefine((v, ctx) => {
-  if (v.aggregate !== 'count' && !v.field) {
-    ctx.addIssue({ code: 'custom', path: ['field'], message: `\`field\` is required for the \`${v.aggregate}\` aggregate (only \`count\` needs none).` });
-  }
+  ...(fieldRequired ? { field: z.string().min(1).describe('The field aggregated.') } : {}),
 });
 
-const RecordMetricsDaysSinceAggregate = strictObject({ surface: 'this `record:metrics` daysSince aggregate' }, {
-  aggregate: z.enum(['min', 'max']).describe('min | max: the earliest or latest date among the tied rows.'),
-  ...recordMetricsAggregateShape,
-}).superRefine((v, ctx) => {
-  if (!v.field) ctx.addIssue({ code: 'custom', path: ['field'], message: '`field` (a date field) is required for a `daysSince` aggregate.' });
-});
+// `count` needs no field; every other aggregate does. Two arms rather than a
+// refinement: a refinement does not reach the published JSON Schema.
+const RecordMetricsAggregate = z.union([
+  strictObject({ surface: 'this `record:metrics` aggregate', history: PROPS_HISTORY }, recordMetricsAggregateShapeWith(z.literal('count'), false)),
+  strictObject({ surface: 'this `record:metrics` aggregate', history: PROPS_HISTORY }, recordMetricsAggregateShapeWith(z.enum(['sum', 'avg', 'min', 'max']), true)),
+]);
 
-const RecordMetricsDaysSinceField = strictObject({ surface: 'this `record:metrics` daysSince' }, {
+const RecordMetricsDaysSinceAggregate = strictObject({ surface: 'this `record:metrics` daysSince aggregate', history: PROPS_HISTORY },
+  recordMetricsAggregateShapeWith(z.enum(['min', 'max']), true));
+
+const RecordMetricsDaysSinceField = strictObject({ surface: 'this `record:metrics` daysSince', history: PROPS_HISTORY }, {
   field: z.string().min(1).describe('A date field of this record.'),
 });
 
 export const RecordMetricsValue = z.union([
-  strictObject({ surface: 'this `record:metrics` tile value' }, {
+  strictObject({ surface: 'this `record:metrics` tile value', history: PROPS_HISTORY }, {
     field: z.string().min(1).describe('A field (or a one-hop reference path) of this record.'),
   }),
   RecordMetricsAggregate,
-  strictObject({ surface: 'this `record:metrics` tile value' }, {
+  strictObject({ surface: 'this `record:metrics` tile value', history: PROPS_HISTORY }, {
     daysSince: z.union([RecordMetricsDaysSinceField, RecordMetricsDaysSinceAggregate])
       .describe('Whole days from a date to today, in the reader\'s time zone.'),
   }),
 ]);
 
-export const RecordMetricsTile = strictObject({ surface: 'this `record:metrics` tile' }, {
+export type RecordMetricsValue = z.input<typeof RecordMetricsValue>;
+
+export const RecordMetricsTile = strictObject({ surface: 'this `record:metrics` tile', history: PROPS_HISTORY }, {
   label: I18nLabelSchema.describe('Tile caption.'),
   value: RecordMetricsValue,
   format: RecordMetricsFormat.optional().describe('Default: from the field type, else `number`.'),
@@ -2714,6 +2717,8 @@ export const RecordMetricsTile = strictObject({ surface: 'this `record:metrics` 
   icon: z.string().optional().describe('A lucide icon name.'),
   description: I18nLabelSchema.optional().describe('Secondary line under the value.'),
 });
+
+export type RecordMetricsTile = z.input<typeof RecordMetricsTile>;
 
 export const RecordMetricsProps = strictObject({
   surface: 'this `record:metrics`',
