@@ -21,7 +21,7 @@ describe('pruneRecordPageForCreate', () => {
   it('the set is the blocks that read or write by the record id', () => {
     expect([...RECORD_ID_BOUND_BLOCKS].sort()).toEqual([
       'record:activity', 'record:approval_decision', 'record:approvals', 'record:attachments', 'record:chatter',
-      'record:discussion', 'record:history', 'record:line_items', 'record:list', 'record:path', 'record:quick_actions',
+      'record:discussion', 'record:history', 'record:line_items', 'record:list', 'record:metrics', 'record:path', 'record:quick_actions',
       'record:reference_rail', 'record:related_list',
     ]);
   });

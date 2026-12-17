@@ -26,6 +26,8 @@ export const RECORD_ID_BOUND_BLOCKS: ReadonlySet<string> = new Set([
   'record:history',
   'record:line_items',
   'record:list',
+  // ADR-0168 D5: its field tiles read the saved record and its aggregate tiles ask by the record id.
+  'record:metrics',
   'record:path',
   'record:quick_actions',
   'record:reference_rail',
