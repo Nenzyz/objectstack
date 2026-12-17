@@ -29,6 +29,13 @@ import {
   // [#25779] A replay reads a matched row's file fields in their STORED form
   // (the bare `sys_file` id), the value a seed file is compared and kept by.
   RAW_FILE_VALUES_CONTEXT_KEY,
+  // [ADR-0169 D5] A seed's locale map on a translatable field: the column, plus
+  // the engine's own `$translations` write key.
+  RECORD_BASE_VALUES_CONTEXT_KEY,
+  RECORD_TRANSLATIONS_ROW_KEY,
+  RECORD_TRANSLATION_OBJECT,
+  type DataLocaleConfig,
+  type RecordTranslationsMap,
 } from '@objectstack/spec/data';
 import { SEED_WRITE_EXECUTION_CONTEXT } from '@objectstack/spec/kernel';
 import { SystemFieldName, SystemObjectName } from '@objectstack/spec/system';
@@ -52,6 +59,7 @@ import { createHash } from 'node:crypto';
 // [#25779] `seedFile(path)` values: stored, kept across replays, and owned by
 // the row that holds them; an id-shaped file value that names no file refused.
 import { SeedDatasetFiles, type SeedFileClaims } from './seed-files.js';
+import { splitSeedTranslations, withoutSeedTranslations } from './seed-translations.js';
 import type { SeedLandingResult } from './seed-applied-landed.js';
 
 interface Logger {
@@ -1767,6 +1775,26 @@ export class SeedLoaderService implements ISeedLoaderService {
      * never before: a later row of this dataset, a later dataset and pass 2
      * then resolve its authored id to the row that is really there.
      */
+    const rowOrganizationOf = (rec: Record<string, unknown>): unknown => rec[organizationColumn];
+    /**
+     * [ADR-0169 D5] A row that already exists gets the translations its seed
+     * record gives reconciled (`ignore`: the missing ones; `upsert` / `update`:
+     * re-asserted). A failure counts as the row's error, like any write.
+     */
+    const reconcileTranslationsOf = async (
+      recordIndex: number, id: string | undefined, rec: Record<string, unknown>, rowOrganization: unknown,
+    ): Promise<void> => {
+      if (!id || !rec[RECORD_TRANSLATIONS_ROW_KEY]) return;
+      try {
+        await this.reconcileSeedTranslations(objectName, id, rec, mode, this.writeOptionsFor(rowOrganization));
+      } catch (err: any) {
+        errored++;
+        const error = this.buildWriteError(objectName, rec, externalId, recordIndex, err);
+        errors.push(error);
+        allErrors.push(error);
+        this.logger.error(seedFailureLogLine(error.message, err), err instanceof Error ? err : undefined, { recordIndex });
+      }
+    };
     const noteLanded = (recordIndex: number, landedId: string): void => {
       internalIdByRecordIndex.set(recordIndex, landedId); // [commit 9a884c6e4]
       const authored = authoredIdByRecordIndex.get(recordIndex);
@@ -2047,6 +2075,32 @@ export class SeedLoaderService implements ISeedLoaderService {
       const record = { ...(seedResult.value as Record<string, unknown>) };
       // [#22301] The stored form, not a `Date`, before any hook can see it.
       seedValuesInStoredForm(record, objectDefinition);
+      // [ADR-0169 D5] A locale map on a translatable field: the base entry is the
+      // column, the others ride the engine's `$translations` key. A map the
+      // stack cannot serve refuses the record, by field, before anything is written.
+      {
+        const split = splitSeedTranslations(record, objectDefinition, this.dataLocales());
+        if (split.refusal) {
+          errored++;
+          const error: ReferenceResolutionError = {
+            sourceObject: objectName,
+            field: split.refusal.field,
+            targetObject: objectName,
+            targetField: split.refusal.field,
+            attemptedValue: split.refusal.attemptedValue,
+            recordIndex: i,
+            message: `Cannot seed ${objectName} record #${i}: ${split.refusal.message}`,
+          };
+          errors.push(error);
+          allErrors.push(error);
+          this.logger.error(`[SeedLoader] ${error.message} ${objectName} record #${i} was NOT seeded.`, undefined, {
+            object: objectName, field: split.refusal.field, recordIndex: i,
+          });
+          continue;
+        }
+        Object.assign(record, split.record);
+        if (split.translations) record[RECORD_TRANSLATIONS_ROW_KEY] = split.translations;
+      }
       /**
        * [commit 1cba33f16] Deferrals this row took on a column the write contract
        * requires on insert. Collected during resolution, reported once the
@@ -2825,6 +2879,7 @@ export class SeedLoaderService implements ISeedLoaderService {
               insertedRecords.get(objectName)!.set(externalIdValue, decision.id);
             }
             await settleSeedFiles(i, decision.id); // [#25779]
+            await reconcileTranslationsOf(i, decision.id, record, rowOrganizationOf(record)); // [ADR-0169 D5]
           } else if (decision.action === 'update') {
             // Register the externalId → id mapping BEFORE attempting the
             // write: the row exists and its id is known regardless of whether
@@ -2839,9 +2894,10 @@ export class SeedLoaderService implements ISeedLoaderService {
             }
             try {
               const rowOpts = this.writeOptionsFor(record[organizationColumn]) as any; // [#33206]
-              await this.writeRecoveringSummary(objectName, () => withTransientRetry(() => this.engine.update(objectName, { ...record, id: decision.id }, rowOpts)));
+              await this.writeRecoveringSummary(objectName, () => withTransientRetry(() => this.engine.update(objectName, { ...withoutSeedTranslations(record), id: decision.id }, rowOpts)));
               written.updated++;
               await settleSeedFiles(i, decision.id); // [#25779]
+              await reconcileTranslationsOf(i, decision.id, record, rowOrganizationOf(record)); // [ADR-0169 D5]
             } catch (err: any) {
               errored++;
               const error = this.buildWriteError(objectName, record, externalId, i, err);
@@ -3966,7 +4022,65 @@ export class SeedLoaderService implements ISeedLoaderService {
     );
   }
 
+  /** The stack's declared record-data locales, as the engine holds them (ADR-0169 O1); absent when none. */
+  private dataLocales(): DataLocaleConfig | undefined {
+    return (this.engine as { recordDataLocales?: DataLocaleConfig }).recordDataLocales;
+  }
+
+  /**
+   * [ADR-0169 D5] Reconcile the translations a seed record gives with a row that
+   * already exists. `ignore`: insert the ones the row has none of, never
+   * overwrite. `upsert` / `update`: re-assert each given one; a locale the
+   * record does not give is never deleted. Written through the engine's own
+   * `$translations` key (ADR-0169 D4), so nothing here knows the store's shape
+   * beyond reading what is already there.
+   */
+  private async reconcileSeedTranslations(
+    objectName: string,
+    id: string,
+    record: Record<string, unknown>,
+    mode: string,
+    opts: { readonly context: Record<string, unknown> },
+  ): Promise<void> {
+    const given = record[RECORD_TRANSLATIONS_ROW_KEY] as RecordTranslationsMap | undefined;
+    if (!given) return;
+    const fields = Object.keys(given);
+    const stored = (await this.engine.find(RECORD_TRANSLATION_OBJECT, {
+      where: { object_name: objectName, record_id: id, field_name: { $in: fields } },
+      context: { ...opts.context, [RECORD_BASE_VALUES_CONTEXT_KEY]: true },
+    } as any)) as Array<{ field_name: string; locale: string; value: unknown }>;
+    const have = new Map<string, unknown>();
+    for (const t of stored ?? []) have.set(`${t.field_name}|${t.locale}`, t.value);
+    const writes: RecordTranslationsMap = {};
+    for (const [field, byLocale] of Object.entries(given)) {
+      for (const [locale, value] of Object.entries(byLocale)) {
+        const current = have.get(`${field}|${locale}`);
+        if (current === undefined || (mode !== 'ignore' && current !== value)) (writes[field] ??= {})[locale] = value;
+      }
+    }
+    if (Object.keys(writes).length === 0) return;
+    await this.writeRecoveringSummary(objectName, () =>
+      withTransientRetry(() => this.engine.update(objectName, { id, [RECORD_TRANSLATIONS_ROW_KEY]: writes }, opts as any)));
+  }
+
   private async writeRecord(
+    objectName: string,
+    record: Record<string, unknown>,
+    mode: string,
+    externalId: string | string[],
+    existingRecords: Map<string, any> | undefined,
+    comparands: ReplayComparands,
+    rowOrganization: unknown,
+  ): Promise<{ action: 'inserted' | 'updated' | 'skipped'; id?: string; uncompared?: readonly string[] }> {
+    const result = await this.writeRecordRow(objectName, record, mode, externalId, existingRecords, comparands, rowOrganization);
+    // [ADR-0169 D5] A row that already existed has its translations reconciled apart from the column.
+    if (result.action !== 'inserted' && result.id && record[RECORD_TRANSLATIONS_ROW_KEY]) {
+      await this.reconcileSeedTranslations(objectName, result.id, record, mode, this.writeOptionsFor(rowOrganization));
+    }
+    return result;
+  }
+
+  private async writeRecordRow(
     objectName: string,
     record: Record<string, unknown>,
     mode: string,
@@ -3993,7 +4107,7 @@ export class SeedLoaderService implements ISeedLoaderService {
         if (this.isNoOpReplay(record, existing, comparands)) {
           return { action: 'skipped', id, uncompared: this.uncomparedCredentialFields(record, existing, comparands) };
         }
-        await this.writeRecoveringSummary(objectName, () => withTransientRetry(() => this.engine.update(objectName, { ...record, id }, opts)));
+        await this.writeRecoveringSummary(objectName, () => withTransientRetry(() => this.engine.update(objectName, { ...withoutSeedTranslations(record), id }, opts)));
         return { action: 'updated', id };
       }
 
@@ -4003,7 +4117,7 @@ export class SeedLoaderService implements ISeedLoaderService {
           if (this.isNoOpReplay(record, existing, comparands)) {
             return { action: 'skipped', id, uncompared: this.uncomparedCredentialFields(record, existing, comparands) };
           }
-          await this.writeRecoveringSummary(objectName, () => withTransientRetry(() => this.engine.update(objectName, { ...record, id }, opts)));
+          await this.writeRecoveringSummary(objectName, () => withTransientRetry(() => this.engine.update(objectName, { ...withoutSeedTranslations(record), id }, opts)));
           return { action: 'updated', id };
         } else {
           const result = await this.writeRecoveringSummary(objectName, () => withTransientRetry(() => this.engine.insert(objectName, record, opts)));
@@ -4131,7 +4245,8 @@ export class SeedLoaderService implements ISeedLoaderService {
     comparands: ReplayComparands,
   ): boolean {
     for (const [key, value] of Object.entries(record)) {
-      if (key === 'id') continue;
+      // [ADR-0169 D5] `$translations` is not a column: a replay reconciles it apart.
+      if (key === 'id' || key === RECORD_TRANSLATIONS_ROW_KEY) continue;
       if (SeedLoaderService.isUncomparableCredential(key, value, existing[key], comparands)) continue;
       const seedStored = blankStorageForm(value, comparands.blankAsNull.get(key));
       if (!this.seedValueEquals(seedStored, existing[key], comparands.temporal.get(key))) return false;
@@ -4892,7 +5007,8 @@ export class SeedLoaderService implements ISeedLoaderService {
       // [#25779] File fields in their STORED form: the ids a replay keeps a
       // seed file by, and compares an authored id against.
       const findArgs: Record<string, unknown> = {
-        context: { isSystem: true, [RAW_FILE_VALUES_CONTEXT_KEY]: true },
+        // [ADR-0169 D5] Matching reads the base: a translated name must not be compared with a seed's base value.
+        context: { isSystem: true, [RAW_FILE_VALUES_CONTEXT_KEY]: true, [RECORD_BASE_VALUES_CONTEXT_KEY]: true },
       };
       // Per-tenant replay: restrict to the target tenant's own rows
       // so upsert key matching never returns another tenant's record

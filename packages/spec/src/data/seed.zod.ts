@@ -80,6 +80,11 @@ export type SeedColumnParsed = z.infer<typeof SeedColumnSchema>;
  * be a well-formed one (#25779): a misspelt key or a path that climbs out of
  * the package is refused here, by name, instead of reaching a file field as an
  * object the field cannot store.
+ *
+ * [ADR-0169 D5] The value of a `translatable` text field may also be a LOCALE MAP
+ * `{ <locale>: string }`: the base data locale's entry fills the column, every
+ * other entry is a translation. The schema stays open; the loader splits the
+ * map, and the lint refuses a map the stack cannot serve.
  */
 const SeedRecordValueSchema = z.unknown().superRefine((value, ctx) => {
   const elements = Array.isArray(value) ? value : [value];
