@@ -567,7 +567,7 @@ function asideTogglesOf(aside: PageNodeRegion, language: string): AsideToggle[] 
   if (components.length === 0) return [];
   const only = components.length === 1 ? components[0] : undefined;
   if (only && only.type === 'page:tabs') {
-    const items: any[] = only.items ?? only.properties?.items ?? [];
+    const items: any[] = only.items ?? [];
     if (Array.isArray(items) && items.length > 0) {
       return items.map((it, i) => ({
         key: typeof it?.value === 'string' && it.value ? it.value : `tab-${i}`,

@@ -2944,7 +2944,7 @@ const PageHeaderRenderer: React.FC<any> = ({ schema, className, ...props }) => {
         mobileMaxVisible={schema?.mobileMaxVisible ?? schema?.properties?.mobileMaxVisible}
         emptySlot={phoneFace ? null : emptySlot}
         refresh={hostRefresh ? { label: tt('common.refresh', 'Refresh'), onSelect: handleManualRefresh } : undefined}
-        trailing={phoneFace ? undefined : headerTrailing}
+        trailing={headerTrailing}
         face={phoneFace ? 'bar' : 'row'}
       />
     );

@@ -18,6 +18,7 @@ import { ActionProvider, RecordContextProvider, SchemaRenderer } from '@object-u
 import '../../../renderers';
 import '@object-ui/react-runtime';
 import { PageAsideStateContext, type PageAsideState } from '../page-aside-state-context';
+import { PageHeaderPhoneContext } from '../page-header-phone-context';
 
 const tile = (id: string) => ({ type: 'statistic', id, label: id, value: 1 });
 const tabs = {
@@ -147,5 +148,41 @@ describe('profile-rail aside (ADR-0168 D6)', () => {
     const main = container.querySelector('[data-region="main"]')!;
     expect(main.compareDocumentPosition(col) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(container.querySelector('[data-page-header-trailing] [data-panel-toggles]')).not.toBeNull();
+  });
+});
+
+describe('profile-rail aside on the phone host face (ADR-0168 D6, review F3)', () => {
+  function PhoneHost({ schema }: { schema: unknown }) {
+    const [bar, setBar] = React.useState<HTMLDivElement | null>(null);
+    const face = React.useMemo(() => ({ actionBar: bar }), [bar]);
+    return (
+      <ActionProvider>
+        <RecordContextProvider
+          objectName="fc_fixture_deal"
+          recordId="D1"
+          data={{ id: 'D1', name: 'Deal one' }}
+          objectSchema={{ name: 'fc_fixture_deal', label: 'Deal' }}
+          headerSystemActions={[] as never}
+        >
+          <PageHeaderPhoneContext.Provider value={face}>
+            <SchemaRenderer schema={schema as never} />
+          </PageHeaderPhoneContext.Provider>
+        </RecordContextProvider>
+        <div ref={setBar} data-testid="bar" />
+      </ActionProvider>
+    );
+  }
+
+  it('draws the toggles in the host bottom bar, and opening one draws the aside below main', async () => {
+    const { container, findByTestId } = render(<PhoneHost schema={page()} />);
+    const bar = await findByTestId('bar');
+    await vi.waitFor(() => expect(bar.querySelectorAll('[data-panel-toggle]').length).toBe(2));
+    expect(container.querySelector('[data-aside-column]')).toBeNull();
+    fireEvent.click(bar.querySelector<HTMLElement>('[data-panel-toggle]')!);
+    const column = container.querySelector('[data-aside-column]')!;
+    expect(column).not.toBeNull();
+    const main = container.querySelector('[data-region="main"], [data-region-name="main"]') ?? container.querySelector('.flex-1.min-w-0');
+    // Document order: main first, aside after it (the row stacks at narrow container widths).
+    expect(main!.compareDocumentPosition(column) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });
