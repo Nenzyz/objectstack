@@ -823,27 +823,20 @@ function isPageSortRef(ref: FieldRef, propsPath: string): boolean {
 const PATH_REFERENCE_TYPES: ReadonlySet<string> = new Set(['lookup', 'master_detail', 'user']);
 
 /**
- * [ADR-0168 D1, D1b] Judge the field items of one `record:details` block: every
- * dotted name against the one-hop rule, and every entry object's span keys.
- * Runs on unvalidated props, so a non-object / non-string item is skipped.
+ * [ADR-0168 D1b, D3] Judge one `<reference>.<field>` path against the object the
+ * path resolves on: exactly one hop, through a single-value reference of that
+ * object, to a field of its target. Shared by `record:details` (the page object)
+ * and `record:related_list` columns (the child object).
  */
-export function checkRecordDetailsEntries(
-  props: AnyRec,
-  base: string,
+function judgeReferencePath(
+  push: (rule: string, path: string, message: string, hint: string, severity?: PageFieldSeverity) => unknown,
   objectName: string | undefined,
+  boundDefs: ReadonlyMap<string, AnyRec> | undefined,
   defs: ReadonlyMap<string, ReadonlyMap<string, AnyRec>>,
-  where: string,
-  // [ADR-0168 D8] object name -> the field names its validation rules name. Absent
-  // means the caller did not build the index; the `requiredWhen` agreement then
-  // goes unasked rather than being guessed.
-  validationFields?: ReadonlyMap<string, ReadonlySet<string>>,
-): PageFieldFinding[] {
-  const findings: PageFieldFinding[] = [];
-  const push = (rule: string, path: string, message: string, hint: string, severity: PageFieldSeverity = 'error') =>
-    findings.push({ severity, rule, where, path, message, hint });
-  const boundDefs = objectName ? defs.get(objectName) : undefined;
-
-  const judgePath = (name: string, path: string, shown: string = name) => {
+  name: string,
+  path: string,
+  shown: string = name,
+): void {
     const segments = name.split('.');
     if (segments.length > 2) {
       push(
@@ -893,7 +886,57 @@ export function checkRecordDetailsEntries(
         `Name a field of "${target}": ${suggestName(targetField, targetDefs.keys())}`,
       );
     }
-  };
+  }
+
+/**
+ * [ADR-0168 D3] Judge the one-hop reference paths in a `record:related_list`'s
+ * `columns` (a string, or `ListColumn.field`) against the CHILD object.
+ * Runs on unvalidated props, so a non-object / non-string item is skipped.
+ */
+export function checkRelatedListColumnPaths(
+  props: AnyRec,
+  base: string,
+  childObject: string | undefined,
+  defs: ReadonlyMap<string, ReadonlyMap<string, AnyRec>>,
+  where: string,
+): PageFieldFinding[] {
+  const findings: PageFieldFinding[] = [];
+  const push = (rule: string, path: string, message: string, hint: string, severity: PageFieldSeverity = 'error') =>
+    findings.push({ severity, rule, where, path, message, hint });
+  const boundDefs = childObject ? defs.get(childObject) : undefined;
+  const columns = Array.isArray(props.columns) ? (props.columns as unknown[]) : [];
+  for (let ci = 0; ci < columns.length; ci++) {
+    const item = columns[ci];
+    const named = typeof item === 'string' ? item : isRec(item) ? strName(item.field) : undefined;
+    if (!named || !named.includes('.')) continue;
+    judgeReferencePath(push, childObject, boundDefs, defs, named, typeof item === 'string' ? `${base}.columns[${ci}]` : `${base}.columns[${ci}].field`);
+  }
+  return findings;
+}
+
+/**
+ * [ADR-0168 D1, D1b] Judge the field items of one `record:details` block: every
+ * dotted name against the one-hop rule, and every entry object's span keys.
+ * Runs on unvalidated props, so a non-object / non-string item is skipped.
+ */
+export function checkRecordDetailsEntries(
+  props: AnyRec,
+  base: string,
+  objectName: string | undefined,
+  defs: ReadonlyMap<string, ReadonlyMap<string, AnyRec>>,
+  where: string,
+  // [ADR-0168 D8] object name -> the field names its validation rules name. Absent
+  // means the caller did not build the index; the `requiredWhen` agreement then
+  // goes unasked rather than being guessed.
+  validationFields?: ReadonlyMap<string, ReadonlySet<string>>,
+): PageFieldFinding[] {
+  const findings: PageFieldFinding[] = [];
+  const push = (rule: string, path: string, message: string, hint: string, severity: PageFieldSeverity = 'error') =>
+    findings.push({ severity, rule, where, path, message, hint });
+  const boundDefs = objectName ? defs.get(objectName) : undefined;
+
+  const judgePath = (name: string, path: string, shown: string = name) =>
+    judgeReferencePath(push, objectName, boundDefs, defs, name, path, shown);
 
   // [ADR-0168 D8] A page predicate reads `record.<reference>.<field>` one hop through
   // an expanded reference. Judge every such read in a predicate's source: more hops,
@@ -1069,6 +1112,10 @@ export function validatePageFieldBindings(stack: AnyRec): PageFieldFinding[] {
         checkRefs(split.parent, strName(parentDataSource?.object) ?? inheritedObject, where);
         // The add-picker resolves against its own object.
         checkRefs(split.picker, split.pickerObject, where);
+        // [ADR-0168 D3] A column may be a one-hop path, resolved on the child object.
+        findings.push(
+          ...checkRelatedListColumnPaths(props, base, strName(dataSource?.object) ?? split.relatedObject, fieldDefs, where),
+        );
         continue;
       }
 

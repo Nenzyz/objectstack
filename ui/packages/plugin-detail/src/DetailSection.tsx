@@ -56,6 +56,7 @@ import {
 import type { DetailViewSection as DetailViewSectionType, DetailViewField, FieldMetadata } from '@object-ui/types';
 import { applyDetailAutoLayout } from './autoLayout';
 import { useDetailTranslation } from './useDetailTranslation';
+import { NoAccessMark } from './NoAccessMark';
 import { useSafeFieldLabel } from '@object-ui/react';
 import { NON_EDITABLE_SYSTEM_FIELDS } from './systemFields';
 import { InlineFieldInput } from './InlineFieldInput';
@@ -597,16 +598,7 @@ export const DetailSection: React.FC<DetailSectionProps> = ({
       // ADR-0168 D1b: a reference path the reader may not read draws a muted
       // no-access mark, never a value, never the empty-value glyph, never an id.
       if (field.refused) {
-        return (
-          <span
-            data-refused="true"
-            className="inline-flex items-center gap-1 text-sm text-muted-foreground"
-            title={t('detail.noAccess', { defaultValue: 'No access' })}
-          >
-            <Lock className="h-3 w-3" aria-hidden />
-            {t('detail.noAccess', { defaultValue: 'No access' })}
-          </span>
-        );
+        return <NoAccessMark />;
       }
       const isEmpty = !hasCellValue(value);
       if (isEmpty) {

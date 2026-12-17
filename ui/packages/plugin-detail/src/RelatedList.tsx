@@ -91,6 +91,8 @@ import { useSafeFieldLabel, useRecordContext } from '@object-ui/react';
 import { usePermissions } from '@object-ui/permissions';
 import { useDisplayLocale, useLocalization, resolveFieldCurrency, recordCurrencyField, withFollowedParent } from '@object-ui/i18n';
 import { useDetailTranslation } from './useDetailTranslation';
+import { NoAccessMark } from './NoAccessMark';
+import { parseReferencePath, readReferencePath, referenceTargetOf, useReferenceTargetSchemas } from './referencePath';
 import { isMaskedDetailFieldType } from './fieldEnrichment';
 import {
   COMPACT_RELATED_ROWS,
@@ -475,6 +477,9 @@ function keepReadableColumns<T>(cols: T[], perms: FieldReadPolicy, objectName: s
   return cols.filter((c) => {
     const key = drawnColumnKey(c);
     if (!key) return true;
+    // ADR-0168 D3: a reference-path column stays; its cell draws the refusal
+    // mark for a reference or target value the reader may not read.
+    if (parseReferencePath(key)) return true;
     return perms.checkField(objectName, key, 'read');
   });
 }
@@ -1297,6 +1302,13 @@ export const RelatedList: React.FC<RelatedListProps> = ({
     for (const col of keepReadableColumns(dropParentKeyColumn(authored, referenceField), perms, relatedObjectName)) {
       const key = drawnColumnKey(col);
       if (key) {
+        // ADR-0168 D3: a path column projects its reference (the expand root
+        // below carries the target row), never the dotted key.
+        const path = parseReferencePath(key);
+        if (path) {
+          projection.add(path.reference);
+          continue;
+        }
         projection.add(key);
         drawnKeys.push(key);
       }
@@ -2061,6 +2073,20 @@ export const RelatedList: React.FC<RelatedListProps> = ({
   //  - Prefer name-like fields (name, title, subject, ...) first.
   //  - Cap at `maxColumns` to keep the related card readable; users can
   //    click "View All" to see the full list.
+  // ADR-0168 D3: the target objects of the one-hop path columns, read once per
+  // data source (the caption and the cell type come from the target field).
+  const pathTargetNames = React.useMemo(() => {
+    const out = new Set<string>();
+    for (const c of Array.isArray(columns) ? columns : []) {
+      const named = typeof c === 'string' ? c : (c as any)?.accessorKey || columnIdentity(c);
+      const path = typeof named === 'string' ? parseReferencePath(named) : null;
+      const target = path ? referenceTargetOf((objectSchema?.fields as any)?.[path.reference]) : null;
+      if (target) out.add(target);
+    }
+    return [...out].sort();
+  }, [columns, objectSchema]);
+  const pathTargetSchemas = useReferenceTargetSchemas(dataSource, pathTargetNames);
+
   const effectiveColumns = React.useMemo(() => {
     const relatedObjectName = objectName || api || '';
     // FLS: drop columns the current user cannot read on the related object.
@@ -2147,6 +2173,9 @@ export const RelatedList: React.FC<RelatedListProps> = ({
       return cols.filter((c) => {
         const key = c?.accessorKey || columnIdentity(c);
         if (!key) return true;
+        // ADR-0168 D3: a path column is as present as its reference is set.
+        const path = parseReferencePath(String(key));
+        if (path) return relatedData.some((r) => !isValueEmpty(r?.[path.reference]));
         return relatedData.some((r) => !isValueEmpty(r?.[key]));
       });
     };
@@ -2323,7 +2352,47 @@ export const RelatedList: React.FC<RelatedListProps> = ({
      // a type-aware cell renderer resolved from the object schema.
      // Without this, page authors passing `columns: ['status', 'amount']`
      // would see raw values (e.g. `planned`, unformatted numbers).
+     // ADR-0168 D3: a one-hop reference path (`customer.industry`), resolved
+     // against this (child) object. Read-only, not sortable, captioned from the
+     // target field unless the column carries a label.
+     const pathColumn = (c: any): any | null => {
+       const named = typeof c === 'string' ? c : c?.accessorKey || columnIdentity(c);
+       const path = typeof named === 'string' ? parseReferencePath(named) : null;
+       if (!path || !named) return null;
+       const targetObject = referenceTargetOf((objectSchema?.fields as any)?.[path.reference]);
+       const targetDef = targetObject ? pathTargetSchemas[targetObject]?.fields?.[path.field] : undefined;
+       const authored = c && typeof c === 'object' ? columnHeader(c) : undefined;
+       const header =
+         authored
+         || (targetObject
+           ? resolveFieldLabel(targetObject, path.field, targetDef?.label || path.field)
+           : path.field);
+       const inner = targetDef ? makeCell(String(named), targetDef) : undefined;
+       const cell = (_value: unknown, row?: Record<string, unknown>) => {
+         const read = readReferencePath({
+           path,
+           record: row,
+           objectName: relatedObjectName,
+           objectFields: objectSchema?.fields as any,
+           perms: perms as any,
+         });
+         if (read.status === 'refused') return React.createElement(NoAccessMark);
+         if (read.status !== 'ok' || isValueEmpty(read.value)) return React.createElement(EmptyValue);
+         return inner ? inner(read.value, row) : React.createElement('span', null, String(read.value));
+       };
+       return {
+         ...(c && typeof c === 'object' ? c : {}),
+         accessorKey: String(named),
+         header,
+         cell,
+         sortable: false,
+         fieldType: targetDef?.type,
+       };
+     };
+
      const normalizeColumn = (c: any): any => {
+       const pathCol = pathColumn(c);
+       if (pathCol) return pathCol;
        if (typeof c !== 'string') {
          // Object column: resolve the identity ONCE, then hand the table an
          // entry that already speaks the table's own vocabulary.
@@ -2535,7 +2604,7 @@ export const RelatedList: React.FC<RelatedListProps> = ({
 
     const pruned = pruneEmpty(generated);
     return pruned.slice(0, Math.max(1, maxColumns));
-  }, [columns, objectSchema, objectName, api, resolveFieldLabel, referenceField, relatedData, maxColumns, lookupLabels, perms, redactedFields, predicateScope, parentRecord]);
+  }, [columns, objectSchema, objectName, api, resolveFieldLabel, referenceField, relatedData, maxColumns, lookupLabels, perms, redactedFields, predicateScope, parentRecord, pathTargetSchemas]);
 
   /**
    * [#6108] The SERVED per-column sortability projection for this object —

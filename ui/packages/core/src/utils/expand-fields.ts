@@ -270,7 +270,15 @@ export function buildExpandFields(
       // — the same precedence every renderer now uses, so what gets expanded
       // and what gets rendered can no longer name two different fields (#3104).
       const name = columnIdentity(col);
-      if (name) columnFieldNames.add(name);
+      if (name) {
+        columnFieldNames.add(name);
+        // ADR-0168 D3: a one-hop path column (`customer.industry`) reads the
+        // row's expanded reference, so its FIRST segment is what gets
+        // expanded. A path of two or more hops is refused by the lint and
+        // expands nothing here.
+        const hops = name.split('.');
+        if (hops.length === 2 && hops[0] && hops[1]) columnFieldNames.add(hops[0]);
+      }
     }
     return referenceFieldNames.filter((f) => columnFieldNames.has(f));
   }
