@@ -20,7 +20,7 @@ import {
   RECORD_ASIDE_PREFERENCE,
   objectPreferenceScope,
   useWorkspacePreference,
-} from '../utils/workspacePreference';
+} from '../utils/workspacePreference.js';
 
 /** Does this authored page place an `aside` on a `profile-rail` template? (ADR-0168 D6) */
 export function pageHasAsidePanel(page: unknown): boolean {
