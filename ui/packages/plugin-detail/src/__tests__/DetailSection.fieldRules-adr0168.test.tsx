@@ -64,10 +64,10 @@ describe('AC-C4 (D8) — entry visibleWhen fails open', () => {
     expect(screen.getByText('Lost reason')).toBeInTheDocument();
   });
 
-  it('a reference that is empty (so a hop faults) shows the field too', () => {
+  it('a reference that is empty reads null through the hop, so the condition is false and the field is hidden (FC-FORK-FIX2)', () => {
     const section = sec([entry({ name: 'lost_reason', visibleWhen: "record.stage.code == 'lost'" })]);
     render(<DetailSection section={section} data={{ ...fcDealRecord, stage: null }} objectSchema={fcDealSchema} emptyFields="show" />);
-    expect(screen.getByText('Lost reason')).toBeInTheDocument();
+    expect(screen.queryByText('Lost reason')).toBeNull();
   });
 });
 

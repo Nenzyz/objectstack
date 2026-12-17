@@ -36,6 +36,8 @@ import {
   X,
 } from 'lucide-react';
 import { DetailSection } from './DetailSection';
+import { DraftReferenceRowsContext, useDraftReferenceRows } from './draftReferenceRows';
+import { pageRecordFor } from './fieldConditions';
 import { EmptySectionsFold, EmptySectionsLine } from './EmptySectionsFold';
 import { useDefaultRecordPage } from './defaultRecordPage';
 import { DetailTabs } from './DetailTabs';
@@ -47,7 +49,7 @@ import { HistoryTimeline } from './HistoryTimeline';
 import { RecordMetaFooter } from './RecordMetaFooter';
 import { RecordPageProvenanceContext } from './recordPageProvenance';
 import { SchemaRenderer, SchemaErrorBoundary, toRenderableSchema, useSafeFieldLabel, useDataInvalidation, useInlineEdit, useRowPredicate, resolveApprovalLock, usePrintPage, useRecordContext, usePredicateScope, usePageVariables } from '@object-ui/react';
-import { buildExpandFields, evalPageSectionVisible, pageConditionRecord, pageConditionScope, declaredNameField, getRecordDisplayName, formatTitleTemplate, recordDelete, recordDisplayValueAt, resolveAffordance, toDisplayDate, userActionPredicates, withoutDeniedFields } from '@object-ui/core';
+import { buildExpandFields, evalPageSectionVisible, pageConditionScope, declaredNameField, getRecordDisplayName, formatTitleTemplate, recordDelete, recordDisplayValueAt, resolveAffordance, toDisplayDate, userActionPredicates, withoutDeniedFields } from '@object-ui/core';
 import { usePermissions } from '@object-ui/permissions';
 import { useLocalization, useDisplayLocale, resolveFieldCurrency, recordCurrencyPath } from '@object-ui/i18n';
 import type { DetailViewSchema, DataSource, ActionSchema, SchemaNode } from '@object-ui/types';
@@ -566,15 +568,15 @@ export const DetailView: React.FC<DetailViewProps> = ({
   // touched and the section list keeps its identity.
   const predicateScope = usePredicateScope();
   const pageVariables = usePageVariables().variables;
+  const draftReferenceRows = useDraftReferenceRows({ stored: data, draft: editedValues, objectFields: objectSchema?.fields, dataSource });
   const gatedSections = React.useMemo(() => {
     const sections = gatedSchema.sections;
     if (!Array.isArray(sections) || !sections.some((s: any) => s?.visibleWhen != null)) return sections;
-    const record = pageConditionRecord({ ...data, ...editedValues }, objectSchema?.fields);
     const scope = pageConditionScope(predicateScope, pageVariables);
     return sections.filter((s: any) =>
-      evalPageSectionVisible(s?.visibleWhen, record, scope, `section '${s?.name ?? s?.label ?? ''}' of record:details on object '${gatedSchema.objectName ?? ''}'`),
+      evalPageSectionVisible(s?.visibleWhen, pageRecordFor({ ...data, ...editedValues }, objectSchema?.fields, [s?.visibleWhen], draftReferenceRows), scope, `section '${s?.name ?? s?.label ?? ''}' of record:details on object '${gatedSchema.objectName ?? ''}'`),
     );
-  }, [gatedSchema.sections, gatedSchema.objectName, data, editedValues, objectSchema, predicateScope, pageVariables]);
+  }, [gatedSchema.sections, gatedSchema.objectName, data, editedValues, objectSchema, predicateScope, pageVariables, draftReferenceRows]);
 
   const schema = React.useMemo<DetailViewSchema>(
     () => ({
@@ -615,6 +617,7 @@ export const DetailView: React.FC<DetailViewProps> = ({
       objectSchema,
       predicateScope,
       pageVariables,
+      hydratedReferences: draftReferenceRows,
       where: `object '${objectName}'`,
       label: (name) => {
         const declared = fields.find((f: any) => f.name === name)?.label ?? objectSchema?.fields?.[name]?.label ?? name;
@@ -1232,6 +1235,7 @@ export const DetailView: React.FC<DetailViewProps> = ({
 
   return (
     <TooltipProvider>
+      <DraftReferenceRowsContext.Provider value={draftReferenceRows}>
       <div className={cn('space-y-6', className)}>
         {/* Header - Airtable-inspired layout. Suppressed when the host page
             renders its own `page:header` (e.g. record:details embedded
@@ -2297,6 +2301,7 @@ export const DetailView: React.FC<DetailViewProps> = ({
         </div>
       ))}
       </div>
+      </DraftReferenceRowsContext.Provider>
     </TooltipProvider>
   );
 };

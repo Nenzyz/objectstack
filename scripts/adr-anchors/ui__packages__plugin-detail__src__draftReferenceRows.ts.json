@@ -1,0 +1,7 @@
+{
+  "file": "ui/packages/plugin-detail/src/draftReferenceRows.ts",
+  "adrs": [
+    "ADR-0168"
+  ],
+  "invariant": "While a reference is edited inline, a page predicate's one-hop read (`record.<reference>.<field>`) reads the row the reader picked, fetched once per field and id through the data source; until it arrives, or when the read is refused, the hop stays a bare id and faults in the direction ADR-0137 D3 fixes. It never guesses a row (ADR-0168 D8)."
+}

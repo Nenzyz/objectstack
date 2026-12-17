@@ -38,6 +38,8 @@ import {
   type FieldRulePredicate,
 } from '@object-ui/core';
 import { hasCellValue } from './emptiness';
+import { referenceTargetOf } from './referencePath';
+import type { HydratedReferences } from './draftReferenceRows';
 
 type Rec = Record<string, unknown>;
 
@@ -59,6 +61,49 @@ export interface ConditionInputs {
   pageVariables: unknown;
   /** Locator for one-time fault warnings. */
   where: string;
+  /** The picked rows of references the inline draft changed (`useDraftReferenceRows`). */
+  hydratedReferences?: HydratedReferences;
+}
+
+const sourceOf = (pred: unknown): string =>
+  typeof pred === 'string' ? pred : pred && typeof pred === 'object' && typeof (pred as { source?: unknown }).source === 'string' ? (pred as { source: string }).source : '';
+
+/**
+ * The record a page predicate set reads (ADR-0168 D8), with each single-value
+ * reference made readable for one hop:
+ *  - a draft id the reader picked reads as the hydrated row;
+ *  - an EMPTY reference whose hop a predicate reads without a null test reads as
+ *    a row of nulls, so `record.stage.code == 'lost'` is false rather than a fault;
+ *  - a predicate that tests the reference itself (`record.stage != null && …`,
+ *    `record.stage == null`) keeps it null.
+ */
+export function pageRecordFor(
+  data: Rec | null | undefined,
+  objectFields: Record<string, any> | undefined,
+  preds: ReadonlyArray<unknown>,
+  hydrated?: HydratedReferences,
+): Rec {
+  const adapted: Rec = { ...(data ?? {}) };
+  const sources = preds.map(sourceOf).filter(Boolean);
+  for (const [name, def] of Object.entries(objectFields ?? {})) {
+    if (!referenceTargetOf(def)) continue;
+    const v = adapted[name];
+    if (v != null && v !== '') {
+      const h = hydrated?.[name];
+      if (typeof v !== 'object' && h && h.id === String(v)) adapted[name] = h.row;
+      continue;
+    }
+    const hops = new Set<string>();
+    let guarded = false;
+    const guard = new RegExp(`record\\.${name}\\s*[!=]=\\s*null|null\\s*[!=]=\\s*record\\.${name}\\b`);
+    const hop = new RegExp(`record\\.${name}\\.([A-Za-z_]\\w*)`, 'g');
+    for (const src of sources) {
+      if (guard.test(src)) guarded = true;
+      for (const m of src.matchAll(hop)) hops.add(m[1]);
+    }
+    if (!guarded && hops.size > 0) adapted[name] = Object.fromEntries([...hops].map((h) => [h, null]));
+  }
+  return pageConditionRecord(adapted, objectFields);
 }
 
 const PAGE_KEYS = ['visibleWhen', 'readonlyWhen', 'requiredWhen'] as const;
@@ -83,7 +128,6 @@ export function resolveCellConditions(
 ): Map<string, CellConditionState> {
   const out = new Map<string, CellConditionState>();
   const objFields = inputs.objectSchema?.fields;
-  let pageRec: Rec | undefined;
   let pageScope: Rec | undefined;
   let objRec: Rec | undefined;
   for (const field of fields) {
@@ -95,7 +139,12 @@ export function resolveCellConditions(
     let readonly = false;
     let required = false;
     if (PAGE_KEYS.some((k) => field[k] != null)) {
-      pageRec ??= pageConditionRecord(inputs.data, objFields);
+      const pageRec = pageRecordFor(
+        inputs.data,
+        objFields,
+        PAGE_KEYS.map((k) => field[k]),
+        inputs.hydratedReferences,
+      );
       pageScope ??= pageConditionScope(inputs.predicateScope, inputs.pageVariables);
       const page = resolvePageEntryState(
         {
@@ -153,11 +202,12 @@ export function requiredFieldErrors(args: {
   predicateScope: Rec | undefined;
   pageVariables: unknown;
   label: (name: string) => string;
+  /** The picked rows of references the inline draft changed. */
+  hydratedReferences?: HydratedReferences;
   message: (label: string) => string;
   where: string;
 }): Record<string, string> {
   const objFields = args.objectSchema?.fields;
-  const pageRec = pageConditionRecord(args.merged, objFields);
   const pageScope = pageConditionScope(args.predicateScope, args.pageVariables);
   const objRec = toPredicateRecord(args.merged, objFields) as Rec;
   const storedRec = toPredicateRecord(args.stored, objFields) as Rec;
@@ -169,6 +219,7 @@ export function requiredFieldErrors(args: {
     if (field.requiredWhen == null && objDef?.requiredWhen == null) continue;
     if (hasCellValue(args.merged[name])) continue;
     const where = `entry '${name}' of record:details (${args.where})`;
+    const pageRec = pageRecordFor(args.merged, objFields, PAGE_KEYS.map((k) => field[k]), args.hydratedReferences);
     const page = resolvePageEntryState(
       {
         visibleWhen: field.visibleWhen as FieldRulePredicate | undefined,

@@ -62,6 +62,7 @@ import { useSafeFieldLabel } from '@object-ui/react';
 import { NON_EDITABLE_SYSTEM_FIELDS } from './systemFields';
 import { InlineFieldInput } from './InlineFieldInput';
 import { resolveCellConditions } from './fieldConditions';
+import { DraftReferenceRowsContext } from './draftReferenceRows';
 import { headerColorClass } from './headerColor';
 import { DetailsColumnCapContext, framelessSectionColumns, useDefaultRecordPage } from './defaultRecordPage';
 import { resolveSectionFace } from './sectionFace';
@@ -414,13 +415,14 @@ export const DetailSection: React.FC<DetailSectionProps> = ({
   // predicate, no object `visibleWhen` / `readonlyWhen` / `requiredWhen`) is not
   // in the map and is drawn exactly as before; a cell the rules hide leaves the
   // section here, so no emptiness fold or column count ever sees it.
+  const hydratedReferences = React.useContext(DraftReferenceRowsContext);
   const cellRules = React.useMemo(
     () => resolveCellConditions(
       section.fields as unknown as Array<Record<string, unknown>>,
-      { data, objectSchema, predicateScope, pageVariables, where: `object '${objectName ?? ''}'` },
+      { data, objectSchema, predicateScope, pageVariables, where: `object '${objectName ?? ''}'`, hydratedReferences },
       isEditing,
     ),
-    [section.fields, data, objectSchema, predicateScope, pageVariables, objectName, isEditing],
+    [section.fields, data, objectSchema, predicateScope, pageVariables, objectName, isEditing, hydratedReferences],
   );
   const ruledFields = React.useMemo(
     () => (cellRules.size === 0 ? section.fields : section.fields.filter((f) => cellRules.get(f.name)?.visible !== false)),
