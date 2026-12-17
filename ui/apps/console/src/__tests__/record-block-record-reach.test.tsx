@@ -285,6 +285,15 @@ const SAMPLE_BY_INPUT: Readonly<Record<string, unknown>> = {
   //     samples (`'x'` for the two strings, the enum's first arm for the
   //     other two) point the bar at a location with no actions.
   relationshipValueField: 'id',
+  // ADR-0168 D4: `record:related_list` folds only when BOTH `collapsible` and
+  // `defaultCollapsed` are on, and a folded list reads no rows. The generic
+  // boolean sample is `true`, which would fold it and hide the fetch the probe
+  // asks about; the renderer default is `false` for each, restated here.
+  collapsible: false,
+  defaultCollapsed: false,
+  // ADR-0168 D5: `record:metrics` — one tile reading a field of the bound
+  // record, the configuration under which "does the record reach it" is askable.
+  tiles: [{ label: 'Amount', value: { field: 'amount' } }],
   showHeader: false,
   location: 'record_header',
   align: 'end',
@@ -508,6 +517,7 @@ const EXPECTED_CANDIDATES = [
   'record:activity',
   'record:discussion',
   'record:history',
+  'record:metrics',
   'record:quick_actions',
   'record:reference_rail',
   'record:alert',

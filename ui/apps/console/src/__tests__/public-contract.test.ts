@@ -82,6 +82,7 @@ const EXPECTED_COVERED = [
   'record:activity',
   'record:discussion',
   'record:history',
+  'record:metrics',
   'record:quick_actions',
   'record:reference_rail',
   'record:alert',
