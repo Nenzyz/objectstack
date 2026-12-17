@@ -98,11 +98,11 @@ describe('AC-F5: translations through the recycle bin (ADR-0169 D2)', () => {
     const [entry] = driver.rowsOf('sys_recycle_bin');
     await engine.restore(entry.id, ORG1);
     const back = driver.rowsOf(RECORD_TRANSLATION_OBJECT);
-    expect(back.map((t) => [t.record_id, t.locale, t.value, t.organization_id]).sort()).toEqual([
+    expect(back.map((t: any) => [t.record_id, t.locale, t.value, t.organization_id]).sort()).toEqual([
       ['i1', 'de-DE', 'Offen', 'org_1'], ['i1', 'uk-UA', 'Відкрито', 'org_1'],
     ]);
     const read = await engine.findOne('lz_item', { where: { id: 'i1' } }, ORG1);
-    expect(read.name).toBe('Відкрито');
+    expect(read!.name).toBe('Відкрито');
   });
 
   it('purge leaves no translation behind', async () => {

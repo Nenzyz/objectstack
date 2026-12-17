@@ -6,7 +6,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { ALICE, BOB, SYSTEM, makeFixtureEngine, seedStatuses } from './__fixtures__/record-translation.testkit.js';
+import { ALICE, SYSTEM, makeFixtureEngine, seedStatuses } from './__fixtures__/record-translation.testkit.js';
 
 const store = (stub: any) => Array.from(stub.storeFor('sys_record_translation').values()) as any[];
 
@@ -14,15 +14,15 @@ describe('AC-F5: tenancy (ADR-0169 D2)', () => {
   it('one organization never reads another\'s translation of the same record id', async () => {
     const { engine, ...stub } = await makeFixtureEngine();
     seedStatuses(stub as any);
-    stub.storeFor('lz_fixture_status').get('s1').organization_id = 'org_a';
+    stub.storeFor('lz_fixture_status').get('s1')!.organization_id = 'org_a';
     // org_b holds a translation of ITS own row that happens to share the id.
     stub.storeFor('sys_record_translation').set('b', {
       id: 'b', object_name: 'lz_fixture_status', record_id: 's1', field_name: 'name', locale: 'uk-UA', value: 'B-ukr', organization_id: 'org_b',
     });
-    stub.storeFor('sys_record_translation').get('s1-name-uk-UA').organization_id = 'org_a';
+    stub.storeFor('sys_record_translation').get('s1-name-uk-UA')!.organization_id = 'org_a';
     const rows = await engine.find('lz_fixture_status', { where: { id: 's1' } }, { context: ALICE });
     expect(rows[0].name).toBe('Не розпочато');
-    stub.storeFor('lz_fixture_status').get('s1').organization_id = 'org_b';
+    stub.storeFor('lz_fixture_status').get('s1')!.organization_id = 'org_b';
     const other = await engine.find('lz_fixture_status', { where: { id: 's1' } }, { context: ALICE });
     expect(other[0].name).toBe('B-ukr');
   });
@@ -42,7 +42,7 @@ describe('AC-F5: tenancy (ADR-0169 D2)', () => {
   it('stamps a translation with the record\'s organization', async () => {
     const { engine, ...stub } = await makeFixtureEngine();
     seedStatuses(stub as any);
-    stub.storeFor('lz_fixture_status').get('s2').organization_id = 'org_a';
+    stub.storeFor('lz_fixture_status').get('s2')!.organization_id = 'org_a';
     await engine.update('lz_fixture_status', { id: 's2', name: 'У роботі' }, { context: ALICE });
     const t = store(stub).find((x) => x.record_id === 's2' && x.field_name === 'name' && x.value === 'У роботі');
     expect(t.organization_id).toBe('org_a');

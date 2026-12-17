@@ -19,10 +19,10 @@ describe('AC-F4: the writer\'s locale picks the target (ADR-0169 D4)', () => {
   it('alice (uk) updating name writes the uk translation and leaves the column', async () => {
     const { engine, ...stub } = await makeFixtureEngine();
     seedStatuses(stub as any);
-    const out = await engine.update('lz_fixture_status', { id: 's1', name: 'Не почато' }, { context: ALICE });
+    const out: any = await engine.update('lz_fixture_status', { id: 's1', name: 'Не почато' }, { context: ALICE });
     expect(column(stub, 's1').name).toBe('To do');
     expect(tr(stub, 's1', 'name', 'uk-UA')).toBe('Не почато');
-    expect(out.name).toBe('Не почато');
+    expect(out!.name).toBe('Не почато');
   });
 
   it('bob (en) updating name writes the column and leaves the translations', async () => {
@@ -36,7 +36,7 @@ describe('AC-F4: the writer\'s locale picks the target (ADR-0169 D4)', () => {
   it('alice updating a row whose column is empty writes both', async () => {
     const { engine, ...stub } = await makeFixtureEngine();
     seedStatuses(stub as any);
-    stub.storeFor('lz_fixture_status').get('s3').description = null;
+    stub.storeFor('lz_fixture_status').get('s3')!.description = null;
     await engine.update('lz_fixture_status', { id: 's3', description: 'Завершено' }, { context: ALICE });
     expect(column(stub, 's3').description).toBe('Завершено');
     expect(tr(stub, 's3', 'description', 'uk-UA')).toBe('Завершено');
@@ -108,7 +108,7 @@ describe('AC-F9: pre-write reads read the base (ADR-0169 D3)', () => {
         label_copy: { name: 'label_copy', label: 'Copy', type: 'text', expression: { dialect: 'cel', source: 'record.name' } },
       },
     } as any);
-    stub.storeFor('lz_fixture_status').get('s1').label_copy = 'To do';
+    stub.storeFor('lz_fixture_status').get('s1')!.label_copy = 'To do';
     await engine.update('lz_fixture_status', { id: 's1', sort_order: 5 }, { context: ALICE });
     expect(column(stub, 's1').label_copy).toBe('To do');
     await engine.update('lz_fixture_status', { id: 's1', name: 'Нове ім\'я' }, { context: ALICE });

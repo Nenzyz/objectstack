@@ -56,9 +56,9 @@ describe('AC-F2: $expand and the refused-reference name read (ADR-0169 D3)', () 
   it('serves status.name in the reader\'s locale under $expand', async () => {
     const { engine, ...stub } = await makeFixtureEngine();
     seedStatuses(stub as any);
-    const [uk] = await engine.find('lz_fixture_task', { expand: { status: {} } }, { context: ALICE });
+    const [uk] = await engine.find('lz_fixture_task', { expand: { status: {} } } as any, { context: ALICE });
     expect(uk.status).toMatchObject({ id: 's1', name: 'Не розпочато', code: 'todo' });
-    const [en] = await engine.find('lz_fixture_task', { expand: { status: {} } }, { context: BOB });
+    const [en] = await engine.find('lz_fixture_task', { expand: { status: {} } } as any, { context: BOB });
     expect(en.status.name).toBe('To do');
   });
 
@@ -83,7 +83,7 @@ describe('AC-F2: $expand and the refused-reference name read (ADR-0169 D3)', () 
       }
       return next();
     }, { object: 'lz_fixture_status' });
-    const [row] = await engine.find('lz_fixture_task', { expand: { status: {} } }, { context: ALICE });
+    const [row] = await engine.find('lz_fixture_task', { expand: { status: {} } } as any, { context: ALICE });
     expect(row.status).toMatchObject({ id: 's1', name: 'Не розпочато', readRefused: true });
   });
 });
@@ -186,7 +186,7 @@ describe('AC-F8: translations: all (ADR-0169 D3)', () => {
     const rows = await engine.find('lz_fixture_status', {}, { context: ALICE });
     expect(rows.every((r) => !('$translations' in r))).toBe(true);
     const one = await engine.findOne('lz_fixture_status', { where: { id: 's1' }, translations: 'all' } as any, { context: ALICE });
-    expect(one.name).toBe('Не розпочато');
-    expect(one.$translations.name['uk-UA']).toBe('Не розпочато');
+    expect(one!.name).toBe('Не розпочато');
+    expect(one!.$translations.name['uk-UA']).toBe('Не розпочато');
   });
 });
