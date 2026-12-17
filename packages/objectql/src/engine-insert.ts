@@ -57,6 +57,7 @@ import { stripSearchCompanion } from './search-companion.js';
 import type { EvalPermissions } from '@objectstack/formula';
 import { declaredOptionLabels } from './formula-option-labels.js';
 import { extractTranslationsMap, overlayRecordTranslations, persistTranslationWrites, planTranslationWrites, translatableFieldNames, type TranslationWrite } from './record-translation.js';
+import { RECORD_BASE_VALUES_CONTEXT_KEY } from '@objectstack/spec/data';
 import type { RecordTranslationsMap } from '@objectstack/spec/data';
 import { coerceBooleanFields, normalizeBlankTypedValues, normalizeMultiValueFields, normalizeNumericStringValues, validateRecordInScope } from './validation/record-validator.js';
 import { emitValidationAdvisories, evaluateValidationRules, hasParentScopedRequiredWhen, preserveAuditIgnoredOnInsertWarning, stripReadonlyFields, stripRuntimeOwnedFields } from './validation/rule-validator.js';
@@ -304,7 +305,8 @@ export class InsertFacet {
         hasObject: (object) => Boolean(this._registry.getObject(object)),
         queues: () => this.ownershipQueueService(),
         find: async (object, where, context, limit) =>
-          (await this.find(object, { where, ...(limit ? { limit } : {}) } as EngineQueryOptions, { context: context as ExecutionContext })) as Record<string, unknown>[],
+          // [ADR-0169 D3] A pre-write read: the base value of a translatable field.
+          (await this.find(object, { where, ...(limit ? { limit } : {}) } as EngineQueryOptions, { context: { ...(context as ExecutionContext), [RECORD_BASE_VALUES_CONTEXT_KEY]: true } as ExecutionContext })) as Record<string, unknown>[],
         count: (object, where, context) => this.count(object, { where } as EngineCountOptions, { context: context as ExecutionContext }),
         insert: (object, data, context) => this.insert(object, data, { context: context as ExecutionContext }),
         updateExpecting: (object, id, data, expect, context) =>

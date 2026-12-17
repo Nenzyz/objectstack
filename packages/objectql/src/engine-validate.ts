@@ -42,7 +42,7 @@
  * exist.
  */
 
-import { RAW_FILE_VALUES_CONTEXT_KEY } from '@objectstack/spec/data';
+import { RAW_FILE_VALUES_CONTEXT_KEY, RECORD_BASE_VALUES_CONTEXT_KEY } from '@objectstack/spec/data';
 import type { EngineQueryOptions } from '@objectstack/spec/data';
 import type { ExecutionContext } from '@objectstack/spec/kernel';
 import type { ValidateDataIssue, ValidateDataResponse } from '@objectstack/spec/api';
@@ -415,7 +415,9 @@ export async function validate(
         storedId = dispatch.id;
         const visible = await this.findOne(object, {
           where: { id: dispatch.id },
-          context: { ...(options?.context ?? {}), [RAW_FILE_VALUES_CONTEXT_KEY]: true },
+          // [ADR-0169 D3] …and the BASE value of a translatable field: the stored
+          // row is the write's own, in the column's language.
+          context: { ...(options?.context ?? {}), [RAW_FILE_VALUES_CONTEXT_KEY]: true, [RECORD_BASE_VALUES_CONTEXT_KEY]: true },
         } as EngineQueryOptions);
         const prior = visible && typeof visible === 'object'
           ? await this.readUpdatePriorRow(object, dispatch.id, options?.context)

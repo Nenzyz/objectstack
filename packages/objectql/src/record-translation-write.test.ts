@@ -116,4 +116,15 @@ describe('AC-F9: pre-write reads read the base (ADR-0169 D3)', () => {
     expect(column(stub, 's1').label_copy).toBe('To do');
     expect(tr(stub, 's1', 'name', 'uk-UA')).toBe('Нове ім\'я');
   });
+
+  it('the validator\'s stored-row read asks for base values', async () => {
+    const { engine, ...stub } = await makeFixtureEngine();
+    seedStatuses(stub as any);
+    const seen: any[] = [];
+    const original = engine.findOne.bind(engine);
+    (engine as any).findOne = async (o: string, q: any, opts: any) => { seen.push(opts?.context ?? q?.context); return original(o, q, opts); };
+    await engine.validate('lz_fixture_status', { id: 's1', sort_order: 4 }, { mode: 'update', context: ALICE } as any);
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen.every((c) => c?.__recordBaseValues === true)).toBe(true);
+  });
 });
