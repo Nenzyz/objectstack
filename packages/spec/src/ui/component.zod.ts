@@ -184,7 +184,7 @@ import { INLINE_GRID_SORT_FIELD_LIST } from '../data/inline-grid-sort-fields';
 //
 // 1. THE CARRIER IS AN OPEN BAG. `PageComponentSchema.properties` is
 //    `z.record(z.string(), z.unknown())` (`page.zod.ts`). `PageComponentSchema`
-//    itself has been `.strict()` since ADR-0089 D3a — but strictness does NOT
+//    itself has been `.strict()` since ADR-0089 D3 — but strictness does NOT
 //    recurse, so it closes the component node's own keys and leaves everything
 //    under `properties` unchecked. Nothing dispatches `ComponentPropsMap` by
 //    `type`.
