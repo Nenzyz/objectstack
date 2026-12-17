@@ -3247,6 +3247,9 @@ export const GetDataRequestSchema = lazySchema(() => z.object({
     'Lookup/master_detail field names to expand. '
     + 'The engine resolves these via batch $in queries, replacing foreign key IDs with full objects.'
   ),
+  translations: z.literal('all').optional().describe(
+    '`all`: the record also carries `$translations`, every stored locale of each readable translatable field (ADR-0169 D3).'
+  ),
 }));
 
 /**

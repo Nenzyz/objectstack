@@ -204,6 +204,8 @@ export function registerCrudEndpoints(this: CrudRouteHost, basePath: string): vo
                         ...(context ? { context } : {}),
                     };
                     const result = await p.findData(listRequest);
+                    // [ADR-0169 O3] The body depends on the reader's language.
+                    res.header?.('Vary', 'Accept-Language');
                     res.json(result);
                 } catch (error: any) {
                     const mapped = mapDataError(error, req.params?.object);
@@ -254,16 +256,19 @@ export function registerCrudEndpoints(this: CrudRouteHost, basePath: string): vo
                     // status, so the catch no longer turns a refusal into
                     // "no such record" either way.
                     if (refuseUnknownQueryParams(req, res, DATA_RECORD_READ_PARAMS)) return;
-                    const { select, expand } = req.query || {};
+                    const { select, expand, translations } = req.query || {};
                     const getRequest: ServerScopedDataRequest<GetDataRequest> = {
                         object: req.params.object,
                         id: req.params.id,
                         ...(select != null ? { select } : {}),
                         ...(expand != null ? { expand } : {}),
+                        ...(translations != null ? { translations } : {}),
                         ...(environmentId ? { environmentId } : {}),
                         ...(context ? { context } : {}),
                     };
                     const result = await p.getData(getRequest);
+                    // [ADR-0169 O3] The body depends on the reader's language.
+                    res.header?.('Vary', 'Accept-Language');
                     res.json(result);
                 } catch (error: any) {
                     // [#26816] The mapped status, as on every other data route

@@ -660,7 +660,7 @@ export const APPROVAL_REQUEST_LIST_PARAMS: readonly string[] = [
  * as one card applying the fold everywhere at once — never a quiet widening
  * of this route's set in isolation.
  */
-export const DATA_RECORD_READ_PARAMS: readonly string[] = ['select', 'expand'];
+export const DATA_RECORD_READ_PARAMS: readonly string[] = ['select', 'expand', 'translations'];
 
 /**
  * [#7606] The closed query-parameter set of `GET {basePath}/data/:object/export`.

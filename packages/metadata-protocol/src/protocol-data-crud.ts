@@ -685,6 +685,11 @@ export class ProtocolDataCrudFacet {
         // reads `total`, so the OData default would silently break all of them.
         // The parameter is therefore an opt-OUT here, and that asymmetry is
         // deliberate — see the changeset for the wording that ships to consumers.
+        // [ADR-0169 D3] `translations=all` asks for every stored locale of each readable
+        // translatable field (`$translations` on the row). It is a read option of the
+        // engine, never a filter; any other value is refused by name.
+        const translationsOption = translationsReadOption(options.translations);
+        delete options.translations;
         const countOptOut = options.count === false;
         for (const k of ['object', 'count', 'joins', 'windowFunctions', 'cursor', 'distinct', 'having']) {
             delete options[k];
@@ -730,6 +735,7 @@ export class ProtocolDataCrudFacet {
             ...(options.search !== undefined ? { search: options.search } : {}),
             ...(options.searchFields !== undefined ? { searchFields: options.searchFields } : {}),
             ...(options.expand !== undefined ? { expand: options.expand } : {}),
+            ...(translationsOption ? { translations: translationsOption } : {}),
         };
         // [#21207] …and its stored CONTENT HASH (`checksum`, `previous_checksum`)
         // is served in keyed form — never the stored value, which beside the
@@ -849,7 +855,7 @@ export class ProtocolDataCrudFacet {
     }
 
     /** The body of `ObjectStackProtocolImplementation#getData`; the method's docblock there is its contract. */
-    static async getData(host: Pick<ProtocolHost, 'assertExpandTargetsExist' | 'assertObjectRegistered' | 'assertProjectionFieldsExist' | 'engine' | 'servedExpand' | 'storedHashDigest'>, request: { object: string, id: string, expand?: string | string[], select?: string | string[], context?: any }): Promise<{
+    static async getData(host: Pick<ProtocolHost, 'assertExpandTargetsExist' | 'assertObjectRegistered' | 'assertProjectionFieldsExist' | 'engine' | 'servedExpand' | 'storedHashDigest'>, request: { object: string, id: string, expand?: string | string[], select?: string | string[], translations?: string, context?: any }): Promise<{
             object: string;
             id: string;
             record: Record<string, any>;
@@ -858,6 +864,9 @@ export class ProtocolDataCrudFacet {
         const queryOptions: any = {
             where: { id: request.id }
         };
+        // [ADR-0169 D3] The single-record twin of the list's `translations=all`.
+        const getTranslations = translationsReadOption((request as { translations?: unknown }).translations);
+        if (getTranslations) queryOptions.translations = getTranslations;
         if (request.context !== undefined) {
             queryOptions.context = request.context;
         }
@@ -911,6 +920,7 @@ export class ProtocolDataCrudFacet {
             ...(queryOptions.context !== undefined ? { context: queryOptions.context } : {}),
             ...(queryOptions.fields !== undefined ? { fields: queryOptions.fields } : {}),
             ...(queryOptions.expand !== undefined ? { expand: queryOptions.expand } : {}),
+            ...(queryOptions.translations !== undefined ? { translations: queryOptions.translations } : {}),
         };
         const result = await host.engine.findOne(request.object, findOneQuery);
         if (result) {
@@ -1096,4 +1106,19 @@ export class ProtocolDataCrudFacet {
     static async probeRecord(host: Pick<ProtocolHost, 'engine'>, object: string, id: string): Promise<any> {
         return host.engine.findOne(object, { where: { id }, context: { isSystem: true } });
     }
+}
+
+/**
+ * [ADR-0169 D3] The `translations` read option: `'all'` or absent. Anything else
+ * is refused by name, so a typo never reads as "the default".
+ */
+function translationsReadOption(value: unknown): 'all' | undefined {
+    if (value === undefined || value === null || value === '') return undefined;
+    if (value === 'all') return 'all';
+    const err: any = new Error(`Unsupported value ${JSON.stringify(value)} for the 'translations' parameter: the only accepted value is 'all' (every stored locale of each readable translatable field).`);
+    err.status = 400;
+    err.httpStatus = 400;
+    err.code = 'INVALID_QUERY_PARAM';
+    err.field = 'translations';
+    throw err;
 }

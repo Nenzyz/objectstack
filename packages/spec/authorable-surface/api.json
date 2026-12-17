@@ -760,6 +760,7 @@
     "api/GetDataRequest:id",
     "api/GetDataRequest:object",
     "api/GetDataRequest:select",
+    "api/GetDataRequest:translations",
     "api/GetDataResponse:id",
     "api/GetDataResponse:object",
     "api/GetDataResponse:record",
