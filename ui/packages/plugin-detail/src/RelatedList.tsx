@@ -30,6 +30,7 @@ import {
   Skeleton,
   useIsMobile,
   RelatedCountStore,
+  useRelatedCountVersion,
 } from '@object-ui/components';
 import { SchemaRenderer, ActionCtxReact, useCapabilityGate, useCondition, toPredicateInput, useSettledSchema, useFilterScope, useResolvedFilter, usePredicateScope, classifyLoadError, answeredLoadFailure, declaredUserMessage, isPermissionError, type LoadErrorKind, type RelatedRowActionDef } from '@object-ui/react';
 import {
@@ -1048,7 +1049,17 @@ export const RelatedList: React.FC<RelatedListProps> = ({
   // view (Target 2); a card counted at 0 reads none at all.
   const [compactCard, setCompactCard] = React.useState<HTMLElement | null>(null);
   const cardSeen = useSeenOnce(compactCard, compact);
-  const rowsWanted = !compact || (cardSeen && cardCount !== 0);
+  // ADR-0168 D4: a `collapsible` list that is folded reads no rows until it is
+  // opened. Its title keeps the count the page already asked for (the count
+  // store `useRelatedCounts` fills); no count is asked here, and an unanswered
+  // one draws no badge rather than a false 0.
+  const collapsedHold = collapsible && collapsed;
+  useRelatedCountVersion();
+  const heldCount =
+    collapsedHold && cardCount === null && api && referenceField && parentId !== undefined && parentId !== null && parentId !== ''
+      ? RelatedCountStore.get(api, referenceField, String(parentId), filter as any)
+      : undefined;
+  const rowsWanted = (!compact || (cardSeen && cardCount !== 0)) && !collapsedHold;
   const effectivePageSize = compact ? COMPACT_RELATED_ROWS : pageSize && pageSize > 0 ? pageSize : 0;
   // The built-in contains-filter is a CLIENT-side sweep over the list's
   // unmasked columns (objectui#10728, `unmaskedColumnKeysKey`) — inexpressible
@@ -3068,14 +3079,26 @@ export const RelatedList: React.FC<RelatedListProps> = ({
   // one page is in memory), the loaded row count otherwise.
   // objectstack#27056 — a compact card counted up front answers from that
   // count until its rows land (out of view, or counted at 0, they never do).
-  const countAnswers = compact && cardCount !== null && !loadFailure && (loading || !rowsWanted);
-  const recordCount = countAnswers ? cardCount! : windowed && total != null ? total : relatedData.length;
+  const answeredCount: number | null =
+    loadFailure
+      ? null
+      : compact && cardCount !== null && (loading || !rowsWanted)
+        ? cardCount
+        : collapsedHold && relatedData.length === 0
+          ? (cardCount ?? heldCount ?? null)
+          : null;
+  const countAnswers = answeredCount !== null;
+  // ADR-0168 D4: folded, nothing read and no count from the page — unknown.
+  const countUnknown = collapsedHold && !loadFailure && relatedData.length === 0 && answeredCount === null;
+  const recordCount = countAnswers ? answeredCount! : windowed && total != null ? total : relatedData.length;
   // In windowed mode an empty page beyond page 0 is a transient overflow (the
   // step-back effect above corrects it), not an empty collection.
   // A failed read is never empty: it draws its own line (objectstack#26415).
   const isEmpty = countAnswers
-    ? cardCount === 0
-    : !loading && !loadFailure && relatedData.length === 0 && (!windowed || currentPage === 0);
+    ? answeredCount === 0
+    : countUnknown
+      ? false
+      : !loading && !loadFailure && relatedData.length === 0 && (!windowed || currentPage === 0);
   // The same answer, for a caller that arranges several lists (#25895). Before
   // the early return below, so the hook order never changes. A failed read
   // answers `false`, as a refused filter does, so the stack's empty fold
@@ -3293,7 +3316,7 @@ export const RelatedList: React.FC<RelatedListProps> = ({
     const open = cardChrome?.onEnlarge;
     // Rows still to come: one placeholder per row the count says the card
     // names, so the card does not grow when they land.
-    const pendingRows = countAnswers && cardCount! > 0 ? Math.min(cardCount!, COMPACT_RELATED_ROWS) : 0;
+    const pendingRows = countAnswers && answeredCount! > 0 ? Math.min(answeredCount!, COMPACT_RELATED_ROWS) : 0;
     const countChip = !loadFailure && (
       <span
         className="inline-flex h-5 shrink-0 items-center rounded bg-muted px-1.5 text-[11.5px] font-normal text-foreground"
@@ -3688,7 +3711,7 @@ export const RelatedList: React.FC<RelatedListProps> = ({
             </span>
             {/* No count over a failed read: "0" would be the claim the
                 load-failed line exists to withdraw (objectstack#26415). */}
-            {!loadFailure && (
+            {!loadFailure && !countUnknown && (
               <Badge
                 variant="secondary"
                 className={cn(

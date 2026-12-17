@@ -725,6 +725,10 @@ const RecordRelatedListBody: React.FC<RecordRelatedListRendererProps> = ({
             : SPEC_DEFAULT_LIMIT
         }
         defaultSort={schema.sort}
+        // ADR-0168 D4: the chrome keys `RelatedList` always honoured.
+        collapsible={schema.collapsible === true}
+        defaultCollapsed={schema.defaultCollapsed === true}
+        filterable={schema.filterable === true}
         // The list's own scope, ANDed with the parent relationship by
         // `RelatedList` (spec `RecordRelatedListProps.filter`,
         // objectstack#7118). When a `dataSource` binding is present this key
