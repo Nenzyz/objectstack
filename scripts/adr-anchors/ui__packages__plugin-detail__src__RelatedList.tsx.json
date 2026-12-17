@@ -1,0 +1,7 @@
+{
+  "file": "ui/packages/plugin-detail/src/RelatedList.tsx",
+  "adrs": [
+    "ADR-0168"
+  ],
+  "invariant": "A `collapsible` list that is folded reads no rows until it is opened and draws the count the page already holds (the count store), or no count at all, never a false 0 (ADR-0168 D4). A reference-path column (`customer.industry`, one hop) is a read-only, unsortable cell resolved against the list's child object: it projects its reference, not the dotted key, draws the target field's caption unless the column carries a label, and a reference or target value the reader may not read draws the no-access mark, never a value and never the empty glyph (D3)."
+}

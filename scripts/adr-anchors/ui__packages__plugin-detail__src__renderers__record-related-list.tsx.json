@@ -1,0 +1,7 @@
+{
+  "file": "ui/packages/plugin-detail/src/renderers/record-related-list.tsx",
+  "adrs": [
+    "ADR-0168"
+  ],
+  "invariant": "`record:related_list` forwards `collapsible`, `defaultCollapsed` and `filterable` to its list and adds no behaviour of its own for them (ADR-0168 D4); the by-parent read (`relationshipValueField`) is unchanged."
+}

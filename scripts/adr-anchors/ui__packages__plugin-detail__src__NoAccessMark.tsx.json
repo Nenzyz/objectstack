@@ -1,0 +1,7 @@
+{
+  "file": "ui/packages/plugin-detail/src/NoAccessMark.tsx",
+  "adrs": [
+    "ADR-0168"
+  ],
+  "invariant": "The one no-access mark of a reference-path cell, shared by `record:details` and `record:related_list`: muted, never a value, never the empty-value glyph, never an id (ADR-0168 D1b, D3)."
+}

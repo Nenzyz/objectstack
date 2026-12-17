@@ -1,0 +1,7 @@
+{
+  "file": "ui/packages/core/src/utils/expand-fields.ts",
+  "adrs": [
+    "ADR-0168"
+  ],
+  "invariant": "A column-derived expand learns a one-hop path column's first segment (`customer.industry` expands `customer`); a path of two or more hops expands nothing, because the lint refuses it (ADR-0168 D3)."
+}
