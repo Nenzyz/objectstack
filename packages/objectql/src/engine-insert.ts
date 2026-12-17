@@ -56,6 +56,8 @@ import { planHomeAmounts, projectHomeAmounts } from './home-amount-projection.js
 import { stripSearchCompanion } from './search-companion.js';
 import type { EvalPermissions } from '@objectstack/formula';
 import { declaredOptionLabels } from './formula-option-labels.js';
+import { extractTranslationsMap, overlayRecordTranslations, persistTranslationWrites, planTranslationWrites, translatableFieldNames, type TranslationWrite } from './record-translation.js';
+import type { RecordTranslationsMap } from '@objectstack/spec/data';
 import { coerceBooleanFields, normalizeBlankTypedValues, normalizeMultiValueFields, normalizeNumericStringValues, validateRecordInScope } from './validation/record-validator.js';
 import { emitValidationAdvisories, evaluateValidationRules, hasParentScopedRequiredWhen, preserveAuditIgnoredOnInsertWarning, stripReadonlyFields, stripRuntimeOwnedFields } from './validation/rule-validator.js';
 import type { staticReadonlyInsertSubject } from './validation/rule-validator.js';
@@ -353,6 +355,18 @@ export class InsertFacet {
     // the value the driver stores (`normalizeNumericStringValues`).
     data = normalizeBlankTypedValues(this._registry.getObject(object), data);
     data = normalizeNumericStringValues(this._registry.getObject(object), data);
+
+    // [ADR-0169 D4] The reserved `$translations` key is the engine's: taken off
+    // each row here, planned with the writer's locale below, and never handed to
+    // a validator, a hook or a driver as a column.
+    const _insertTxMaps: Array<RecordTranslationsMap | undefined> = [];
+    if (Array.isArray(data)) {
+      data = data.map((row) => { const x = extractTranslationsMap(row); _insertTxMaps.push(x.map); return x.data; });
+    } else {
+      const x = extractTranslationsMap(data);
+      _insertTxMaps.push(x.map);
+      data = x.data;
+    }
 
     // [#21682] What the CALLER sent, recorded before any write middleware
     // fills the payload. See `callerKeySets`.
@@ -1449,6 +1463,20 @@ export class InsertFacet {
         // non-partial mode rowErrors is all-empty, so this is exactly `rows`.
         const liveIndexes: number[] = [];
         for (let i = 0; i < rows.length; i++) if (rowErrors[i] === undefined) liveIndexes.push(i);
+        // [ADR-0169 D4] Where each translatable value goes: an insert writes the
+        // column always (so `required` keeps its meaning) and, from a writer in a
+        // translated locale or with an explicit map, the translations too.
+        const _insertWrites = new Map<number, TranslationWrite[]>();
+        if (_insertTxMaps.some((m) => m !== undefined) || translatableFieldNames(schemaForValidation).length > 0) {
+          for (const i of liveIndexes) {
+            const plan = planTranslationWrites({
+              object, schema: schemaForValidation, data: rows[i], map: _insertTxMaps[i],
+              context: opCtx.context, i18n: this.facade.recordDataLocales, operation: 'insert',
+            });
+            rows[i] = plan.data;
+            if (plan.writes.length > 0) _insertWrites.set(i, plan.writes);
+          }
+        }
         const liveRows = liveIndexes.map((i) => rows[i]);
         // [#27495] The live rows' credential rows, and only theirs, written now:
         // every pass that can refuse a row has run, so a refused write or a
@@ -1576,6 +1604,26 @@ export class InsertFacet {
           ? (result as unknown[]).map((row, i) =>
               withSelectedColumnsAnswered(row, storedColumnsLeftUnwritten(insertAnswerColumns, liveRows[i])))
           : withSelectedColumnsAnswered(result, storedColumnsLeftUnwritten(insertAnswerColumns, liveRows[0]));
+
+        // [ADR-0169 D4] The translations ride the record's own unit of work, then
+        // the answer is the row as a read in the writer's locale serves it.
+        {
+          const answered: any[] = isBatch ? (result as any[]) : [result];
+          for (let k = 0; k < liveIndexes.length; k++) {
+            const writes = _insertWrites.get(liveIndexes[k]);
+            if (!writes || !answered[k]) continue;
+            await persistTranslationWrites({
+              driverOf: (o) => this.getDriver(o), object, recordId: answered[k].id,
+              organizationId: answered[k].organization_id ?? liveRows[k]?.organization_id, writes, driverOptions,
+            });
+          }
+          if (_insertWrites.size > 0) {
+            await overlayRecordTranslations({
+              driverOf: (o) => this.getDriver(o), object, schema: schemaForValidation,
+              rows: answered.filter(Boolean), context: opCtx.context, i18n: this.facade.recordDataLocales,
+            });
+          }
+        }
 
         // Coerce `boolean` fields (SQLite/libsql return 0/1) to real booleans on
         // the after-hook view so flow trigger conditions (`record.is_escalated

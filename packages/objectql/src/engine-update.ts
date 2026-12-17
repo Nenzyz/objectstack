@@ -73,6 +73,7 @@ import {
   stripComputedWriteFields, undeclaredWriteFieldErrors, updateStaticReadonlySubject, writeFailureLogMeta,
   callerInputRefusalLogMeta,
 } from './engine-top-level.js';
+import { extractTranslationsMap, overlayRecordTranslations, persistTranslationWrites, planTranslationWrites, storedExpressionView } from './record-translation.js';
 import type { OperationContext, ReferentialClearOption, StoredExpressionServing } from './engine-top-level.js';
 import { REFERENTIAL_CLEAR_OPTION } from './engine-top-level.js';
 import { ObjectQLStatics as ObjectQL } from './engine.js';
@@ -205,6 +206,13 @@ export class UpdateFacet {
      // `normalizeNumericStringValues`).
      data = normalizeBlankTypedValues(this._registry.getObject(object), data);
      data = normalizeNumericStringValues(this._registry.getObject(object), data);
+
+     // [ADR-0169 D4] The reserved `$translations` key is the engine's: taken off
+     // the payload here and planned with the writer's locale just before the
+     // by-id statement, never handed to a validator, a hook or a driver as a column.
+     const _updateTx = extractTranslationsMap(data);
+     data = _updateTx.data;
+     const _updateTxMap = _updateTx.map;
 
      // 1. Extract ID from data or where if it's a single update by ID.
      //    Only a SCALAR `where.id` means "update one row by primary key". An
@@ -876,7 +884,7 @@ export class UpdateFacet {
            // `strictReadonlyWrites`, refusing it as they always have.
            if (storedExpressionPlan.length > 0 && opCtx.data && typeof opCtx.data === 'object') {
                const raw = opCtx.data as Record<string, unknown>;
-               const [computed] = await computeStoredExpressions(storedExpressionPlan, [{ ...priorRecord, ...raw }], opCtx.context, storedExpressionServing);
+               const [computed] = await computeStoredExpressions(storedExpressionPlan, [storedExpressionView({ patch: raw, prior: priorRecord as Record<string, any>, object, schema: updateSchema, context: opCtx.context, i18n: this.facade.recordDataLocales })], opCtx.context, storedExpressionServing);
                for (const name of Object.keys(readonlyHiddenFromHooks ?? {})) delete computed[name];
                applyStoredExpressionsToPatch(raw, computed, priorRecord);
            }
@@ -1525,7 +1533,7 @@ export class UpdateFacet {
                    const patch = hookContext.input.data as Record<string, unknown>;
                    let computed: Record<string, unknown> | undefined;
                    try {
-                       [computed] = await computeStoredExpressions(storedExpressionPlan, [{ ...priorRecord, ...patch }], opCtx.context, storedExpressionServing);
+                       [computed] = await computeStoredExpressions(storedExpressionPlan, [storedExpressionView({ patch, prior: priorRecord as Record<string, any>, object, schema: updateSchema, context: opCtx.context, i18n: this.facade.recordDataLocales })], opCtx.context, storedExpressionServing);
                    } catch (err) {
                        assertNoStrictDrops();
                        throw err;
@@ -1667,6 +1675,16 @@ export class UpdateFacet {
                // statement that fails takes it back (the outer `catch`). Only the
                // rows the payload still names: a key a strip took out takes its row.
                await this.persistSecretRows(sealedSecretsNamedBy(sealedSecrets, hookContext.input.data as Record<string, unknown>), writtenSecrets);
+               // [ADR-0169 D4] A translatable value from a writer in a translated
+               // locale lands in that locale's translation, not the column (unless
+               // the stored column is empty); an explicit map writes each locale.
+               // The prior row is read from the driver: base values by construction.
+               const _txPlan = planTranslationWrites({
+                 object, schema: updateSchema, data: hookContext.input.data as Record<string, any>,
+                 map: _updateTxMap, context: opCtx.context, i18n: this.facade.recordDataLocales,
+                 operation: 'update', prior: priorRecord as Record<string, any> | null,
+               });
+               hookContext.input.data = _txPlan.data as any;
                try {
                    // [ADR-0142 D4] A write under a precondition is the driver's
                    // conditional update plus a readback — see
@@ -1686,6 +1704,15 @@ export class UpdateFacet {
                // before the formulas, the `afterUpdate` hooks, the roll-up, the
                // `data.record.updated` event and the door's ingress strip. A
                // `null` readback (the row left the caller's scope) stays `null`.
+               // [ADR-0169 D4] The translations ride this write's unit of work, and the
+               // answer is the row as a read in the writer's locale serves it.
+               if (_txPlan.writes.length > 0 && result) {
+                 await persistTranslationWrites({
+                   driverOf: (o) => this.getDriver(o), object, recordId: hookContext.input.id,
+                   organizationId: (result as any).organization_id ?? (priorRecord as any)?.organization_id,
+                   writes: _txPlan.writes, driverOptions,
+                 });
+               }
                result = withDeclaredColumnsOnly(result, declaredColumnSet(updateSchema));
                // [#29538] Same answer on the stored declared columns as the
                // insert result and the next read (#29408), less those the
@@ -1693,6 +1720,12 @@ export class UpdateFacet {
                result = withSelectedColumnsAnswered(result, storedColumnsLeftUnwritten(
                  selectedStoredColumns(updateSchema, undefined), hookContext.input.data, priorRecord,
                ));
+               if (_txPlan.writes.length > 0 && result) {
+                 await overlayRecordTranslations({
+                   driverOf: (o) => this.getDriver(o), object, schema: updateSchema, rows: [result as any],
+                   context: opCtx.context, i18n: this.facade.recordDataLocales,
+                 });
+               }
                // [#27495] The handle the stored row named before, where this
                // statement cleared or replaced it.
                retiredSecrets = retiredSecretSlots(updateSchema, [priorRecord], hookContext.input.data);

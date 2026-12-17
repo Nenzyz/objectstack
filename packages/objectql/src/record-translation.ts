@@ -24,6 +24,7 @@ import {
   type DataLocaleConfig,
   type RecordTranslationsMap,
 } from '@objectstack/spec/data';
+import { ValidationError } from './validation/record-validator.js';
 
 /** The field types a `translatable` flag is honoured on (ADR-0169 D1). */
 const TRANSLATABLE_TYPES: ReadonlySet<string> = new Set(['text', 'textarea']);
@@ -130,4 +131,177 @@ function baseOnlyMap(row: Record<string, any>, fields: string[], i18n: DataLocal
   const map: RecordTranslationsMap = {};
   for (const f of fields) if (f in row) map[f] = { [base]: row[f] ?? null };
   return map;
+}
+
+// ---------------------------------------------------------------------------
+// [ADR-0169 D4] The write half: the writer's locale picks the target.
+// ---------------------------------------------------------------------------
+
+
+/** One translation a write sets (`value` `null`: delete it). */
+export interface TranslationWrite {
+  field: string;
+  locale: string;
+  value: string | null;
+}
+
+const refuse = (field: string, message: string): never => {
+  throw new ValidationError([{ field, code: 'invalid_value', message }]);
+};
+
+/**
+ * Take the reserved `$translations` key out of a write payload (ADR-0169 D4).
+ * Returns the payload without it and the map as sent. The key is the engine's:
+ * it never reaches the driver, a validator or a hook as a column.
+ */
+export function extractTranslationsMap(data: unknown): { data: any; map?: RecordTranslationsMap } {
+  if (!data || typeof data !== 'object' || Array.isArray(data) || !(RECORD_TRANSLATIONS_ROW_KEY in (data as object))) {
+    return { data };
+  }
+  const { [RECORD_TRANSLATIONS_ROW_KEY]: map, ...rest } = data as Record<string, any>;
+  if (map === undefined || map === null) return { data: rest };
+  if (typeof map !== 'object' || Array.isArray(map)) {
+    return refuse(RECORD_TRANSLATIONS_ROW_KEY, `'${RECORD_TRANSLATIONS_ROW_KEY}' must be a map of field to locale to value`);
+  }
+  return { data: rest, map: map as RecordTranslationsMap };
+}
+
+interface PlanInput {
+  object: string;
+  schema: { fields?: Record<string, any> } | undefined;
+  /** The column payload (without `$translations`). */
+  data: Record<string, any>;
+  /** The explicit map, when one was sent. */
+  map?: RecordTranslationsMap;
+  context: { locale?: string; [k: string]: unknown } | undefined;
+  i18n: DataLocaleConfig | undefined;
+  operation: 'insert' | 'update';
+  /** The stored row before an update (base values): decides "column empty". */
+  prior?: Record<string, any> | null;
+}
+
+/**
+ * Decide, per translatable field the write names, where its value goes
+ * (ADR-0169 D4). Returns the column payload (a field redirected to a
+ * translation is removed from it) and the translation writes.
+ *
+ *  - string, writer in the base locale (or no / unsupported locale): the column;
+ *  - string, writer in a translated locale: on update the translation, plus the
+ *    column when the stored column is empty; on insert both;
+ *  - `$translations`: each locale's entry; the base data locale's entry writes
+ *    the column; `null` / `''` deletes a translation.
+ */
+export function planTranslationWrites(input: PlanInput): { data: Record<string, any>; writes: TranslationWrite[] } {
+  const { schema, i18n, map } = input;
+  const fields = new Set(translatableFieldNames(schema));
+  const data: Record<string, any> = { ...input.data };
+  const writes: TranslationWrite[] = [];
+  const base = baseDataLocale(i18n);
+  const supported = i18n?.supportedLocales ?? [];
+  const baseSetByMap = new Set<string>();
+  const canonical = (tag: string): string | undefined => supported.find((s) => s.toLowerCase() === tag.toLowerCase());
+
+  if (map) {
+    for (const [field, byLocale] of Object.entries(map)) {
+      if (!fields.has(field)) refuse(field, `'${field}' on '${input.object}' is not a translatable field, so it has no translations`);
+      if (!byLocale || typeof byLocale !== 'object' || Array.isArray(byLocale)) {
+        refuse(field, `The translations of '${field}' must be a map of locale to value`);
+      }
+      for (const [tag, raw] of Object.entries(byLocale)) {
+        const locale = canonical(tag);
+        if (locale === undefined) {
+          refuse(field, `The locale '${tag}' is not one of the supported locales of this stack (${supported.join(', ') || 'none declared'}); '${field}' cannot be translated into it`);
+        }
+        if (raw !== null && typeof raw !== 'string') refuse(field, `The '${locale}' value of '${field}' must be a string or null`);
+        const value = raw === '' ? null : raw;
+        if (base !== undefined && locale!.toLowerCase() === base.toLowerCase()) {
+          // The base data locale's entry is the column.
+          if (field in data && data[field] !== value) {
+            refuse(field, `'${field}' was given both as a value (${JSON.stringify(data[field])}) and as the '${locale}' entry of ${RECORD_TRANSLATIONS_ROW_KEY} (${JSON.stringify(value)}); send one`);
+          }
+          data[field] = value;
+          baseSetByMap.add(field);
+        } else {
+          writes.push({ field, locale: locale!, value });
+        }
+      }
+    }
+  }
+
+  // A plain string value from a writer in a translated locale.
+  const locale = readerDataLocale(input.context, i18n);
+  if (locale) {
+    for (const field of fields) {
+      if (!(field in input.data)) continue; // not named by the payload
+      if (baseSetByMap.has(field)) continue; // settled by the map's base entry
+      const value = input.data[field];
+      if (typeof value !== 'string') continue;
+      const stored = input.prior?.[field];
+      const columnEmpty = stored === null || stored === undefined || stored === '';
+      if (input.operation === 'update' && !columnEmpty) delete data[field];
+      writes.push({ field, locale, value: value === '' ? null : value });
+    }
+  }
+  return { data, writes };
+}
+
+/**
+ * Persist translation writes raw through the store's driver (ADR-0169 D2),
+ * with the record's own driver options so they ride the record write's unit of
+ * work. A write replaces the existing (record, field, locale) row; a `null`
+ * deletes it.
+ */
+export async function persistTranslationWrites(args: {
+  driverOf: (object: string) => any;
+  object: string;
+  recordId: unknown;
+  organizationId: unknown;
+  writes: TranslationWrite[];
+  driverOptions?: unknown;
+}): Promise<void> {
+  if (args.writes.length === 0 || args.recordId === undefined || args.recordId === null) return;
+  const driver = args.driverOf(RECORD_TRANSLATION_OBJECT);
+  const org = args.organizationId ?? null;
+  for (const w of args.writes) {
+    const where: Record<string, unknown> = {
+      object_name: args.object, record_id: String(args.recordId), field_name: w.field, locale: w.locale,
+      organization_id: org,
+    };
+    const existing = await driver.find(RECORD_TRANSLATION_OBJECT, { object: RECORD_TRANSLATION_OBJECT, where }, args.driverOptions);
+    const hit = Array.isArray(existing) ? existing[0] : undefined;
+    if (w.value === null) {
+      if (hit) await driver.delete(RECORD_TRANSLATION_OBJECT, hit.id, args.driverOptions);
+    } else if (hit) {
+      await driver.update(RECORD_TRANSLATION_OBJECT, hit.id, { value: w.value }, args.driverOptions);
+    } else {
+      await driver.create(RECORD_TRANSLATION_OBJECT, { ...where, value: w.value }, args.driverOptions);
+    }
+  }
+}
+
+/**
+ * The view a stored `expression` is computed over on an update (ADR-0169 D3,
+ * AC-F9): the stored row with the patch laid over it, except that a translatable
+ * field the write redirects to a translation keeps its stored (base) value. A
+ * computed column is a column: it must not take a translated string from the
+ * writer's language.
+ */
+export function storedExpressionView(args: {
+  patch: Record<string, any>;
+  prior: Record<string, any> | null | undefined;
+  object: string;
+  schema: { fields?: Record<string, any> } | undefined;
+  context: { locale?: string; [k: string]: unknown } | undefined;
+  i18n: DataLocaleConfig | undefined;
+}): Record<string, any> {
+  const view = { ...(args.prior ?? {}), ...args.patch };
+  if (!readerDataLocale(args.context, args.i18n) || translatableFieldNames(args.schema).length === 0) return view;
+  const plan = planTranslationWrites({
+    object: args.object, schema: args.schema, data: args.patch, context: args.context,
+    i18n: args.i18n, operation: 'update', prior: args.prior,
+  });
+  for (const field of Object.keys(args.patch)) {
+    if (!(field in plan.data) && args.prior && field in args.prior) view[field] = args.prior[field];
+  }
+  return view;
 }
