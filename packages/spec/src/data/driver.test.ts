@@ -72,6 +72,10 @@ const RETIRED_BITS = [
  * says whether a driver's filter compiler understands a composed `ReadableIds`
  * leaf (every driver has `find()`), and the engine's nested-relation lowering
  * reads it to plan the semi-join or refuse the condition up front.
+ *
+ * [ADR-0169 D6] `translatedSort` is the ninth, under the same rule: no method
+ * says whether a driver orders a translatable field by its served value, and the
+ * engine reads it to send `DriverOptions.translatedOrder` or not.
  */
 const LIVE_BITS = [
   'queryDateGranularity',
@@ -82,6 +86,7 @@ const LIVE_BITS = [
   'lockRows',
   'zonedDateBucketing',
   'readableIdsLeaf',
+  'translatedSort',
 ] as const;
 
 describe('DriverCapabilitiesSchema', () => {
@@ -95,6 +100,7 @@ describe('DriverCapabilitiesSchema', () => {
       lockRows: true,
       zonedDateBucketing: true,
       readableIdsLeaf: true,
+      translatedSort: true,
     };
 
     expect(() => DriverCapabilitiesSchema.parse(capabilities)).not.toThrow();
@@ -119,6 +125,8 @@ describe('DriverCapabilitiesSchema', () => {
     // [#33876] Absent = no semi-join leaf: the engine refuses a nested-relation
     // condition on a read verb up front.
     expect(parsed).not.toHaveProperty('readableIdsLeaf');
+    // [ADR-0169 D6] Absent = the engine sends no `translatedOrder`: the column orders.
+    expect(parsed).not.toHaveProperty('translatedSort');
   });
 
   it('refuses a non-boolean aggregationFilter', () => {
@@ -137,7 +145,7 @@ describe('DriverCapabilitiesSchema', () => {
     expect(DriverCapabilitiesSchema.safeParse({ readableIdsLeaf: 'yes' }).success).toBe(false);
   });
 
-  it('declares exactly the audited shape: 8 live bits + 31 tombstones', () => {
+  it('declares exactly the audited shape: 9 live bits + 31 tombstones', () => {
     const shape = (DriverCapabilitiesSchema as unknown as { shape: Record<string, unknown> }).shape;
     const keys = Object.keys(shape).sort();
     expect(keys).toEqual([...RETIRED_BITS, ...LIVE_BITS].slice().sort());
@@ -238,7 +246,7 @@ describe('tsc channel: the retired bits are unwritable in DriverCapabilities', (
     const props = new Map(capsType.getProperties().map((p) => [p.getName(), p]));
 
     // Anti-vacuity: the walked shape is the audited key set — 31 tombstones
-    // plus the live bits (8 since `readableIdsLeaf`).
+    // plus the live bits (9 since `translatedSort`).
     expect([...props.keys()].sort()).toEqual([...RETIRED_BITS, ...LIVE_BITS].slice().sort());
 
     const decl = capsAlias!.declarations?.[0];

@@ -212,7 +212,8 @@ describe('HookApi — the published hook ctx.api face', () => {
       {
         name: 'HookQuery / EngineQueryOptionsSchema',
         schema: EngineQueryOptionsSchema,
-        kept: ['where', 'fields', 'orderBy', 'limit', 'offset', 'search', 'searchFields', 'expand'],
+        // [ADR-0169 D3] `translations: 'all'` is a read option a hook may ask for (every locale of a translatable field).
+        kept: ['where', 'fields', 'orderBy', 'limit', 'offset', 'search', 'searchFields', 'expand', 'translations'],
         omitted: ['context', 'top', 'cursor', 'distinct'],
       },
       {
