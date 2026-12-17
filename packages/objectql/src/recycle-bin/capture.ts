@@ -230,7 +230,7 @@ export class RecycleBinCapture {
     // removes them with the rows, so the entry is where they are kept.
     const translationsOf = new Map<string, Array<{ field: string; locale: string; value: string }>>();
     for (const [object, ids] of byObject) {
-      if (translatableFieldNames(this.host._registry.getObject(object)).length === 0) continue;
+      if (translatableFieldNames(this.host._registry.getObject(object) as { fields?: Record<string, unknown> } | undefined).length === 0) continue;
       if (!this.host._registry.getObject(RECORD_TRANSLATION_OBJECT)) continue;
       const driver = this.host.getDriver(RECORD_TRANSLATION_OBJECT);
       const options = this.host.buildDriverOptions(RECORD_TRANSLATION_OBJECT, this.context);
