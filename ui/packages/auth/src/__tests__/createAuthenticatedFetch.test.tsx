@@ -65,6 +65,29 @@ describe('createAuthenticatedFetch', () => {
     expect(calls[0].headers.get('Accept-Language')).toBe('zh-CN');
   });
 
+  // [ADR-0169 D3, AC-F7] Record data is served in the reader's locale, so every
+  // data read the console makes must carry the UI language: the record read, the
+  // list and board-lane read, the keyed-stage read of `record:path` and the lookup
+  // picker are all `GET /api/v1/data/...`, and a language switch changes the very
+  // next one without a reload. No renderer is involved: the server serves the names.
+  it('stamps the switched UI language on every data read shape, with no reload', async () => {
+    const data = [
+      'http://localhost/api/v1/data/lz_fixture_status/s1',
+      'http://localhost/api/v1/data/lz_fixture_status?limit=50&$filter=%7B%22code%22%3A%7B%22%24in%22%3A%5B%22todo%22%5D%7D%7D',
+      'http://localhost/api/v1/data/lz_fixture_status?$search=%D0%92&limit=10',
+      'http://localhost/api/v1/data/lz_fixture_task?$expand=status',
+      'http://localhost/api/v1/data/lz_fixture_task/query',
+    ];
+    const calls = stubFetch();
+    const authFetch = createAuthenticatedFetch();
+    document.documentElement.lang = 'en';
+    for (const url of data) await authFetch(url);
+    document.documentElement.lang = 'uk-UA';
+    for (const url of data) await authFetch(url);
+    expect(calls.slice(0, data.length).map((c) => c.headers.get('Accept-Language'))).toEqual(data.map(() => 'en'));
+    expect(calls.slice(data.length).map((c) => c.headers.get('Accept-Language'))).toEqual(data.map(() => 'uk-UA'));
+  });
+
   it('does not set Accept-Language when <html lang> is empty', async () => {
     const calls = stubFetch();
     await createAuthenticatedFetch()(API_URL);

@@ -181,3 +181,27 @@ describe('the target-stage rule prompt (AC-K4)', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 });
+
+// [ADR-0169 D3, AC-F7] A board over a lookup titles its lanes with whatever name
+// the keyed read returns. Record data is served in the reader's locale by the
+// server, so a uk reader's read returns the uk names and the board needs no
+// change of its own: the same renderer, fed the two answers, draws each.
+describe('lane titles follow the language the server served (ADR-0169 AC-F7)', () => {
+  const UK_STAGES = [
+    { id: 'st-new', code: '1_new', name: 'Новий', is_final: false, is_won: false },
+    { id: 'st-work', code: '2_work', name: 'В роботі', is_final: false, is_won: false },
+    { id: 'st-won', code: '8_won', name: 'Виграно', is_final: true, is_won: true },
+    { id: 'st-lost', code: '9_lost', name: 'Програно', is_final: true, is_won: false },
+  ];
+
+  it('draws the uk names for a uk reader and the en names for an en reader', async () => {
+    const uk = render(<ObjectKanban schema={schema()} dataSource={makeDataSource({ stages: UK_STAGES })} />);
+    await waitFor(() => expect(laneNamed(uk.container, 'Новий')).toBeDefined());
+    expect(lanes(uk.container).map((l) => l.getAttribute('aria-label')).filter((n) => n !== 'Uncategorized').slice(0, 4))
+      .toEqual(['Новий', 'В роботі', 'Виграно', 'Програно']);
+    cleanup();
+    const en = await mount(makeDataSource());
+    expect(laneNamed(en.container, 'Новий')).toBeUndefined();
+    expect(laneNamed(en.container, 'New')).toBeDefined();
+  });
+});
