@@ -53,7 +53,7 @@ import {
 } from './engine-top-level.js';
 import type { EngineReadOptions, OperationContext } from './engine-top-level.js';
 import { overlayRecordTranslations, projectionNeedsRecordId, pruneTranslationsToReadable } from './record-translation.js';
-import { lowerTranslatedFilters } from './record-translation-filter.js';
+import { lowerTranslatedFilters, translatedOrderOption } from './record-translation-filter.js';
 import type { ObjectQL } from './engine.js';
 
 /**
@@ -559,7 +559,13 @@ export class FindFacet {
       await this.triggerHooks('beforeFind', hookContext);
       // The driver is handed `driverOptions` — the declared driver options and
       // nothing else; `input.options` stays the hooks' additive view of the bag.
-      const driverOptions = this.buildDriverOptions(object, opCtx.context, hookContext.input.options as any, { recordedVerdict: opCtx.tenantLayer0Verdict });
+      let driverOptions = this.buildDriverOptions(object, opCtx.context, hookContext.input.options as any, { recordedVerdict: opCtx.tenantLayer0Verdict });
+      // [ADR-0169 D6] An order on a translatable field follows the reader's locale on a driver that can.
+      const _translatedOrder = translatedOrderOption({
+        orderBy: (hookContext.input.ast as QueryAST | undefined)?.orderBy, schema: _findSchema, context: opCtx.context,
+        i18n: this.facade.recordDataLocales, driver: this.getDriver(object),
+      });
+      if (_translatedOrder) driverOptions = { ...driverOptions, translatedOrder: _translatedOrder };
       hookContext.input.options = mergeDriverOptionsIntoHookView(hookContext.input.options, driverOptions);
       // [ADR-0139 D2] The executor boundary: the AST is final here — after the
       // doors, the middleware chain and `beforeFind` — so every `ReadableIds`

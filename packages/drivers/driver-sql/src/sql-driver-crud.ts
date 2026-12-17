@@ -28,7 +28,7 @@
  * evaluation cycle. `index.ts` re-exports nothing from this module.
  */
 
-import type { DriverOptions } from '@objectstack/spec/data';
+import { RECORD_TRANSLATION_OBJECT, type DriverOptions } from '@objectstack/spec/data';
 import type { DriverQuery } from '@objectstack/spec/contracts';
 import type { Knex } from 'knex';
 import { MSSQL_NEUTRAL_ORDER_SQL, mssqlWindow } from '@objectstack/core';
@@ -84,6 +84,7 @@ export interface CrudHost {
   applyFilters: SqlDriver['applyFilters'];
   applyTenantScope: SqlDriver['applyTenantScope'];
   applyWriteColumnMap: SqlDriver['applyWriteColumnMap'];
+  tableNameForBuilder: SqlDriver['tableNameForBuilder'];
   assertBareKnexSafe: SqlDriver['assertBareKnexSafe'];
   auditMissingTenant: SqlDriver['auditMissingTenant'];
   backendStatementFault: SqlDriver['backendStatementFault'];
@@ -154,7 +155,7 @@ export class CrudFacet {
    * cited that as agreement, which it was not; objectstack#4419.) The
    * obligation the contract states is on `find`, and this keeps it there.
    */
-  static async findRows(this: Pick<CrudHost, 'applyFilters' | 'applyTenantScope' | 'backendStatementFault' | 'formatOutput' | 'getBuilder' | 'isMssql' | 'isOracle' | 'mapSortField' | 'orderKeysFor' | 'primeMssqlGuidColumns' | 'primeMssqlPagingKey' | 'primeOracleRawUuidColumns' | 'remoteColumn' | 'unresolvableFilterColumnRefusal'>, object: string, query: DriverQuery, options?: DriverOptions, singleRowLookup = false): Promise<any[]> {
+  static async findRows(this: Pick<CrudHost, 'tableNameForBuilder' | 'applyFilters' | 'applyTenantScope' | 'backendStatementFault' | 'formatOutput' | 'getBuilder' | 'isMssql' | 'isOracle' | 'mapSortField' | 'orderKeysFor' | 'primeMssqlGuidColumns' | 'primeMssqlPagingKey' | 'primeOracleRawUuidColumns' | 'remoteColumn' | 'unresolvableFilterColumnRefusal'>, object: string, query: DriverQuery, options?: DriverOptions, singleRowLookup = false): Promise<any[]> {
     // [#31390] On Oracle a federated object's RAW(16) uuid columns are read from
     // the remote catalog before a comparand or a written value is bound.
     if (this.isOracle) await this.primeOracleRawUuidColumns(object);
@@ -184,8 +185,27 @@ export class CrudFacet {
 
       // ORDER BY
       if (withOrderBy) {
+        const translated = new Set(options?.translatedOrder?.fields ?? []);
         for (const key of orderKeys) {
-          b.orderBy(this.remoteColumn(object, key.field, this.mapSortField(key.field)), key.direction);
+          const column = this.remoteColumn(object, key.field, this.mapSortField(key.field));
+          if (translated.size > 0 && translated.has(key.field)) {
+            // [ADR-0169 D6] The served value: the locale's translation, else the column.
+            // A correlated scalar subquery over the engine-owned store, tenant-walled like
+            // every other read of it; one statement on SQLite and PostgreSQL.
+            const store = RECORD_TRANSLATION_OBJECT;
+            const table = this.tableNameForBuilder(b) ?? object;
+            const sub = this.getBuilder(store)
+              .select(this.remoteColumn(store, 'value', 'value'))
+              .where(this.remoteColumn(store, 'object_name', 'object_name'), object)
+              .where(this.remoteColumn(store, 'field_name', 'field_name'), key.field)
+              .where(this.remoteColumn(store, 'locale', 'locale'), options!.translatedOrder!.locale)
+              .whereRaw('?? = ??', [this.remoteColumn(store, 'record_id', 'record_id'), `${table}.id`])
+              .limit(1);
+            this.applyTenantScope(sub, store, options);
+            b.orderByRaw(`COALESCE((?), ??) ${key.direction === 'desc' ? 'desc' : 'asc'}`, [sub, `${table}.${column}`]);
+          } else {
+            b.orderBy(column, key.direction);
+          }
         }
       }
       // PAGINATION

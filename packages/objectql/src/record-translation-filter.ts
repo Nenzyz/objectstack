@@ -128,3 +128,32 @@ export async function lowerTranslatedFilters<W>(input: TranslatedFilterInput<W>)
 
   return (await walk(where)) as W;
 }
+
+/**
+ * [ADR-0169 D6] The `translatedOrder` driver option for a read: the translatable
+ * fields its `orderBy` names, for a reader who resolves to a translated locale,
+ * sent only to a driver that declares `supports.translatedSort`. `undefined`
+ * otherwise: the driver orders by the column, as every driver without the
+ * capability does.
+ */
+export function translatedOrderOption(args: {
+  orderBy: unknown;
+  schema: { fields?: Record<string, any> } | undefined;
+  context: { locale?: string; [k: string]: unknown } | undefined;
+  i18n: DataLocaleConfig | undefined;
+  driver: { readonly supports?: unknown } | undefined;
+}): { locale: string; fields: string[] } | undefined {
+  if (!Array.isArray(args.orderBy) || args.orderBy.length === 0) return undefined;
+  const supports = args.driver?.supports as { translatedSort?: unknown } | undefined;
+  if (supports?.translatedSort !== true) return undefined;
+  const translatable = new Set(translatableFieldNames(args.schema));
+  if (translatable.size === 0) return undefined;
+  const locale = readerDataLocale(args.context, args.i18n);
+  if (!locale) return undefined;
+  const fields = [...new Set(
+    (args.orderBy as Array<{ field?: unknown }>)
+      .map((o) => o?.field)
+      .filter((f): f is string => typeof f === 'string' && translatable.has(f)),
+  )];
+  return fields.length > 0 ? { locale, fields } : undefined;
+}

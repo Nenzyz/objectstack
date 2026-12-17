@@ -111,6 +111,7 @@ export const FIELD_KEY_STORAGE_CLASS: Readonly<Record<string, FieldKeyClass>> = 
   maxSize: 'presentation',    // upload validation
   language: 'presentation',   // editor language hint
   searchable: 'presentation',
+  translatable: 'presentation', // [ADR-0169 D1] the column holds the base-locale value; translations live in sys_record_translation, so the DDL has nothing to discard
   sortable: 'presentation',
   trackHistory: 'presentation', // history rows live in their own object
   group: 'presentation',

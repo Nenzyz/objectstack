@@ -413,6 +413,7 @@ export class SqlDriver implements IDataDriver {
       // here. Every dialect; `SqliteWasmDriver` and `TursoDriver` inherit it
       // (Turso's remote transport compiles the leaf with its own compiler).
       readableIdsLeaf: true,
+      translatedSort: true, // [ADR-0169 D6]
     };
   }
 
@@ -9572,6 +9573,7 @@ export class SqlDriver implements IDataDriver {
       varcharColumnChars: (...a) => driver.varcharColumnChars(...a),
     }));
     crudHost.install((driver) => ({
+      tableNameForBuilder: (...a) => driver.tableNameForBuilder(...a),
       applyFilters: (...a) => driver.applyFilters(...a),
       applyTenantScope: (...a) => driver.applyTenantScope(...a),
       applyWriteColumnMap: (...a) => driver.applyWriteColumnMap(...a),

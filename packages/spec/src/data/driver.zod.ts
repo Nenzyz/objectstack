@@ -75,6 +75,17 @@ export const DriverOptionsSchema = lazySchema(() => z.object({
   tenantIds: z.array(z.string()).optional().describe('Union tenant access set (group posture): native read scoping widens to organization_id IN (...); inserts still stamp from tenantId'),
 
   /**
+   * [ADR-0169 D6] Order the listed `translatable` text fields by the value
+   * served in `locale`: `COALESCE(<translation>, <column>)`. Sent by the engine
+   * only to a driver that declares `translatedSort`, and only on a read whose
+   * `orderBy` names such a field for a reader who resolves to a translated locale.
+   */
+  translatedOrder: z.object({
+    locale: z.string().describe('The resolved translated locale (a member of i18n.supportedLocales)'),
+    fields: z.array(z.string()).describe('The translatable fields of the read object that the order names'),
+  }).optional().describe('Order these translatable fields by their served value in this locale (ADR-0169 D6)'),
+
+  /**
    * Business reference timezone (IANA name, e.g. `Asia/Shanghai`) for the
    * request, threaded from `ExecutionContext.timezone` (ADR-0053). Drivers that
    * generate date-dependent values — notably `autonumber` date tokens
@@ -475,6 +486,18 @@ export const DriverCapabilitiesSchema = lazySchema(() => z.object({
    * Optional; absence means `false`, like `batchSchemaSync`.
    */
   readableIdsLeaf: z.boolean().optional().describe('The filter compiler compiles (or, in process, evaluates) a composed `ReadableIds` semi-join leaf (absence = false: the engine refuses a nested-relation condition on a read verb up front, INVALID_FILTER / 400)'),
+
+  /**
+   * [ADR-0169 D6] This driver orders a read by the SERVED value of a
+   * `translatable` text field when the engine sends `DriverOptions.translatedOrder`:
+   * `COALESCE(<the locale's translation from sys_record_translation>, <column>)`,
+   * one statement, ties by `id`. `driver-sql` declares it (SQLite, PostgreSQL);
+   * a driver without it orders such a field by its column, and the engine sends
+   * it no `translatedOrder`.
+   *
+   * Optional; absence means `false`.
+   */
+  translatedSort: z.boolean().optional().describe('The driver orders a translatable text field by its served value when DriverOptions.translatedOrder is sent (absence = false: the column orders)'),
 
   // ============================================================================
   // Retired capability bits (#4634, ADR-0049 enforce-or-remove) — 17.0.0
