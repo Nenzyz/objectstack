@@ -1,0 +1,7 @@
+{
+  "file": "ui/packages/app-shell/src/views/RecordAsideState.tsx",
+  "adrs": [
+    "ADR-0168"
+  ],
+  "invariant": "ADR-0168 D6: the aside's open tab is a per-object workspace preference (`record.aside`, same store as `record.columns.related`), handed to the page through `PageAsideStateContext`; `undefined` means the reader never chose. A page with an aside (`pageHasAsidePanel`) does not draw the default right-column ⊟ switch."
+}

@@ -1,0 +1,7 @@
+{
+  "file": "ui/packages/components/src/renderers/layout/page.tsx",
+  "adrs": [
+    "ADR-0168"
+  ],
+  "invariant": "ADR-0168 D6: on a `profile-rail` page an `aside` is a toggleable panel. Closed is the default and a closed aside draws NO column; `asideDefaultOpen` opens the first tab only for a reader with no recorded choice (a recorded `null` is closed and wins). A single `page:tabs` child becomes one toggle per tab item (its tab strip is not drawn), any other content one toggle named after the region; the toggles are the `PanelToggles` group drawn through `PageHeaderTrailingContext` at the end of the header row above every `main` block, or on a row of their own above the body when the page has no header. The open column is the template's rail width from the layout's `@3xl`, stacked below `main` before it."
+}

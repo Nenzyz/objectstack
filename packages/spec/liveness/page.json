@@ -139,6 +139,13 @@
       "verifiedAt": "2026-09-12",
       "note": "REMOVED 2026-09-12 (ADR-0090 D2 + ADR-0049 enforce-or-remove; maintainer ruling 2026-09-12, decision batch #121 item 2, verbatim \u300c\u540c\u610f\u300d) \u2014 tombstoned at the schema (retiredKey carries the prescription; authoring it is a tsc error and a parse error) and stripped from sources by the protocol-18 page-assigned-profiles-removed conversion. BOTH halves of the prior `live` row were false: the objectui bridge it cited, react/src/spec-bridge/bridges/page.ts, does not exist in that repo and neither does any spec-bridge directory (lit control: two sibling objectui citations in this same file resolve), and the key had zero readers in either repo \u2014 no renderer, route or metadata read door \u2014 so a page that assigned profiles was open to every caller who could reach it. The entry stays because retiredKey keeps the key in the walked shape (the rls.priority precedent); page audience is the permission set\u2019s \u2014 gate the DATA with the object\u2019s permission sets and bind those sets to people through positions."
     },
+    "asideDefaultOpen": {
+      "status": "live",
+      "verifiedAt": "2026-12-17",
+      "evidenceScope": "in-repo",
+      "evidence": "ui/packages/components/src/renderers/layout/page.tsx#ProfileRailTemplate reads schema.asideDefaultOpen to open the first aside tab for a reader with no recorded choice (ADR-0168 D6); lint half: packages/lint/src/validate-page-field-bindings.ts#PAGE_ASIDE_DEFAULT_OPEN_WITHOUT_ASIDE",
+      "note": "profile-rail aside opens on first visit; the reader's own choice is a per-object workspace preference (app-shell RecordAsideState), never metadata."
+    },
     "isDefault": {
       "status": "live",
       "note": "the default record page of the object a record page binds — objectui page resolution (the one reading every door judges by is defaultRecordPageObject, default-record-page.ts). On any other page it is REFUSED (#23610, ruling 6190536588 Q1 A; checkPageDefaultPlacement and the registry door, one sentence misplacedDefaultPageRefusal): nothing read it there — an app opens on its first navigation item and the root landing follows the app's own isDefault. LOAD PATH (P0 after #23610): an installed or stored page still carrying the flag replays the retired D2 entry page-is-default-off-record-page-removed on read — stored rows, the artifact doors, and the kernel's package registration door for a body that declares its protocol range (ObjectQL.convertPackageBodyForward) — so the kernel builds with an OS_METADATA_CONVERTED notice; the authoring, save and publish doors keep refusing."

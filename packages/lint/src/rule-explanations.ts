@@ -4968,7 +4968,7 @@ const PAGE_METRICS_EXPLANATIONS: RuleExplanation[] = [
 
 const PAGE_ASIDE_DEFAULT_OPEN_WITHOUT_ASIDE_EXPLANATION: RuleExplanation = {
   rule: 'page-aside-default-open-without-aside',
-  covers: 'why asideDefaultOpen needs a profile-rail page that places an aside',
+  covers: 'why asideDefaultOpen needs a profile-rail aside',
   paragraphs: [
     'A `profile-rail` page may place an `aside`: a side panel closed by default, drawing no column until a reader presses one of its toggles. `asideDefaultOpen: true` opens the aside\'s first tab the first time a reader opens the page.',
     'On a page with no `aside`, or on another template, the key would parse and open nothing. Add an `aside` region (a `page:tabs` makes each tab a toggle) to a `profile-rail` page, or delete the key.',
