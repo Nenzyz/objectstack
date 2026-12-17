@@ -890,6 +890,7 @@
     "data/RecycleBinSnapshot:rows",
     "data/RecycleBinSnapshotRow:id",
     "data/RecycleBinSnapshotRow:object",
+    "data/RecycleBinSnapshotRow:translations",
     "data/RecycleBinSnapshotRow:values",
     "data/ReferenceNameOnlyValue:id",
     "data/ReferenceNameOnlyValue:name",

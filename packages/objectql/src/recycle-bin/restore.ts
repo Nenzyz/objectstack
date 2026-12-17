@@ -68,6 +68,7 @@
  */
 
 import {
+  RECORD_TRANSLATION_OBJECT,
   RECYCLE_BIN_GRANT_KEYS,
   RECYCLE_BIN_OBJECT,
   RecycleBinSnapshotSchema,
@@ -682,6 +683,24 @@ async function writeBack(
           covered: driverOptions?.transaction != null,
           undo: async () => { await driver.delete(row.object, row.id, driverOptions); },
         });
+        // [ADR-0169 D2] The row's translations, written back under its original id
+        // and its own tenant, raw through the store's driver.
+        if (row.translations && row.translations.length > 0 && this._registry.getObject(RECORD_TRANSLATION_OBJECT)) {
+          const storeDriver = this.getDriver(RECORD_TRANSLATION_OBJECT);
+          const storeOptions = this.buildDriverOptions(RECORD_TRANSLATION_OBJECT, writeContext);
+          const tenantField = resolveTenantFieldName(this._registry.getObject(row.object));
+          const organizationId = tenantField ? row.values[tenantField] : undefined;
+          for (const t of row.translations) {
+            const written = (await storeDriver.create(RECORD_TRANSLATION_OBJECT, {
+              object_name: row.object, record_id: row.id, field_name: t.field, locale: t.locale, value: t.value,
+              ...(organizationId != null ? { organization_id: organizationId } : {}),
+            }, storeOptions)) as { id?: unknown } | null;
+            done.push({
+              covered: storeOptions?.transaction != null,
+              undo: async () => { if (written?.id != null) await storeDriver.delete(RECORD_TRANSLATION_OBJECT, String(written.id), storeOptions); },
+            });
+          }
+        }
       }
       let relinked = 0;
       for (const ref of clearedReferences) {

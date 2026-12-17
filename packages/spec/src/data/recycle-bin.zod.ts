@@ -121,6 +121,11 @@ export const RecycleBinSnapshotRowSchema = z.object({
   id: z.string().min(1).describe('The row id, restored unchanged'),
   values: z.record(z.string(), z.unknown())
     .describe('The row as it stood at delete time, secret-channel refs left out'),
+  translations: z.array(z.object({
+    field: z.string().min(1).describe('The translatable field'),
+    locale: z.string().min(1).describe('The locale of the value'),
+    value: z.string().describe('The translated value'),
+  })).optional().describe('The row\'s per-locale values of translatable fields, kept with it so a restore brings them back (ADR-0169 D2)'),
 }).describe('One snapshotted row of a recycle-bin entry');
 export type RecycleBinSnapshotRow = z.input<typeof RecycleBinSnapshotRowSchema>;
 

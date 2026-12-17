@@ -60,6 +60,7 @@
  */
 
 import {
+  RECORD_TRANSLATION_OBJECT,
   RECYCLE_BIN_OBJECT,
   RecycleBinEntrySchema,
   type RecycleBinClearedReference,
@@ -72,6 +73,7 @@ import type { Logger } from '@objectstack/core';
 import { redactBoundStatement } from '@objectstack/types';
 import { cascadeMemberKey, cascadeSetHas, type CascadeDeleteSet } from '../engine-top-level.js';
 import { declaredColumnSet } from '../declared-read-columns.js';
+import { translatableFieldNames } from '../record-translation.js';
 import { deletedSecretColumns } from '../engine-secret-internal-fields.js';
 import { resolveTenantFieldName } from '../tenancy/system-write-organization.js';
 import { recycleBinPurgeAfter, resolveRecycleBinRetentionDays, type RecycleBinRetentionSettings } from './retention.js';
@@ -224,10 +226,33 @@ export class RecycleBinCapture {
         }
       }
     }
+    // [ADR-0169 D2] The members' translations, read raw from the store: a delete
+    // removes them with the rows, so the entry is where they are kept.
+    const translationsOf = new Map<string, Array<{ field: string; locale: string; value: string }>>();
+    for (const [object, ids] of byObject) {
+      if (translatableFieldNames(this.host._registry.getObject(object)).length === 0) continue;
+      if (!this.host._registry.getObject(RECORD_TRANSLATION_OBJECT)) continue;
+      const driver = this.host.getDriver(RECORD_TRANSLATION_OBJECT);
+      const options = this.host.buildDriverOptions(RECORD_TRANSLATION_OBJECT, this.context);
+      for (let i = 0; i < ids.length; i += SNAPSHOT_READ_BATCH) {
+        const batch = ids.slice(i, i + SNAPSHOT_READ_BATCH);
+        const stored = ((await driver.find(RECORD_TRANSLATION_OBJECT, {
+          object: RECORD_TRANSLATION_OBJECT,
+          where: { object_name: object, record_id: batch.length === 1 ? batch[0] : { $in: batch } },
+        }, options)) ?? []) as Array<Record<string, unknown>>;
+        for (const t of stored) {
+          const key = cascadeMemberKey(object, t.record_id as string);
+          const list = translationsOf.get(key) ?? [];
+          list.push({ field: String(t.field_name), locale: String(t.locale), value: String(t.value ?? '') });
+          translationsOf.set(key, list);
+        }
+      }
+    }
     this.rows = [];
     for (const m of ordered) {
       const values = read.get(cascadeMemberKey(m.object, m.id));
-      if (values) this.rows.push({ object: m.object, id: m.id, values });
+      const translations = translationsOf.get(cascadeMemberKey(m.object, m.id));
+      if (values) this.rows.push({ object: m.object, id: m.id, values, ...(translations ? { translations } : {}) });
     }
   };
 
