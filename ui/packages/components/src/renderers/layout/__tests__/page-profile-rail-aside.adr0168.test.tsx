@@ -80,6 +80,32 @@ describe('profile-rail aside (ADR-0168 D6)', () => {
     buttons.forEach((b) => expect(b.getAttribute('aria-pressed')).toBe('false'));
   });
 
+  it('FC-FORK-FIX3: the wire shape (page:tabs items under properties) gives one toggle per tab, not one "Aside"', () => {
+    const wireTabs = {
+      type: 'page:tabs',
+      properties: {
+        items: [
+          { label: 'Feed', value: 'feed', children: [tile('in-feed')] },
+          { label: 'Files', value: 'files', children: [tile('in-files')] },
+          { label: 'Notes', value: 'notes', children: [tile('in-notes')] },
+        ],
+      },
+    };
+    const schema = page();
+    (schema.regions as any[]).find((r) => r.name === 'aside').components = [wireTabs];
+    const { container } = renderPage(schema);
+    const buttons = toggles(container);
+    expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual(['Feed', 'Files', 'Notes']);
+    // pressing one opens the column on that tab, with no inner tab strip; pressing it again closes it
+    fireEvent.click(buttons[1]);
+    expect(asideColumn(container)).not.toBeNull();
+    expect(asideColumn(container)!.textContent).toContain('in-files');
+    expect(asideColumn(container)!.textContent).not.toContain('in-feed');
+    expect(container.querySelector('aside [role="tablist"]')).toBeNull();
+    fireEvent.click(toggles(container)[1]);
+    expect(asideColumn(container)).toBeNull();
+  });
+
   it('AC-A1: pressing a toggle opens that tab beside main; pressing it again closes it', () => {
     const { container } = renderPage(page());
     fireEvent.click(toggles(container)[1]!);
