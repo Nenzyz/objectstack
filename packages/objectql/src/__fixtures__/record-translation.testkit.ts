@@ -69,6 +69,9 @@ export function makeRecordingDriver() {
     }
     return val === (v ?? null);
   };
+  const project = (row: Row, fields: unknown): Row => (Array.isArray(fields) && fields.length
+    ? Object.fromEntries(fields.filter((f) => f in row).map((f) => [f, row[f]]))
+    : { ...row });
   const matches = (row: Row, where: any): boolean => {
     if (!where || typeof where !== 'object') return true;
     return Object.entries(where).every(([k, v]) => cond(row, k, v));
@@ -80,11 +83,11 @@ export function makeRecordingDriver() {
     async find(object: string, ast: any) {
       reads.push({ object, where: ast?.where });
       const rows = Array.from(storeFor(object).values()).filter((r) => matches(r, ast?.where));
-      return (typeof ast?.limit === 'number' ? rows.slice(0, ast.limit) : rows).map((r) => ({ ...r }));
+      return (typeof ast?.limit === 'number' ? rows.slice(0, ast.limit) : rows).map((r) => project(r, ast?.fields));
     },
     async findOne(object: string, ast: any) {
       reads.push({ object, where: ast?.where });
-      for (const r of storeFor(object).values()) if (matches(r, ast?.where)) return { ...r };
+      for (const r of storeFor(object).values()) if (matches(r, ast?.where)) return project(r, ast?.fields);
       return null;
     },
     async create(object: string, data: Row) {

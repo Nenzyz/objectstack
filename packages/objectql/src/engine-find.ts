@@ -445,7 +445,8 @@ export class FindFacet {
     // removing it a line later would type the AST with a context it never holds.
     // [commit 74155c735] The rest of the bag is author state too now — the defaults its
     // schemas declare are filled here, before anything downstream reads the AST.
-    const { context: _findContext, ...findQuery } = query ?? {};
+    // [ADR-0169 D3] `translations` is an engine read option, never part of the driver AST.
+    const { context: _findContext, translations: _findTranslations, ...findQuery } = query ?? {};
     const ast: QueryAST = { ...this.fillQueryAstDefaults(findQuery), object };
     // [ADR-0100] A `secret` / `password` column is never a filter or sort key
     // for a non-system caller — judged on the caller's own `where` / `orderBy`
@@ -592,7 +593,7 @@ export class FindFacet {
             // formulas, `expand`, file references and `afterFind` read it.
             await overlayRecordTranslations({
               driverOf: (o) => this.getDriver(o), object, schema: _findSchema, rows: result,
-              context: opCtx.context, i18n: this.facade.recordDataLocales,
+              context: opCtx.context, i18n: this.facade.recordDataLocales, translations: _findTranslations,
             });
           }
 
@@ -787,7 +788,7 @@ export class FindFacet {
     // Same reason as find(): the caller's `context` is the author state and the
     // AST carries the parsed one, so it leaves before the AST is typed.
     // [commit 74155c735] And the same default-filling as find(), for the same reason.
-    const { context: _findOneContext, ...findOneQuery } = query ?? {};
+    const { context: _findOneContext, translations: _findOneTranslations, ...findOneQuery } = query ?? {};
     const ast: QueryAST = { ...this.fillQueryAstDefaults(findOneQuery), object: objectName, limit: 1 };
     // [ADR-0100] Same internal-field and credential-column refusals as `find`, same position.
     rejectInternalFieldEvaluation(objectName, ast, mergeReadContext(query?.context, options?.context), this.relatedSchemaOf);
@@ -881,7 +882,7 @@ export class FindFacet {
       if (result != null) {
         await overlayRecordTranslations({
           driverOf: (o) => this.getDriver(o), object: objectName, schema: _findOneSchema, rows: [result],
-          context: opCtx.context, i18n: this.facade.recordDataLocales,
+          context: opCtx.context, i18n: this.facade.recordDataLocales, translations: _findOneTranslations,
         });
       }
 

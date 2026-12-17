@@ -326,7 +326,7 @@ const ENGINE_DRIVER_PASSTHROUGH_KEYS = [
  */
 const ENGINE_FIND_OPTION_KEYS: ReadonlySet<string> = new Set([
   'context', 'where', 'fields', 'orderBy', 'limit', 'offset',
-  'search', 'searchFields', 'expand',
+  'search', 'searchFields', 'expand', 'translations',
   ...ENGINE_DRIVER_PASSTHROUGH_KEYS,
 ]);
 const ENGINE_UPDATE_OPTION_KEYS: ReadonlySet<string> = new Set([

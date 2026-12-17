@@ -273,6 +273,7 @@
     "data/EngineQueryOptions:search",
     "data/EngineQueryOptions:searchFields",
     "data/EngineQueryOptions:top",
+    "data/EngineQueryOptions:translations",
     "data/EngineQueryOptions:where",
     "data/EngineUpdateOptions:context",
     "data/EngineUpdateOptions:multi",

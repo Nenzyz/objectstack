@@ -194,6 +194,16 @@ export const EngineQueryOptionsSchema = lazySchema(() => BaseEngineOptionsSchema
     .describe(`Fields the \`search\` expansion may match against, intersected with the object's searchable set (ADR-0061) — ${SEARCH_FIELDS_ACCEPT_SET}`),
 
   /**
+   * [ADR-0169 D3] `'all'`: each returned row also carries the reserved key
+   * `$translations` (`{ <field>: { <locale>: <value> } }`) for the translatable
+   * fields the caller may read, with the base data locale's entry equal to the
+   * column. Absent: a read serves the reader's locale and carries no such key.
+   * An engine read option, never part of the driver AST.
+   */
+  translations: z.literal('all').optional()
+    .describe('`all`: rows also carry `$translations`, every stored locale of each readable translatable field (ADR-0169 D3). Absent: the reader\'s locale is served and no `$translations` key is returned.'),
+
+  /**
    * Recursive relation loading map (expand).
    * 
    * Keys are lookup/master_detail field names; values are nested QueryAST

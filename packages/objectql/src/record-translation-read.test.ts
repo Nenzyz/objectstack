@@ -121,3 +121,72 @@ describe('AC-F3: the record title (ADR-0169 D3, ADR-0079)', () => {
     expect(servedRecordTitle(task, en)).toBe('Write ADR · To do');
   });
 });
+
+describe('AC-F6: cost (ADR-0169 D3)', () => {
+  const storeReads = (reads: Array<{ object: string }>) => reads.filter((r) => r.object === 'sys_record_translation').length;
+
+  it('issues no store query for an object without translatable fields', async () => {
+    const { engine, reads, ...stub } = await makeFixtureEngine();
+    seedStatuses(stub as any);
+    await engine.find('lz_fixture_task', {}, { context: ALICE });
+    expect(storeReads(reads)).toBe(0);
+  });
+
+  it('issues no store query for a read that resolves to the base column', async () => {
+    const { engine, reads, ...stub } = await makeFixtureEngine();
+    seedStatuses(stub as any);
+    for (const locale of ['en', 'fr', undefined]) {
+      await engine.find('lz_fixture_status', {}, { context: { userId: 'x', locale } });
+    }
+    expect(storeReads(reads)).toBe(0);
+  });
+
+  it('issues one store query per page of rows, whatever the row count', async () => {
+    const { engine, reads, ...stub } = await makeFixtureEngine();
+    seedStatuses(stub as any);
+    await engine.find('lz_fixture_status', {}, { context: ALICE });
+    expect(storeReads(reads)).toBe(1);
+  });
+
+  it('issues no store query when the projection omits every translatable field', async () => {
+    const { engine, reads, ...stub } = await makeFixtureEngine();
+    seedStatuses(stub as any);
+    const rows = await engine.find('lz_fixture_status', { fields: ['id', 'code'] }, { context: ALICE });
+    expect(storeReads(reads)).toBe(0);
+    expect(Object.keys(rows[0]).sort()).toEqual(['code', 'id']);
+  });
+
+  it('cuts the record id back off a projection that named a translatable field without it', async () => {
+    const { engine, reads, ...stub } = await makeFixtureEngine();
+    seedStatuses(stub as any);
+    const rows = await engine.find('lz_fixture_status', { fields: ['name'] }, { context: ALICE });
+    expect(rows.map((r) => r.name).sort()).toEqual(['Done', 'В роботі', 'Не розпочато'].sort());
+    expect(Object.keys(rows[0])).toEqual(['name']);
+  });
+});
+
+describe('AC-F8: translations: all (ADR-0169 D3)', () => {
+  it('returns $translations with the base entry equal to the column and every stored locale', async () => {
+    const { engine, ...stub } = await makeFixtureEngine();
+    seedStatuses(stub as any);
+    const rows = await engine.find('lz_fixture_status', { translations: 'all' } as any, { context: BOB });
+    const s1 = rows.find((r) => r.id === 's1');
+    expect(s1.name).toBe('To do');
+    expect(s1.$translations).toEqual({
+      name: { en: 'To do', 'uk-UA': 'Не розпочато' },
+      description: { en: 'Not started', 'uk-UA': 'Ще не почато' },
+    });
+    const s3 = rows.find((r) => r.id === 's3');
+    expect(s3.$translations.name).toEqual({ en: 'Done' });
+  });
+
+  it('carries no $translations on a default read', async () => {
+    const { engine, ...stub } = await makeFixtureEngine();
+    seedStatuses(stub as any);
+    const rows = await engine.find('lz_fixture_status', {}, { context: ALICE });
+    expect(rows.every((r) => !('$translations' in r))).toBe(true);
+    const one = await engine.findOne('lz_fixture_status', { where: { id: 's1' }, translations: 'all' } as any, { context: ALICE });
+    expect(one.name).toBe('Не розпочато');
+    expect(one.$translations.name['uk-UA']).toBe('Не розпочато');
+  });
+});
