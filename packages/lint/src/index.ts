@@ -1261,6 +1261,21 @@ export {
 } from './data-model-rules.js';
 export type { LintIssue, LocatedLintIssue, Severity } from './data-model-rules.js';
 
+// [ADR-0169 D1, D5] Translatable text fields and seed locale maps.
+export {
+  lintTranslatableFields,
+  TRANSLATABLE_FIELD_TYPE,
+  TRANSLATABLE_FIELD_UNIQUE,
+  TRANSLATABLE_FIELD_KEY,
+  TRANSLATABLE_FIELD_COMPUTED,
+  TRANSLATABLE_FIELD_INTERNAL,
+  TRANSLATABLE_FIELD_INERT,
+  SEED_LOCALE_MAP_NOT_TRANSLATABLE,
+  SEED_LOCALE_MAP_UNSUPPORTED_LOCALE,
+  SEED_LOCALE_MAP_MISSING_BASE,
+  SEED_LOCALE_DATASETS_MERGEABLE,
+} from './lint-translatable-fields.js';
+
 // ─── The registry itself (#4409, relocated #4463) ────────────────────
 //
 // The single source of truth for WHICH rules run WHERE. `os validate`,

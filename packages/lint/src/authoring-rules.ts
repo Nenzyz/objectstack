@@ -173,6 +173,7 @@ import {
   lintSummaryRollups,
   lintInlineEditBulk,
 } from './data-model-rules.js';
+import { lintTranslatableFields } from './lint-translatable-fields.js';
 
 import type { IObjectQLEngine } from '@objectstack/spec/contracts';
 import type { UserTextParams } from './finding-user-text.js';
@@ -2539,6 +2540,26 @@ export const AUTHORING_RULES: readonly AuthoringRule[] = [
         message: f.message,
         hint: f.fix ?? '',
       })),
+  },
+  // ADR-0169 D1 / D5 — translatable text fields and seed locale maps. A
+  // `translatable` key the engine cannot honour (a non-text type, a unique or
+  // key field, a computed or internal one) and a seed locale map the stack
+  // cannot serve (a non-translatable field, an unsupported locale, no base
+  // entry) are refused on all three commands; the inert key and the
+  // mergeable locale-scoped datasets are advisory findings of the same rule.
+  {
+    name: 'lintTranslatableFields',
+    tier: 'gating',
+    input: 'parsed',
+    commands: ALL,
+    source: 'packages/lint/src/lint-translatable-fields.ts',
+    surfaces: CLI_ONLY,
+    surfaceReason:
+      'Reads the whole stack: the object fields together with the seed datasets, import mappings and `i18n` that name them. ' +
+      'The runtime write door judges one metadata item against a per-write snapshot, so a seed or mapping that makes a field a key ' +
+      'is not in the snapshot of a field write. The engine ignores a `translatable` key it cannot honour, so no runtime write is ' +
+      'unsafe; the author-time refusal on `os validate` / `os build` / `os lint` is the gate (ADR-0169 D1).',
+    run: (stack) => lintTranslatableFields(stack),
   },
   // ADR-0090 D7 — the security-domain publish linter. Every `error` rule mirrors
   // a runtime enforcement point (fail-closed OWD default, canonical enum, anchor

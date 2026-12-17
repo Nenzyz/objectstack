@@ -3735,6 +3735,120 @@ const ROLLUP_NON_NUMERIC_AGGREGAND_EXPLANATION: RuleExplanation = {
   ],
 };
 
+// [ADR-0169 D1, D5] Translatable text fields and seed locale maps: one entry per rule id
+// `lintTranslatableFields` reports under (`lint-translatable-fields.ts`).
+const TRANSLATABLE_BASIS =
+  'A `translatable` text field keeps its value in the stack\'s base data locale in its own column and one ' +
+  'value per other supported locale in the engine\'s companion store; a read serves the reader\'s locale and ' +
+  'falls back to the column.';
+
+const TRANSLATABLE_FIELD_TYPE_EXPLANATION: RuleExplanation = {
+  rule: 'translatable-field-type',
+  covers: 'why translatable is for text and textarea only',
+  paragraphs: [
+    TRANSLATABLE_BASIS,
+    'Only `text` and `textarea` hold a string a person can write in several languages. On any other type the ' +
+      'key promises a translation the platform does not store or serve, so it is refused rather than ignored. ' +
+      'Option labels of a `select` are metadata and are translated through the stack\'s translation bundles.',
+  ],
+};
+
+const TRANSLATABLE_FIELD_UNIQUE_EXPLANATION: RuleExplanation = {
+  rule: 'translatable-field-unique',
+  covers: 'why a translatable field cannot be unique',
+  paragraphs: [
+    TRANSLATABLE_BASIS,
+    'Uniqueness is checked on the column, which holds the base-locale value only. A translated value could ' +
+      'repeat across rows without the database noticing, and a key that reads differently per locale is not a key. ' +
+      'Put the unique value in a separate code field and translate the name.',
+  ],
+};
+
+const TRANSLATABLE_FIELD_KEY_EXPLANATION: RuleExplanation = {
+  rule: 'translatable-field-key',
+  covers: 'why a seed or import key is not translatable',
+  paragraphs: [
+    TRANSLATABLE_BASIS,
+    'A seed dataset matches an existing row on its `externalId` field, and an import mapping on its `upsertKey`. ' +
+      'The match must read one value; a translated field reads a different one per locale, so the same row would be ' +
+      'found or missed depending on who loads it. Match on a code field, and give the name as a locale map.',
+  ],
+};
+
+const TRANSLATABLE_FIELD_COMPUTED_EXPLANATION: RuleExplanation = {
+  rule: 'translatable-field-computed',
+  covers: 'why a computed field is not translatable',
+  paragraphs: [
+    TRANSLATABLE_BASIS,
+    'A `formula` field or a stored `expression` is computed from other fields; nobody writes it, so there is no ' +
+      'author to give it a value per locale. Translate its inputs instead.',
+  ],
+};
+
+const TRANSLATABLE_FIELD_INTERNAL_EXPLANATION: RuleExplanation = {
+  rule: 'translatable-field-internal',
+  covers: 'why an internal field is not translatable',
+  paragraphs: [
+    TRANSLATABLE_BASIS,
+    'An `internal` field\'s value is never served on a data read, so there is no reader whose locale could be ' +
+      'served. The key would be a property with no reader.',
+  ],
+};
+
+const TRANSLATABLE_FIELD_INERT_EXPLANATION: RuleExplanation = {
+  rule: 'translatable-field-inert',
+  covers: 'why translatable does nothing in this stack',
+  paragraphs: [
+    TRANSLATABLE_BASIS,
+    'This stack\'s `i18n` declares no supported locale besides the base data locale (`sourceLocale`, else ' +
+      '`defaultLocale`), so every read serves the column and every write goes to it. The key is harmless but ' +
+      'changes nothing. Declare `i18n.supportedLocales` with the locales to serve, or remove the key.',
+  ],
+};
+
+const SEED_LOCALE_MAP_NOT_TRANSLATABLE_EXPLANATION: RuleExplanation = {
+  rule: 'seed-locale-map-not-translatable',
+  covers: 'why a locale map needs a translatable field',
+  paragraphs: [
+    'A seed record may give a translatable field as a locale map (`{ en: \'To do\', \'uk-UA\': \'…\' }`): the ' +
+      'base-locale entry fills the column and the other entries become translations. On a field that is not ' +
+      '`translatable` the loader would write an object into a scalar column. Declare `translatable: true` on the ' +
+      'field, or give it as a string.',
+  ],
+};
+
+const SEED_LOCALE_MAP_UNSUPPORTED_LOCALE_EXPLANATION: RuleExplanation = {
+  rule: 'seed-locale-map-unsupported-locale',
+  covers: 'why a locale map names supported locales only',
+  paragraphs: [
+    'Translations are stored only under `i18n.supportedLocales`, so a reader resolves to a supported locale or to ' +
+      'the base and a row stored under any other tag could never be read. Add the locale to `i18n.supportedLocales` ' +
+      'or drop the entry.',
+  ],
+};
+
+const SEED_LOCALE_MAP_MISSING_BASE_EXPLANATION: RuleExplanation = {
+  rule: 'seed-locale-map-missing-base',
+  covers: 'why a locale map needs the base entry',
+  paragraphs: [
+    'The base data locale\'s entry fills the field\'s own column, which is what every reader without a translation ' +
+      'sees, and what `required` is checked against. A map without it would leave the column empty. Add the entry ' +
+      'for the stack\'s `sourceLocale`, else `defaultLocale`.',
+  ],
+};
+
+const SEED_LOCALE_DATASETS_MERGEABLE_EXPLANATION: RuleExplanation = {
+  rule: 'seed-locale-datasets-mergeable',
+  covers: 'when locale-scoped datasets become one with maps',
+  paragraphs: [
+    'A seed dataset scoped with `locale: [...]` is loaded only when the load\'s locale matches, so a package that ' +
+      'ships one dataset per language gives a deployment one language. Two such datasets of one object that give the ' +
+      'same keys are the same rows in two languages: one dataset whose translatable values are locale maps loads the ' +
+      'row once with every translation, and serves each reader their language. Both shapes keep loading; this is ' +
+      'advice, not a refusal.',
+  ],
+};
+
 const FIELD_EMBEDDED_SUB_FIELDS_EXPLANATION: RuleExplanation = {
   rule: 'field/embedded-sub-fields',
   covers: 'why a composite or repeater field has no sub-fields',
@@ -6628,6 +6742,16 @@ export const RULE_EXPLANATIONS: Readonly<Record<string, RuleExplanation>> = Obje
   [ROLLUP_NON_NUMERIC_AGGREGAND_EXPLANATION.rule]: ROLLUP_NON_NUMERIC_AGGREGAND_EXPLANATION,
   [RELATIONSHIP_DELETE_BEHAVIOR_EXPLANATION.rule]: RELATIONSHIP_DELETE_BEHAVIOR_EXPLANATION,
   [FIELD_EMBEDDED_SUB_FIELDS_EXPLANATION.rule]: FIELD_EMBEDDED_SUB_FIELDS_EXPLANATION,
+  [TRANSLATABLE_FIELD_TYPE_EXPLANATION.rule]: TRANSLATABLE_FIELD_TYPE_EXPLANATION,
+  [TRANSLATABLE_FIELD_UNIQUE_EXPLANATION.rule]: TRANSLATABLE_FIELD_UNIQUE_EXPLANATION,
+  [TRANSLATABLE_FIELD_KEY_EXPLANATION.rule]: TRANSLATABLE_FIELD_KEY_EXPLANATION,
+  [TRANSLATABLE_FIELD_COMPUTED_EXPLANATION.rule]: TRANSLATABLE_FIELD_COMPUTED_EXPLANATION,
+  [TRANSLATABLE_FIELD_INTERNAL_EXPLANATION.rule]: TRANSLATABLE_FIELD_INTERNAL_EXPLANATION,
+  [TRANSLATABLE_FIELD_INERT_EXPLANATION.rule]: TRANSLATABLE_FIELD_INERT_EXPLANATION,
+  [SEED_LOCALE_MAP_NOT_TRANSLATABLE_EXPLANATION.rule]: SEED_LOCALE_MAP_NOT_TRANSLATABLE_EXPLANATION,
+  [SEED_LOCALE_MAP_UNSUPPORTED_LOCALE_EXPLANATION.rule]: SEED_LOCALE_MAP_UNSUPPORTED_LOCALE_EXPLANATION,
+  [SEED_LOCALE_MAP_MISSING_BASE_EXPLANATION.rule]: SEED_LOCALE_MAP_MISSING_BASE_EXPLANATION,
+  [SEED_LOCALE_DATASETS_MERGEABLE_EXPLANATION.rule]: SEED_LOCALE_DATASETS_MERGEABLE_EXPLANATION,
   [DEFAULT_AGENT_LEGACY_ALIAS_EXPLANATION.rule]: DEFAULT_AGENT_LEGACY_ALIAS_EXPLANATION,
   [DEFAULT_AGENT_OUTSIDE_ROSTER_EXPLANATION.rule]: DEFAULT_AGENT_OUTSIDE_ROSTER_EXPLANATION,
   [AGENT_AUTHORING_WITHDRAWN_EXPLANATION.rule]: AGENT_AUTHORING_WITHDRAWN_EXPLANATION,
