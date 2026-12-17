@@ -63,7 +63,7 @@ afterEach(() => cleanup());
 const SLOTTED: Array<[template: string, slots: string[], unplaced: string[]]> = [
   ['default', ['header', 'sidebar', 'main', 'aside', 'footer'], ['left_sidebar', 'content']],
   ['header-sidebar-main', ['header', 'sidebar', 'main'], ['aside', 'footer', 'right_sidebar']],
-  ['profile-rail', ['header', 'sidebar', 'main'], ['aside', 'footer']],
+  ['profile-rail', ['header', 'sidebar', 'main', 'aside'], ['footer', 'right_sidebar']],
   ['three-column', ['header', 'sidebar', 'main', 'aside', 'footer'], ['left_sidebar', 'right_sidebar']],
 ];
 
@@ -106,7 +106,12 @@ describe('a slotted template does not stack a region it does not place (objectui
 describe('CONTROLS — what each template places still draws as before', () => {
   it.each(SLOTTED)('%s: every placed slot draws on its block grid, with no refusal', (template, slots) => {
     const { container } = renderPage({ type: 'page', template, regions: slots.map(region) });
-    for (const name of slots) expectDrawnOnGrid(container, name);
+    // profile-rail's aside is a toggleable panel, closed by default: it takes
+    // no column until a reader opens it (ADR-0168 D6, page-profile-rail-aside.adr0168.test.tsx).
+    for (const name of slots) {
+      if (template === 'profile-rail' && name === 'aside') continue;
+      expectDrawnOnGrid(container, name);
+    }
     expect(container.querySelector('[data-page-refusal]')).toBeNull();
   });
 
