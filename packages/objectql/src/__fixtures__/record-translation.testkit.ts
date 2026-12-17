@@ -13,6 +13,7 @@ import { ObjectQL } from '../engine.js';
 export const STATUS = {
   name: 'lz_fixture_status',
   label: 'Fixture Status',
+  nameField: 'name',
   fields: {
     id: { name: 'id', label: 'ID', type: 'text' as const, primaryKey: true },
     code: { name: 'code', label: 'Code', type: 'text' as const, unique: true },
