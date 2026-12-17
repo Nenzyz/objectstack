@@ -373,6 +373,12 @@ describe('findOne executes what it declares and refuses an empty predicate (#441
             // fetch, so the proof is that the key survives onto the AST for it.
             expect: ({ ast }) => expect(ast.expand).toBeTruthy(),
         },
+        // [ADR-0169 D3] An engine read option, executed after the fetch: the
+        // answer is shaped by the overlay, and the key never reaches the driver.
+        translations: {
+            call: { where: { name: 'Two' }, translations: 'all' },
+            expect: ({ ast }) => expect((ast as Record<string, unknown>).translations).toBeUndefined(),
+        },
         context: {
             call: { where: { name: 'Two' }, context: { tenantId: 't-1' } },
             expect: ({ ast, opts }) => {

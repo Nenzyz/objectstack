@@ -340,6 +340,19 @@ const READERS: Record<string, Row> = {
     disposition: 'row-value',
     why: 'reads the tenant column off the snapshotted row to scope the unique probe; a federated row has none, so the probe matches the value alone',
   },
+  // [ADR-0169 D2] A translation belongs to the tenant of the record it translates.
+  'record-translation.ts#persistTranslationWrites :: organization_id': {
+    disposition: 'row-value',
+    why: "stamps the translation row's own tenant column of the engine-owned store with the organization read off the written record's row; a federated record has none, so the translation carries none",
+  },
+  'recycle-bin/restore.ts#writeBack :: resolveTenantFieldName()': {
+    disposition: 'row-value',
+    why: "reads the tenant column off the snapshotted row to stamp the restored translations; a federated row has none, so they carry none",
+  },
+  'recycle-bin/restore.ts#writeBack :: organization_id': {
+    disposition: 'row-value',
+    why: "stamps a restored translation's own tenant column of the engine-owned store with the snapshotted row's organization; a federated row has none",
+  },
   'relation-filter-lowering.ts#admitRelationCondition :: referenceTargetOf()': {
     disposition: 'caller-predicate',
     why: "lowers a relation condition the caller wrote; it names an injected column only when the caller did",
