@@ -3253,7 +3253,7 @@ export const RelatedList: React.FC<RelatedListProps> = ({
   // hook above, so the early return cannot change the hook order.
   if (filterRefusal) {
     return (
-      <Card className={cn('shadow-none border-border/60 bg-transparent', className)}>
+      <Card className={cn('shadow-none border-border/60 bg-card', className)}>
         <CardHeader className="py-3 px-4 sm:py-3 min-h-12 sm:min-h-0">
           <CardTitle className="flex items-center gap-2 text-sm font-semibold">
             {/* eslint-disable-next-line react-hooks/static-components -- resolveIconComponent returns a stable icon component from a static registry, not a component created during render */}
@@ -3765,7 +3765,7 @@ export const RelatedList: React.FC<RelatedListProps> = ({
   }
 
   return (
-    <Card className={cn('shadow-none border-border/60 bg-transparent', isEmpty && 'bg-muted/10', className)}>
+    <Card className={cn('shadow-none border-border/60 bg-card', className)}>
       <CardHeader
         className={cn('py-3 px-4 sm:py-3 min-h-12 sm:min-h-0', headerClassName)}
         onClick={handleHeaderClick}

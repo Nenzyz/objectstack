@@ -12,7 +12,7 @@
  * The row used to hover to `bg-muted/40`. In the light theme `--muted` is 94%
  * lightness over a 97% page, so a 40% wash moved the row by about one percent:
  * no one saw it. The sticky cells (selection checkbox, row number, frozen and
- * pinned columns) paint an opaque `bg-background` and suspended the row tint
+ * pinned columns) paint an opaque `bg-card` and suspended the row tint
  * under hover, so those cells never changed at all.
  *
  * The hover is now a `--foreground` wash (dark ink on a light page, light ink
@@ -49,7 +49,7 @@ describe('data-table row hover is visible', () => {
   it('the row hovers to a foreground wash, not the near-invisible muted/40', () => {
     renderTable();
     const tr = screen.getByText('Row one').closest('tr') as HTMLTableRowElement;
-    expect(tr.className).toContain(`hover:bg-[color-mix(in_oklab,var(--color-foreground)_6%,var(--color-background))]`);
+    expect(tr.className).toContain(`hover:bg-[color-mix(in_oklab,var(--color-foreground)_6%,var(--color-card))]`);
     expect(tr.className).not.toContain('hover:bg-muted/40');
   });
 

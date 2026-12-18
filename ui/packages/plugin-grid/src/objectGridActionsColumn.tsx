@@ -220,15 +220,15 @@ export function resolveObjectGridActionsColumn({
   // grid's one scroller (a `seam="pinned"` overflow box) a right-pinned cell
   // draws it on its own left edge while columns remain to the right. Outside
   // such a box it stays invisible, and `data-table` places its own.
-  const rightPinnedClasses = `sticky right-0 z-10 bg-background border-l border-border ${PINNED_RIGHT_SEAM_SHADOW_CLASSES}`;
+  const rightPinnedClasses = `sticky right-0 z-10 bg-card border-l border-border ${PINNED_RIGHT_SEAM_SHADOW_CLASSES}`;
   // A body cell also layers the row's `--os-row-tint` (set by `useRowColor`)
-  // over its opaque `bg-background`, so a tinted row's colour reaches its
+  // over its opaque `bg-card`, so a tinted row's colour reaches its
   // right-pinned cells while they stay opaque over the content scrolling
   // beneath them (objectui#12375). The same literal as `data-table`'s
   // `STICKY_ROW_TINT` for its frozen cells; an untinted row resolves it to
   // nothing.
   const rightPinnedCellClasses =
-    `sticky right-0 z-10 bg-background bg-[image:linear-gradient(var(--os-row-tint,transparent),var(--os-row-tint,transparent))] border-l border-border ${PINNED_RIGHT_SEAM_SHADOW_CLASSES}`;
+    `sticky right-0 z-10 bg-card bg-[image:linear-gradient(var(--os-row-tint,transparent),var(--os-row-tint,transparent))] border-l border-border ${PINNED_RIGHT_SEAM_SHADOW_CLASSES}`;
   // The `_actions` column is auto-pinned right (above), so it must be excluded
   // from the frozen-column decision — otherwise every list with row actions
   // would trip `hasPinnedColumns` and lose the implicit left-freeze of its

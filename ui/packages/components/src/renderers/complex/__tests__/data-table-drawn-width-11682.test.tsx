@@ -303,7 +303,7 @@ describe('data-table sizes a column from its measured drawn content, where the p
 });
 
 describe('data-table stacks right-pinned columns instead of overlaying them (objectui#11682)', () => {
-  const PINNED = 'sticky right-0 z-10 bg-background border-l border-border';
+  const PINNED = 'sticky right-0 z-10 bg-card border-l border-border';
   /** Header widths the mocked layout reports: the four data columns, in order. */
   const WIDTHS = [150, 120, 110, 67];
 
