@@ -190,3 +190,22 @@ describe('AC-F8: translations: all (ADR-0169 D3)', () => {
     expect(one!.$translations.name['uk-UA']).toBe('Не розпочато');
   });
 });
+
+describe('F1: the overlay batches its store read (ADR-0169 D3)', () => {
+  it('reads a large page in bounded record_id batches and serves every row', async () => {
+    const { engine, reads, ...stub } = await makeFixtureEngine();
+    const status = stub.storeFor('lz_fixture_status');
+    const tr = stub.storeFor('sys_record_translation');
+    for (let i = 0; i < 1200; i += 1) {
+      status.set(`b${i}`, { id: `b${i}`, code: `c${i}`, name: `N${i}`, sort_order: i });
+      tr.set(`t${i}`, { id: `t${i}`, object_name: 'lz_fixture_status', record_id: `b${i}`, field_name: 'name', locale: 'uk-UA', value: `У${i}` });
+    }
+    reads.length = 0;
+    const rows = await engine.find('lz_fixture_status', { limit: 5000 }, { context: ALICE });
+    expect(rows).toHaveLength(1200);
+    expect(rows.every((r) => String(r.name).startsWith('У'))).toBe(true);
+    const sizes = reads.filter((r) => r.object === 'sys_record_translation').map((r) => r.where.record_id.$in.length);
+    expect(sizes.length).toBe(3);
+    expect(Math.max(...sizes)).toBeLessThanOrEqual(500);
+  });
+});

@@ -369,6 +369,23 @@ export class DeleteAndAggregateFacet {
       // for, and it is now load-bearing for a different claim than the one it
       // was written to support.
       const deleteSchema = this._registry.getObject(object);
+      // [ADR-0169 D2] Remove a record's translations, only for an object that declares a translatable
+      // field and only when the engine-owned store is registered (a lean composition has none: nothing
+      // to remove, never an error). On the atomic plan a failure propagates and rolls the unit back; on
+      // the plans with no transaction the rows are already gone, so a failure is logged (an orphan
+      // translation is harmless, and unreadable: a record id is never reused).
+      const removeTranslationsOf = async (ids: ReadonlyArray<unknown>, writeContext: ExecutionContext | undefined, atomic: boolean): Promise<void> => {
+        if (translatableFieldNames(deleteSchema).length === 0 || !this._registry.getObject(RECORD_TRANSLATION_OBJECT)) return;
+        try {
+          await removeRecordTranslations({
+            driverOf: (o) => this.getDriver(o), object, recordIds: ids,
+            driverOptions: this.buildDriverOptions(RECORD_TRANSLATION_OBJECT, writeContext),
+          });
+        } catch (e) {
+          if (atomic) throw e;
+          this.logger.warn('Translations of a deleted record could not be removed; they are unreachable and harmless', { object, error: (e as Error)?.message });
+        }
+      };
       // `buildDriverOptions` is what carries the open transaction and the
       // tenant scope onto a raw driver read. Skipping it here would read
       // outside this write's transaction and across the tenant boundary —
@@ -650,7 +667,9 @@ export class DeleteAndAggregateFacet {
               // (`options.onRecycleBinEntry`) only once the unit has landed:
               // after the transaction commits, never from inside it.
               let binEntryId: string | undefined;
+              const atomic = this.planCascadeAtomicity(object) === 'atomic';
               const runByIdDelete = async (writeContext?: ExecutionContext) => {
+                let deleted: unknown;
                 const bin = this.openRecycleBinCapture(object, hookContext.input.id as string | number, writeContext, options?.multi === true || permanent);
                 await this.cascadeDeleteRelations(object, [hookContext.input.id as string | number], writeContext, 0, bin?.onCollected)
                   .catch((e: unknown) => { throw cascadeStoppedRefusal(e, object); });
@@ -667,21 +686,22 @@ export class DeleteAndAggregateFacet {
                   // withdrawn.
                   if (removed !== false && (removed as unknown) !== 0) {
                     binEntryId = entry?.id;
-                    // [ADR-0169 D2] The record's translations go with it, in this unit
-                    // of work; the recycle-bin entry above already carries them.
-                    if (translatableFieldNames(deleteSchema).length > 0) {
-                      await removeRecordTranslations({
-                        driverOf: (o) => this.getDriver(o), object, recordIds: [hookContext.input.id],
-                        driverOptions: this.buildDriverOptions(RECORD_TRANSLATION_OBJECT, writeContext),
-                      });
-                    }
                   }
                   else await entry?.withdraw();
-                  return removed;
+                  deleted = removed;
                 } catch (e) {
                   await entry?.compensate();
                   throw e;
                 }
+                // [ADR-0169 D2] The record's translations go with it (the entry above
+                // already carries them), after the row's own delete, outside the `try`
+                // whose catch withdraws the recycle-bin entry: an orphan translation is
+                // harmless, a lost entry (the only copy of the record) is not. On the
+                // atomic plan a failure still rolls the whole unit back.
+                if (deleted !== false && (deleted as unknown) !== 0) {
+                  await removeTranslationsOf([hookContext.input.id], writeContext, atomic);
+                }
+                return deleted;
               };
               // WHEN to open one is `planCascadeAtomicity`'s call — see there.
               // `'none'` (nothing references this object) keeps the pre-#7413
@@ -735,13 +755,6 @@ export class DeleteAndAggregateFacet {
                // read carries them below, and with no walk the per-row hook
                // read serves when it was made. An object no roll-up aggregates
                // reads nothing new.
-               // [ADR-0169 D2] A predicate delete removes the translations of the rows it
-               // removes: their ids are read first (through this write's AST and options),
-               // and only for an object that declares a translatable field.
-               const _txIdsOfPredicate = translatableFieldNames(deleteSchema).length > 0
-                 ? (((await driver.find(object, { ...opCtx.ast!, fields: ['id'] }, driverOptions)) ?? []) as Array<{ id?: unknown }>)
-                     .map((r) => r?.id).filter((v) => v != null)
-                 : undefined;
                const summaryKeyColumns = this.summaryForeignKeyColumns(object);
                const plan = this.planCascadeAtomicity(object);
                if (plan === 'none') {
@@ -757,7 +770,14 @@ export class DeleteAndAggregateFacet {
                    deletedSecrets = deletedSecretSlots(deleteSchema, predicateMatchedRows
                      ?? (((await driver.find(object, { ...opCtx.ast!, fields: ['id', ...secretColumns] }, driverOptions)) ?? []) as Record<string, unknown>[]));
                  }
+                 // [ADR-0169 D2] No unit of work on this plan: the ids are read first, the
+                 // translations removed after the rows (bounded batches; a failure is logged).
+                 const translatedIds = translatableFieldNames(deleteSchema).length > 0 && this._registry.getObject(RECORD_TRANSLATION_OBJECT)
+                   ? (((await driver.find(object, { ...opCtx.ast!, fields: ['id'] }, driverOptions)) ?? []) as Array<{ id?: unknown }>)
+                       .map((r) => r?.id).filter((v) => v != null)
+                   : [];
                  result = await driver.deleteMany!(object, opCtx.ast!, driverOptions);
+                 await removeTranslationsOf(translatedIds, opCtx.context, false);
                } else {
                  // Otherwise: resolve the matched rows through the composed,
                  // row-scoped AST, run `cascadeDeleteRelations` once over them
@@ -810,6 +830,8 @@ export class DeleteAndAggregateFacet {
                      if (typeof count !== 'number') return count;
                      removed += count;
                    }
+                   // [ADR-0169 D2] In this unit of work, over the ids the delete itself matched.
+                   await removeTranslationsOf(matchedIds, writeContext, plan === 'atomic');
                    return removed;
                  };
                  if (plan === 'atomic') {
@@ -821,12 +843,6 @@ export class DeleteAndAggregateFacet {
                    this.warnCascadeNotAtomic(object);
                    result = await runPredicateDelete(opCtx.context);
                  }
-               }
-               if (_txIdsOfPredicate && _txIdsOfPredicate.length > 0) {
-                 await removeRecordTranslations({
-                   driverOf: (o) => this.getDriver(o), object, recordIds: _txIdsOfPredicate,
-                   driverOptions: this.buildDriverOptions(RECORD_TRANSLATION_OBJECT, opCtx.context),
-                 });
                }
                isPredicateWrite = true;
           }

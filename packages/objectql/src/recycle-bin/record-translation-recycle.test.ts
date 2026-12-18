@@ -114,3 +114,51 @@ describe('AC-F5: translations through the recycle bin (ADR-0169 D2)', () => {
     expect(driver.rowsOf(RECORD_TRANSLATION_OBJECT)).toHaveLength(0);
   });
 });
+
+describe('F2: delete never fails on its translations, and never withdraws the bin entry for them (ADR-0169 D2)', () => {
+  it('a by-id delete succeeds when the store object is not registered', async () => {
+    const engine = new ObjectQL();
+    const driver = makeDriver();
+    engine.registerDriver(driver, true);
+    await engine.init();
+    engine.registry.registerObject(ITEM as any, '__test__');
+    engine.setRecordDataLocales({ defaultLocale: 'en', supportedLocales: ['en', 'uk-UA'] });
+    const calls: string[] = [];
+    const deleteMany = driver.deleteMany.bind(driver);
+    driver.deleteMany = async (o: string, ...rest: any[]) => { calls.push(o); if (o === RECORD_TRANSLATION_OBJECT) throw new Error('no such table'); return (deleteMany as any)(o, ...rest); };
+    driver.seed('lz_item', { id: 'i1', name: 'Open', organization_id: 'org_1' });
+    await expect(engine.delete('lz_item', { where: { id: 'i1' }, ...ORG1 })).resolves.toBeTruthy();
+    expect(driver.rowsOf('lz_item')).toHaveLength(0);
+    expect(calls).not.toContain(RECORD_TRANSLATION_OBJECT);
+  });
+
+  it('a failing translation removal leaves the delete done and its recycle-bin entry kept', async () => {
+    const { engine, driver } = await setup();
+    const deleteMany = driver.deleteMany.bind(driver);
+    driver.deleteMany = async (o: string, ...rest: any[]) => { if (o === RECORD_TRANSLATION_OBJECT) throw new Error('boom'); return (deleteMany as any)(o, ...rest); };
+    await expect(engine.delete('lz_item', { where: { id: 'i1' }, ...ORG1 })).resolves.toBeTruthy();
+    expect(driver.rowsOf('lz_item')).toHaveLength(0);
+    expect(driver.rowsOf('sys_recycle_bin')).toHaveLength(1);
+  });
+});
+
+describe('F4: a predicate delete removes translations in bounded batches (ADR-0169 D2)', () => {
+  it('removes the translations of every matched row, 500 ids at a time', async () => {
+    const { engine, driver } = await setup();
+    for (let i = 0; i < 1200; i += 1) {
+      driver.seed('lz_item', { id: `m${i}`, name: 'Bulk', organization_id: 'org_1' });
+      driver.seed(RECORD_TRANSLATION_OBJECT, { id: `mt${i}`, object_name: 'lz_item', record_id: `m${i}`, field_name: 'name', locale: 'uk-UA', value: 'Масово', organization_id: 'org_1' });
+    }
+    const sizes: number[] = [];
+    const deleteMany = driver.deleteMany.bind(driver);
+    driver.deleteMany = async (o: string, ast: any, ...rest: any[]) => {
+      if (o === RECORD_TRANSLATION_OBJECT) sizes.push(ast.where.record_id?.$in?.length ?? 1);
+      return (deleteMany as any)(o, ast, ...rest);
+    };
+    await engine.delete('lz_item', { where: { name: 'Bulk' }, multi: true, ...ORG1 } as any);
+    expect(driver.rowsOf('lz_item').filter((r: any) => r.name === 'Bulk')).toHaveLength(0);
+    expect(driver.rowsOf(RECORD_TRANSLATION_OBJECT).filter((t: any) => t.record_id.startsWith('m'))).toHaveLength(0);
+    expect(sizes.length).toBe(3);
+    expect(Math.max(...sizes)).toBeLessThanOrEqual(500);
+  });
+});

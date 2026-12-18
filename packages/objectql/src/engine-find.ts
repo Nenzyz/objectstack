@@ -52,7 +52,7 @@ import {
   withoutFormulaWidening, writeFailureLogMeta,
 } from './engine-top-level.js';
 import type { EngineReadOptions, OperationContext } from './engine-top-level.js';
-import { overlayRecordTranslations, projectionNeedsRecordId, pruneTranslationsToReadable } from './record-translation.js';
+import { overlayRecordTranslations, projectionOverlayColumns, pruneTranslationsToReadable } from './record-translation.js';
 import { lowerTranslatedFilters, translatedOrderOption } from './record-translation-filter.js';
 import type { ObjectQL } from './engine.js';
 
@@ -498,9 +498,9 @@ export class FindFacet {
     // [ADR-0169 D3] The overlay keys on the record id: a projection that names a
     // translatable field without `id` carries it for the overlay and cuts it back
     // off the answer, as the formula widening is.
-    if (projectionNeedsRecordId(_findSchema, ast.fields)) {
-      ast.fields = [...(ast.fields as string[]), 'id'];
-      (_findWidened ??= new Set<string>()).add('id');
+    for (const col of projectionOverlayColumns(_findSchema, ast.fields)) {
+      ast.fields = [...(ast.fields as string[]), col];
+      (_findWidened ??= new Set<string>()).add(col);
     }
 
     // Drop any requested PLAIN field that doesn't exist on the schema.
@@ -838,9 +838,9 @@ export class FindFacet {
     // [#22300] Same as `find`: what the widening added is cut at the `return`.
     let _findOneWidened = _findOneProjection.widened ? new Set(_findOneProjection.widened) : undefined;
     // [ADR-0169 D3] Same as `find`: the overlay's record id is read, then cut off.
-    if (projectionNeedsRecordId(_findOneSchema, ast.fields)) {
-      ast.fields = [...(ast.fields as string[]), 'id'];
-      (_findOneWidened ??= new Set<string>()).add('id');
+    for (const col of projectionOverlayColumns(_findOneSchema, ast.fields)) {
+      ast.fields = [...(ast.fields as string[]), col];
+      (_findOneWidened ??= new Set<string>()).add(col);
     }
 
     // Drop unknown PLAIN fields — see the equivalent block in `find()` for

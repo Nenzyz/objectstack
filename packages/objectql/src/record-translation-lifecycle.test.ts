@@ -91,3 +91,33 @@ describe('AC-F5: field security (ADR-0169 D2)', () => {
     }
   });
 });
+
+describe('F8: a row without an organization never takes another tenant\'s translation (ADR-0169 D2)', () => {
+  it('takes only an unstamped entry, else the base', async () => {
+    const { engine, ...stub } = await makeFixtureEngine();
+    seedStatuses(stub as any);
+    const tr = stub.storeFor('sys_record_translation');
+    tr.delete('s1-name-uk-UA');
+    const put = (id: string, org: string | null, value: string) => tr.set(id, {
+      id, object_name: 'lz_fixture_status', record_id: 's1', field_name: 'name', locale: 'uk-UA', value, organization_id: org,
+    });
+    put('x1', 'org_b', 'B-ukr');
+    put('x2', 'org_a', 'A-ukr');
+    const read = async () => (await engine.find('lz_fixture_status', { where: { id: 's1' } }, { context: ALICE }))[0]!.name;
+    expect(await read()).toBe('To do');
+    put('x3', null, 'Shared-ukr');
+    expect(await read()).toBe('Shared-ukr');
+  });
+
+  it('a projection that omits the tenant column still matches the record\'s own organization', async () => {
+    const { engine, ...stub } = await makeFixtureEngine();
+    seedStatuses(stub as any);
+    stub.storeFor('lz_fixture_status').get('s1')!.organization_id = 'org_a';
+    const tr = stub.storeFor('sys_record_translation');
+    tr.delete('s1-name-uk-UA');
+    tr.set('x1', { id: 'x1', object_name: 'lz_fixture_status', record_id: 's1', field_name: 'name', locale: 'uk-UA', value: 'B-ukr', organization_id: 'org_b' });
+    tr.set('x2', { id: 'x2', object_name: 'lz_fixture_status', record_id: 's1', field_name: 'name', locale: 'uk-UA', value: 'A-ukr', organization_id: 'org_a' });
+    const rows = await engine.find('lz_fixture_status', { where: { id: 's1' }, fields: ['name'] }, { context: ALICE });
+    expect(rows[0]).toEqual({ name: 'A-ukr' });
+  });
+});

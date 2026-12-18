@@ -26,6 +26,9 @@ import {
 } from '@objectstack/spec/data';
 import { ValidationError } from './validation/record-validator.js';
 
+/** Record ids per store read or removal (the engine's own batch size for id lists). */
+export const TRANSLATION_ID_BATCH = 500;
+
 /** The field types a `translatable` flag is honoured on (ADR-0169 D1). */
 const TRANSLATABLE_TYPES: ReadonlySet<string> = new Set(['text', 'textarea']);
 
@@ -53,11 +56,18 @@ export function translatedLocales(i18n: DataLocaleConfig | undefined): string[] 
   return (i18n?.supportedLocales ?? []).filter((l) => l.toLowerCase() !== base);
 }
 
-/** `true` when the projection names a translatable field but not `id`: the overlay keys on the record id. */
-export function projectionNeedsRecordId(schema: { fields?: Record<string, any> } | undefined, fields: unknown): boolean {
-  if (!Array.isArray(fields) || fields.length === 0 || fields.includes('id')) return false;
-  const translatable = translatableFieldNames(schema);
-  return translatable.some((f) => fields.includes(f));
+/**
+ * The columns the overlay needs beyond an explicit projection (ADR-0169 D2, D3): the
+ * record id, and the tenant column of a tenant-scoped object (a translation matches
+ * only its record's organization). Empty when the projection names no translatable field.
+ */
+export function projectionOverlayColumns(schema: { fields?: Record<string, any> } | undefined, fields: unknown): string[] {
+  if (!Array.isArray(fields) || fields.length === 0) return [];
+  if (!translatableFieldNames(schema).some((f) => fields.includes(f))) return [];
+  const extra: string[] = [];
+  if (!fields.includes('id')) extra.push('id');
+  if (schema?.fields?.organization_id && !fields.includes('organization_id')) extra.push('organization_id');
+  return extra;
 }
 
 interface OverlayInput {
@@ -93,19 +103,24 @@ export async function overlayRecordTranslations(input: OverlayInput): Promise<vo
   }
   const ids = rows.map((r) => r.id).filter((id) => id !== undefined && id !== null);
   if (ids.length === 0) return;
-  const stored: Array<Record<string, any>> = await input.driverOf(RECORD_TRANSLATION_OBJECT).find(
-    RECORD_TRANSLATION_OBJECT,
-    {
-      object: RECORD_TRANSLATION_OBJECT,
-      where: {
-        object_name: input.object,
-        field_name: { $in: fields },
-        locale: { $in: locales },
-        record_id: { $in: ids },
+  // [ADR-0169 D3] Batched: one `$in` never outgrows a driver's bind-parameter limit
+  // (SQLite 32,766; SQL Server 2,100), as the engine's other id reads are.
+  const stored: Array<Record<string, any>> = [];
+  for (let i = 0; i < ids.length; i += TRANSLATION_ID_BATCH) {
+    stored.push(...(await input.driverOf(RECORD_TRANSLATION_OBJECT).find(
+      RECORD_TRANSLATION_OBJECT,
+      {
+        object: RECORD_TRANSLATION_OBJECT,
+        where: {
+          object_name: input.object,
+          field_name: { $in: fields },
+          locale: { $in: locales },
+          record_id: { $in: ids.slice(i, i + TRANSLATION_ID_BATCH) },
+        },
       },
-    },
-    input.driverOptions,
-  );
+      input.driverOptions,
+    )));
+  }
   // [ADR-0169 D2] A translation is its record's tenant's. The store read above
   // carries the record read's own driver options, so a tenant-scoped driver
   // already returns this tenant's rows; a row that names its organization also
@@ -119,9 +134,12 @@ export async function overlayRecordTranslations(input: OverlayInput): Promise<vo
   const valueOf = (row: Record<string, any>, field: string, loc: string): string | undefined => {
     const list = byKey.get(`${row.id}|${field}|${loc}`);
     if (!list) return undefined;
-    const own = row.organization_id;
-    const hit = own === undefined ? list[0] : list.find((t) => (t.organization_id ?? null) === (own ?? null));
-    return hit?.value;
+    // [ADR-0169 D2] A translation belongs to its record's organization and only to it: a row
+    // carries its organization (the overlay widens a projection that omits the column), and a
+    // row with none (a deployment-level record, or an object with no tenant column) takes only
+    // an entry stamped with none. Never the first of whatever the store read returned.
+    const own = row.organization_id ?? null;
+    return list.find((t) => (t.organization_id ?? null) === own)?.value;
   };
   for (const row of rows) {
     if (all) {
@@ -357,13 +375,16 @@ export async function removeRecordTranslations(args: {
   const ids = args.recordIds.filter((id) => id !== undefined && id !== null).map(String);
   if (ids.length === 0) return;
   const driver = args.driverOf(RECORD_TRANSLATION_OBJECT);
-  const where = { object_name: args.object, record_id: ids.length === 1 ? ids[0] : { $in: ids } };
-  if (typeof driver.deleteMany === 'function') {
-    await driver.deleteMany(RECORD_TRANSLATION_OBJECT, { object: RECORD_TRANSLATION_OBJECT, where }, args.driverOptions);
-    return;
+  for (let i = 0; i < ids.length; i += TRANSLATION_ID_BATCH) {
+    const batch = ids.slice(i, i + TRANSLATION_ID_BATCH);
+    const where = { object_name: args.object, record_id: batch.length === 1 ? batch[0] : { $in: batch } };
+    if (typeof driver.deleteMany === 'function') {
+      await driver.deleteMany(RECORD_TRANSLATION_OBJECT, { object: RECORD_TRANSLATION_OBJECT, where }, args.driverOptions);
+      continue;
+    }
+    const rows = (await driver.find(RECORD_TRANSLATION_OBJECT, { object: RECORD_TRANSLATION_OBJECT, where }, args.driverOptions)) ?? [];
+    for (const row of rows as Array<{ id: unknown }>) await driver.delete(RECORD_TRANSLATION_OBJECT, row.id, args.driverOptions);
   }
-  const rows = (await driver.find(RECORD_TRANSLATION_OBJECT, { object: RECORD_TRANSLATION_OBJECT, where }, args.driverOptions)) ?? [];
-  for (const row of rows as Array<{ id: unknown }>) await driver.delete(RECORD_TRANSLATION_OBJECT, row.id, args.driverOptions);
 }
 
 /**
