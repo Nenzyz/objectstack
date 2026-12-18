@@ -295,7 +295,8 @@ export async function handleDataRequest(deps: DomainHandlerDeps, path: string, m
             const { object: _pathObject, ...clauses } = (query ?? {}) as Record<string, unknown>;
             const result = await actionExec.callData(deps, _context, 'query', { object: objectName, query: clauses },
                 _context.dataDriver, _context.environmentId, _context.executionContext);
-            return { handled: true, response: deps.success(result) };
+            // [ADR-0169 O3] The body depends on the reader's language, so a shared cache must key on it.
+            return { handled: true, response: { ...deps.success(result), headers: { Vary: 'Accept-Language' } } };
         }
 
         // GET /data/:object/:id
@@ -315,13 +316,16 @@ export async function handleDataRequest(deps: DomainHandlerDeps, path: string, m
             if (unknownParams !== undefined) {
                 return { handled: true, response: deps.error(unknownParams, 400, { code: 'VALIDATION_ERROR' }) };
             }
-            const { select, expand } = query || {};
+            const { select, expand, translations } = query || {};
             const allowedParams: Record<string, unknown> = {};
             if (select != null) allowedParams.select = select;
             if (expand != null) allowedParams.expand = expand;
+            // [ADR-0169 D3] `translations=all` is forwarded, not dropped: `getData` refuses any other value by name.
+            if (translations != null) allowedParams.translations = translations;
             // Spec: returns GetDataResponse = { object, id, record }
             const result = await actionExec.callData(deps, _context, 'get', { object: objectName, id, ...allowedParams }, _context.dataDriver, _context.environmentId, _context.executionContext);
-            return { handled: true, response: deps.success(result) };
+            // [ADR-0169 O3] The body depends on the reader's language, so a shared cache must key on it.
+            return { handled: true, response: { ...deps.success(result), headers: { Vary: 'Accept-Language' } } };
         }
 
         // PATCH /data/:object/:id

@@ -687,7 +687,8 @@ export async function callData(deps: ActionExecutionDeps,
 
     if (action === 'get') {
         if (protocol && typeof protocol.getData === 'function') {
-            return await protocol.getData({ object: params.object, id: params.id, expand: params.expand, select: params.select, context: executionContext });
+            // [ADR-0169 D3] `translations` rides through (absent unless the caller sent it).
+            return await protocol.getData({ object: params.object, id: params.id, expand: params.expand, select: params.select, ...(params.translations != null ? { translations: params.translations } : {}), context: executionContext });
         }
         if (ql) {
             let all = await ql.find(params.object, findOpts({ where: { id: params.id }, limit: 1 }));
