@@ -39,6 +39,16 @@
  *  - a dataset whose object this stack does not declare or the registry
  *    refuses: the object is another package's, or the boot refuses it.
  *
+ * ## Locale maps (ADR-0169 D5)
+ *
+ * A plain object on a `translatable` `text` / `textarea` field is a locale map,
+ * not an object value: each entry is judged as that field's own value (so
+ * `maxLength` and the like hold per locale), an entry must be a string or
+ * null, and an empty map on a `required` field is refused. Which tags are
+ * supported and whether the base entry is present are the lint's
+ * (`lintTranslatableFields`). On a field that is not translatable the object
+ * stays an object and is refused as before.
+ *
  * A field the object does not declare is left to the answer it already has
  * (`defineSeed` refuses it at load of the config).
  *
@@ -88,6 +98,18 @@ function rewrittenAtLoad(value: unknown): boolean {
   if (Array.isArray(value)) return value.some(rewrittenAtLoad);
   if (isRec(value)) return Object.values(value).some(rewrittenAtLoad);
   return false;
+}
+
+/**
+ * [ADR-0169 D5] Is `value` a locale map on a translatable text field? The
+ * loader's reading: a plain object on a `translatable` `text` / `textarea`
+ * field (an expression envelope or `seedFile` reference never reaches here,
+ * `rewrittenAtLoad` took it). On any other field it is an object like any
+ * other, and the field's own verdict refuses it.
+ */
+function isLocaleMapOf(def: AnyRec | undefined, value: unknown): value is AnyRec {
+  if (!def || def.translatable !== true || (def.type !== 'text' && def.type !== 'textarea')) return false;
+  return isRec(value) && Object.getPrototypeOf(value) === Object.prototype;
 }
 
 /** A driverless engine whose registry holds the stack's objects and picklists. */
@@ -150,25 +172,66 @@ export function judgeSeedRecordValues(stack: AnyRec): SeedRecordValueIssue[] {
     dataset.records.forEach((record, r) => {
       if (!isRec(record)) return;
       const row: AnyRec = {};
+      // [ADR-0169 D5] A translatable text field's locale map: the first entry
+      // stands in the row (the base entry fills the column at load), the rest
+      // are judged as the same field's value one by one.
+      const extras: Array<{ field: string; tag: string; value: unknown }> = [];
+      const firstTag = new Map<string, string>();
       for (const [name, value] of Object.entries(record)) {
         if (!Object.prototype.hasOwnProperty.call(fields, name)) continue;
         if (!judgedField(ql, fields[name]) || rewrittenAtLoad(value)) continue;
+        if (isLocaleMapOf(fields[name], value)) {
+          const entries = Object.entries(value);
+          const at = `${location}.records[${r}].${name}`;
+          const label = typeof fields[name].label === 'string' ? fields[name].label : name;
+          // The value verdict does not judge `required` (see above); an empty map has no
+          // base entry to fill the column, which the load refuses on a required field.
+          if (entries.length === 0) {
+            if (fields[name].required === true) {
+              issues.push({ location: at, object: objectName, field: name, code: 'required', message: `${label} is required: its locale map has no entry to fill the column` });
+            }
+            continue;
+          }
+          // The load takes a string (or null) per locale; the value verdict would coerce a number.
+          const wrong = entries.find(([, entry]) => entry !== null && typeof entry !== 'string');
+          if (wrong) {
+            issues.push({
+              location: at, object: objectName, field: name, code: 'invalid_type',
+              message: `${label} has an invalid text value: expected a string, received ${Array.isArray(wrong[1]) ? 'array' : typeof wrong[1]} (locale '${wrong[0]}')`,
+            });
+            continue;
+          }
+          firstTag.set(name, entries[0][0]);
+          row[name] = entries[0][1];
+          for (const [tag, entry] of entries.slice(1)) extras.push({ field: name, tag, value: entry });
+          continue;
+        }
         row[name] = value;
       }
-      try {
-        validateInsertValues(schema as Parameters<typeof validateInsertValues>[0], row);
-      } catch (err) {
-        const refused = err as { code?: unknown; fields?: FieldValidationError[] };
-        if (refused?.code !== VALIDATION_FAILED_CODE || !Array.isArray(refused.fields)) throw err;
-        for (const f of refused.fields) {
-          issues.push({
-            location: `${location}.records[${r}].${f.field}`,
-            object: objectName,
-            field: f.field,
-            code: f.code,
-            message: f.message,
-          });
+      const judge = (candidate: AnyRec, only?: string): void => {
+        try {
+          validateInsertValues(schema as Parameters<typeof validateInsertValues>[0], candidate);
+        } catch (err) {
+          const refused = err as { code?: unknown; fields?: FieldValidationError[] };
+          if (refused?.code !== VALIDATION_FAILED_CODE || !Array.isArray(refused.fields)) throw err;
+          for (const f of refused.fields) {
+            if (only !== undefined && f.field !== only) continue;
+            const tag = only !== undefined ? extraTag : firstTag.get(f.field);
+            issues.push({
+              location: `${location}.records[${r}].${f.field}`,
+              object: objectName,
+              field: f.field,
+              code: f.code,
+              message: tag === undefined ? f.message : `${f.message} (locale '${tag}')`,
+            });
+          }
         }
+      };
+      let extraTag: string | undefined;
+      judge(row);
+      for (const extra of extras) {
+        extraTag = extra.tag;
+        judge({ [extra.field]: extra.value }, extra.field);
       }
     });
   }

@@ -136,3 +136,58 @@ describe('[#27259] judgeSeedRecordValues — the seed load\'s value verdict at a
     expect(JSON.stringify(stack)).toBe(before);
   });
 });
+
+describe('[ADR-0169 D5] judgeSeedRecordValues — locale maps on translatable text fields', () => {
+  const PRIORITY = {
+    name: 'proj_priority',
+    label: 'Priority',
+    fields: {
+      name: { type: 'text', label: 'Name', required: true, translatable: true, maxLength: 12 },
+      note: { type: 'textarea', label: 'Note', translatable: true },
+      code: { type: 'text', label: 'Code' },
+    },
+  };
+  const stack = (records: Record<string, unknown>[]) => ({
+    objects: [PRIORITY],
+    data: [{ object: 'proj_priority', records }],
+  });
+
+  it('accepts a locale map whose entries are strings within the field constraints', () => {
+    const issues = judgeSeedRecordValues(stack([
+      { name: { en: 'High', 'uk-UA': 'Високий', 'ru-RU': 'Высокий' }, note: { en: 'Note', 'uk-UA': 'Нотатка' } },
+    ]));
+    expect(issues).toEqual([]);
+  });
+
+  it('refuses a non-string entry, located at the field and naming the locale', () => {
+    const issues = judgeSeedRecordValues(stack([{ name: { en: 'High', 'uk-UA': 42 } }]));
+    expect(issues).toHaveLength(1);
+    expect(issues[0]).toMatchObject({ location: 'data[0].records[0].name', field: 'name' });
+    expect(issues[0].message).toContain('uk-UA');
+  });
+
+  it('judges each locale entry against the field constraints (maxLength)', () => {
+    const issues = judgeSeedRecordValues(stack([{ name: { en: 'High', 'uk-UA': 'Дуже-дуже високий' } }]));
+    expect(issues).toHaveLength(1);
+    expect(issues[0].field).toBe('name');
+    expect(issues[0].message).toContain('uk-UA');
+  });
+
+  it('refuses an empty locale map on a required translatable field', () => {
+    const issues = judgeSeedRecordValues(stack([{ name: {} }]));
+    expect(issues).toHaveLength(1);
+    expect(issues[0]).toMatchObject({ location: 'data[0].records[0].name', field: 'name' });
+  });
+
+  it('still refuses a locale map on a field that is not translatable', () => {
+    const issues = judgeSeedRecordValues(stack([{ name: 'High', code: { en: 'A', 'uk-UA': 'Б' } }]));
+    expect(issues).toHaveLength(1);
+    expect(issues[0]).toMatchObject({ field: 'code', code: 'invalid_type' });
+  });
+
+  it('keeps refusing an object on a translatable field that is an array or an expression-free non-map', () => {
+    const issues = judgeSeedRecordValues(stack([{ name: ['High'] }]));
+    expect(issues).toHaveLength(1);
+    expect(issues[0].field).toBe('name');
+  });
+});
