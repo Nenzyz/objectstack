@@ -190,3 +190,41 @@ describe('runPerPackageAuthoringRules — a flow on a declared dependency\'s obj
     expect(triggerFindings({ 'com.example.expense': '^1.0.0' })).toEqual([]);
   });
 });
+
+describe('runPerPackageAuthoringRules — the artifact\'s top-level `i18n` reaches every package (ADR-0169)', () => {
+  // The composing app package owns `i18n`; a domain package declares none, yet carries a
+  // `translatable` field and locale-map seed rows. Judged as its own stack it
+  // saw no `i18n` and reported every locale tag unsupported and the field inert.
+  const I18N = { defaultLocale: 'en', supportedLocales: ['en', 'uk-UA', 'ru-RU'] };
+  const MAIN_BODY = { id: 'app.example.main' };
+  const DOMAIN_BODY = {
+    id: 'app.example.domain',
+    objects: [{ name: 'dom_priority', fields: { name: { type: 'text', translatable: true } } }],
+    data: [
+      {
+        object: 'dom_priority',
+        externalId: 'code',
+        records: [{ code: 'high', name: { en: 'High', 'uk-UA': 'Високий', 'ru-RU': 'Высокий' } }],
+      },
+    ],
+  };
+  const run = (parsed: Record<string, unknown>) =>
+    runPerPackageAuthoringRules({ command: 'build', parsed, unionFindings: [] }).findings.filter((f) =>
+      ['seed-locale-map-unsupported-locale', 'translatable-field-inert'].includes(f.rule),
+    );
+  const packages = [{ manifest: MAIN_BODY }, { manifest: DOMAIN_BODY }];
+
+  it('CONTROL — with no top-level i18n the domain package is judged inert with unsupported locales', () => {
+    expect(run({ packages }).map((f) => f.rule)).toContain('seed-locale-map-unsupported-locale');
+  });
+
+  it('a package that declares no i18n inherits the artifact\'s', () => {
+    expect(run({ i18n: I18N, packages })).toEqual([]);
+  });
+
+  it('a package\'s own i18n wins over the artifact\'s', () => {
+    const own = { defaultLocale: 'en', supportedLocales: ['en'] };
+    const rules = run({ i18n: I18N, packages: [{ manifest: MAIN_BODY }, { manifest: { ...DOMAIN_BODY, i18n: own } }] }).map((f) => f.rule);
+    expect(rules).toContain('seed-locale-map-unsupported-locale');
+  });
+});

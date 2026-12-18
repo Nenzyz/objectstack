@@ -182,8 +182,15 @@ export function artifactPackages(parsed: Record<string, unknown>): Array<{
 export function packageBodyAsStack(
   body: Record<string, unknown>,
   artifactPackageEntries: unknown,
+  artifactI18n?: unknown,
 ): Record<string, unknown> {
-  return { ...body, manifest: body, packages: artifactPackageEntries };
+  // `i18n` is single-valued and carried by the composing stack (ADR-0169), so a
+  // domain package's body declares none. A rule judging the body as its own
+  // stack would then see "no locales" and refuse every locale-map seed row and
+  // flag every `translatable` field inert. The artifact's `i18n` is inherited
+  // ONLY when the body declares none of its own — a package's own wins.
+  const inherited = body.i18n === undefined && artifactI18n !== undefined ? { i18n: artifactI18n } : {};
+  return { ...body, ...inherited, manifest: body, packages: artifactPackageEntries };
 }
 
 /**
@@ -304,7 +311,7 @@ export function runPerPackageAuthoringRules(run: {
 
   const alreadyReported = new Set(run.unionFindings.map(findingKey));
   for (const pkg of packageEntries) {
-    const asStack = packageBodyAsStack(pkg.body, artifactPackageEntries);
+    const asStack = packageBodyAsStack(pkg.body, artifactPackageEntries, run.parsed.i18n);
     const pkgFindings = runAuthoringRules(run.command, {
       normalized: asStack,
       parsed: asStack,
