@@ -209,3 +209,15 @@ describe('F1: the overlay batches its store read (ADR-0169 D3)', () => {
     expect(Math.max(...sizes)).toBeLessThanOrEqual(500);
   });
 });
+
+describe('F5: pre-write parent and reference reads read the base (ADR-0169 D3)', () => {
+  it('a reference row read for a write check serves the column, not the caller\'s translation', async () => {
+    const { engine, ...stub } = await makeFixtureEngine();
+    seedStatuses(stub as any);
+    const row = await (engine as any).referenceRow('lz_fixture_status', 's1', ALICE, ['name']);
+    expect(row.name).toBe('To do');
+    // …while an ordinary read in the same context is served in her language.
+    const served = await engine.find('lz_fixture_status', { where: { id: 's1' } }, { context: ALICE });
+    expect(served[0].name).toBe('Не розпочато');
+  });
+});

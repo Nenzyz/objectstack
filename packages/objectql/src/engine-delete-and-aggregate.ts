@@ -667,7 +667,7 @@ export class DeleteAndAggregateFacet {
               // (`options.onRecycleBinEntry`) only once the unit has landed:
               // after the transaction commits, never from inside it.
               let binEntryId: string | undefined;
-              const atomic = this.planCascadeAtomicity(object) === 'atomic';
+              let atomic = false; // set from the plan below, before the unit runs
               const runByIdDelete = async (writeContext?: ExecutionContext) => {
                 let deleted: unknown;
                 const bin = this.openRecycleBinCapture(object, hookContext.input.id as string | number, writeContext, options?.multi === true || permanent);
@@ -710,6 +710,7 @@ export class DeleteAndAggregateFacet {
               // too, because a transaction on the default driver cannot cover a
               // cross-datasource cascade and would refuse it outright.
               const plan = this.planCascadeAtomicity(object);
+              atomic = plan === 'atomic';
               if (plan === 'atomic') {
                   // No `require: true` — see the changeset. `delete()` never
                   // asked for atomicity, so it must not start REFUSING on a

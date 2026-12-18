@@ -44,6 +44,7 @@
  */
 
 import type { ServiceObject } from '@objectstack/spec/data';
+import { RECORD_BASE_VALUES_CONTEXT_KEY } from '@objectstack/spec/data';
 import { SystemFieldName } from '@objectstack/spec/system';
 import type { ExecutionContext } from '@objectstack/spec/kernel';
 import { isMissingTableError } from '@objectstack/metadata/errors';
@@ -351,7 +352,10 @@ export class CascadePlanningFacet {
    * other lacks.
    */
   static referenceCheckContext(context?: ExecutionContext): ExecutionContext {
-    return { ...(context ?? {}), isSystem: true } as ExecutionContext;
+    // [ADR-0169 D3] A reference or parent read made for a write check reads the BASE value of a
+    // translatable field: a `readonlyWhen` / `requiredWhen` over a master's field must compare the
+    // column, not the writer's translation.
+    return { ...(context ?? {}), isSystem: true, [RECORD_BASE_VALUES_CONTEXT_KEY]: true } as ExecutionContext;
   }
 
   /**
