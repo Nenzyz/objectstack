@@ -345,6 +345,10 @@ const READERS: Record<string, Row> = {
     disposition: 'row-value',
     why: "stamps the translation row's own tenant column of the engine-owned store with the organization read off the written record's row; a federated record has none, so the translation carries none",
   },
+  'record-translation.ts#projectionOverlayColumns :: organization_id': {
+    disposition: 'row-value',
+    why: "widens an explicit projection with the tenant column only when the object's schema declares it, so the overlay can match a translation to the row's own organization; a federated object declares none, so nothing is added",
+  },
   'recycle-bin/restore.ts#writeBack :: resolveTenantFieldName()': {
     disposition: 'row-value',
     why: "reads the tenant column off the snapshotted row to stamp the restored translations; a federated row has none, so they carry none",
