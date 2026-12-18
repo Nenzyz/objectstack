@@ -56,7 +56,7 @@ const baseSchema = {
     { header: 'Product', accessorKey: 'product', width: 140 },
     { header: 'Island', accessorKey: 'island', width: 120 },
     // The auto-pinned row-actions column, as `ObjectGrid` hands it down.
-    { header: 'Actions', accessorKey: 'act', className: 'sticky right-0 z-10 bg-background border-l', cellClassName: 'sticky right-0 z-10 bg-background border-l' },
+    { header: 'Actions', accessorKey: 'act', className: 'sticky right-0 z-10 bg-card border-l', cellClassName: 'sticky right-0 z-10 bg-card border-l' },
   ],
 };
 

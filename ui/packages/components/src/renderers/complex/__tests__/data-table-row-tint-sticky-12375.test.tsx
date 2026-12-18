@@ -13,7 +13,7 @@
  *
  * A row carries its tint as the `--os-row-tint` custom property (`rowColor`
  * through `ObjectGrid`'s `rowClassName`). Each sticky cell paints an opaque
- * `bg-background` of its own, because content scrolls beneath it; it now
+ * `bg-card` of its own, because content scrolls beneath it; it now
  * layers the row's tint over that fill as a background image, so it shows the
  * row's colour and stays opaque in both themes.
  *
@@ -40,8 +40,8 @@ const STICKY_ROW_TINT =
 const RED_TINT =
   'bg-[color:var(--os-row-tint)] [--os-row-tint:var(--color-red-100)] dark:[--os-row-tint:color-mix(in_oklab,var(--color-red-950)_40%,transparent)]';
 /** A right-pinned column's cell classes, as `ObjectGrid` produces them. */
-const PINNED_HEADER = 'sticky right-0 z-10 bg-background border-l border-border';
-const PINNED_CELL = `sticky right-0 z-10 bg-background ${STICKY_ROW_TINT} border-l border-border`;
+const PINNED_HEADER = 'sticky right-0 z-10 bg-card border-l border-border';
+const PINNED_CELL = `sticky right-0 z-10 bg-card ${STICKY_ROW_TINT} border-l border-border`;
 
 const tokens = (cls: string) => cls.split(/\s+/).filter(Boolean);
 
@@ -95,15 +95,15 @@ describe('data-table carries a row tint into the row\'s sticky cells (objectui#1
       const t = tokens(td.className);
       expect(t).toContain(STICKY_ROW_TINT);
       // Opaque: the cell's only unconditional background colour is the theme's.
-      expect(t.filter((c) => c.startsWith('bg-') && !c.startsWith('bg-[image:'))).toEqual(['bg-background']);
+      expect(t.filter((c) => c.startsWith('bg-') && !c.startsWith('bg-[image:'))).toEqual(['bg-card']);
     }
   });
 
-  it('an untinted row sets no tint, so its sticky cells paint `bg-background` alone', () => {
+  it('an untinted row sets no tint, so its sticky cells paint `bg-card` alone', () => {
     renderTable();
     const tr = rowOf('Plain');
     expect(tokens(tr.className)).toContain('[--os-row-tint:transparent]');
-    for (const td of stickyCells(tr)) expect(tokens(td.className)).toContain('bg-background');
+    for (const td of stickyCells(tr)) expect(tokens(td.className)).toContain('bg-card');
   });
 
   it('the tint gives way to the hover wash and to selection, as the row\'s own fill does', () => {
@@ -133,7 +133,7 @@ describe('data-table carries a row tint into the row\'s sticky cells (objectui#1
     const tr = rowOf('Tinted');
     for (const td of cellsOf(tr)) {
       expect(tokens(td.className)).not.toContain('sticky');
-      expect(tokens(td.className)).not.toContain('bg-background');
+      expect(tokens(td.className)).not.toContain('bg-card');
     }
   });
 });

@@ -1112,7 +1112,7 @@ function isMaskedColumnKey(columns: readonly TableColumn[], accessorKey: string)
  * A row may carry a tint as the `--os-row-tint` custom property: `ObjectGrid`'s
  * `rowColor` does, through `rowClassName` (`useRowColor` in
  * `@object-ui/plugin-grid`). The row paints it through its own background, but
- * a sticky cell paints an opaque `bg-background` of its own, because content
+ * a sticky cell paints an opaque `bg-card` of its own, because content
  * scrolls beneath it, so the tint stopped at the selection checkbox, the row
  * number and every frozen column. This layers the same tint over that opaque
  * fill as a background image: the cell shows the row's colour and stays
@@ -1121,7 +1121,7 @@ function isMaskedColumnKey(columns: readonly TableColumn[], accessorKey: string)
  * Every row sets `--os-row-tint: transparent` unless its `rowClassName` sets a
  * tint, and replaces it with the hover wash while hovered and suspends it while
  * selected, when the row's own fill gives way to the hover and selection fills. So an untinted row's sticky
- * cells paint `bg-background` alone, as before, and a tint never outlives the
+ * cells paint `bg-card` alone, as before, and a tint never outlives the
  * row's own. A right-pinned column's cells carry the same literal from their
  * producer (`ObjectGrid`'s right-pinned cell classes).
  *
@@ -4458,7 +4458,7 @@ const DataTableRenderer = ({ schema }: { schema: DataTableSchema }) => {
         // overflows it (objectstack#29945: a record page's body table).
         data-table-scroll-box=""
         className={cn(
-        "relative bg-background",
+        "relative bg-card",
         // When embedded in a shared scroll container (grouped grid), let the
         // table overflow outward instead of creating its own scrollbar so all
         // sub-tables share one horizontal scrollbar with aligned columns.
@@ -4482,10 +4482,10 @@ const DataTableRenderer = ({ schema }: { schema: DataTableSchema }) => {
           role={keyboardNavigation ? 'grid' : undefined}
         >
           {caption && <TableCaption>{caption}</TableCaption>}
-          <TableHeader className="sticky top-0 bg-background z-10">
+          <TableHeader className="sticky top-0 bg-card z-10">
             <TableRow ref={headerRowRef}>
               {selectable && (
-                <TableHead className={cn(LEADING_CELL_WIDTH, "bg-background", showRowNumbers ? "px-0" : LEADING_CELL_INSET, frozenColumns > 0 && "sticky left-0 z-20")}>
+                <TableHead className={cn(LEADING_CELL_WIDTH, "bg-card", showRowNumbers ? "px-0" : LEADING_CELL_INSET, frozenColumns > 0 && "sticky left-0 z-20")}>
                   {/* Select-all is a multi-select affordance; a 'single' view
                       keeps the column (alignment) but offers no way to select
                       more than one row (#2941). */}
@@ -4510,7 +4510,7 @@ const DataTableRenderer = ({ schema }: { schema: DataTableSchema }) => {
               {/* With selection on, the row number shares the select-all
                   column's cell (objectui#12423), so `#` heads it only alone. */}
               {showRowNumbers && !selectable && (
-                <TableHead className={cn(LEADING_CELL_WIDTH, "bg-background text-center px-3", frozenColumns > 0 && "sticky left-0 z-20")}>
+                <TableHead className={cn(LEADING_CELL_WIDTH, "bg-card text-center px-3", frozenColumns > 0 && "sticky left-0 z-20")}>
                   <span className="text-xs text-muted-foreground">#</span>
                 </TableHead>
               )}
@@ -4562,7 +4562,7 @@ const DataTableRenderer = ({ schema }: { schema: DataTableSchema }) => {
                       col.align === 'right' && 'text-right',
                       col.align === 'center' && 'text-center',
                       isFit && 'whitespace-nowrap',
-                      'group bg-background',
+                      'group bg-card',
                       // `relative` anchors the resize handle; a sticky cell is
                       // already its own positioning context, so only add it when
                       // the column isn't right-pinned (else it clobbers sticky).
@@ -4681,12 +4681,12 @@ const DataTableRenderer = ({ schema }: { schema: DataTableSchema }) => {
                   column's header label uses (objectui#11816): a bare string
                   here took the cell's larger default type. */}
               {drawRowActionsColumn && (
-                <TableHead className="w-24 text-right bg-background">
+                <TableHead className="w-24 text-right bg-card">
                   <span className="text-xs font-medium text-muted-foreground whitespace-nowrap">{t('common.actions')}</span>
                 </TableHead>
               )}
               {addColumnEnabled && (
-                <TableHead className="w-10 bg-background px-1 text-center">
+                <TableHead className="w-10 bg-card px-1 text-center">
                   <button
                     type="button"
                     onClick={fieldAuthoring!.onAddColumn}
@@ -4864,7 +4864,7 @@ const DataTableRenderer = ({ schema }: { schema: DataTableSchema }) => {
                         // for keyboard navigation. Overrides the upstream Shadcn
                         // TableRow defaults (which we cannot edit directly per
                         // No-Touch-Zone policy).
-                        "bg-background border-b border-border/60 group/row transition-colors",
+                        "bg-card border-b border-border/60 group/row transition-colors",
                         // The row's tint, as its sticky cells read it
                         // (`STICKY_ROW_TINT`): none unless `rowClassName`
                         // sets one, and suspended under hover and selection.
@@ -4873,7 +4873,7 @@ const DataTableRenderer = ({ schema }: { schema: DataTableSchema }) => {
                         // light page, light ink on the dark one). The old `bg-muted/40`
                         // moved a light row by about one percent; the sticky cells read
                         // the same wash through `--os-row-tint`.
-                        "hover:bg-[color-mix(in_oklab,var(--color-foreground)_6%,var(--color-background))]",
+                        "hover:bg-[color-mix(in_oklab,var(--color-foreground)_6%,var(--color-card))]",
                         "data-[state=selected]:bg-primary/5 data-[state=selected]:hover:bg-primary/10",
                         // The open record's row, frozen cells included.
                         "data-[active-record]:bg-primary/10 data-[active-record]:[--os-row-tint:color-mix(in_oklab,var(--color-primary)_10%,transparent)]",
@@ -4955,7 +4955,7 @@ const DataTableRenderer = ({ schema }: { schema: DataTableSchema }) => {
                             if (e.shiftKey) window.getSelection?.()?.removeAllRanges();
                             handleSelectRow(rowId, !isSelected, rowIndex);
                           }}
-                          className={cn(cellClassName, LEADING_CELL_WIDTH, "relative cursor-pointer", showRowNumbers ? "px-0 text-center" : LEADING_CELL_INSET, frozenColumns > 0 && ["sticky left-0 z-10 bg-background", STICKY_ROW_TINT])}
+                          className={cn(cellClassName, LEADING_CELL_WIDTH, "relative cursor-pointer", showRowNumbers ? "px-0 text-center" : LEADING_CELL_INSET, frozenColumns > 0 && ["sticky left-0 z-10 bg-card", STICKY_ROW_TINT])}
                         >
                           {/* objectui#12423 — the leading cell (see
                               `leadingCellCount`). With row numbers on: the row
@@ -5002,7 +5002,7 @@ const DataTableRenderer = ({ schema }: { schema: DataTableSchema }) => {
                         </TableCell>
                       )}
                       {showRowNumbers && !selectable && (
-                        <TableCell className={cn("text-center relative", cellClassName, LEADING_CELL_WIDTH, frozenColumns > 0 && ["sticky left-0 z-10 bg-background", STICKY_ROW_TINT])}>
+                        <TableCell className={cn("text-center relative", cellClassName, LEADING_CELL_WIDTH, frozenColumns > 0 && ["sticky left-0 z-10 bg-card", STICKY_ROW_TINT])}>
                           <span className={cn("text-xs text-muted-foreground tabular-nums select-none", !selectable && schema.onRowClick && "group-hover/row:invisible")}>
                             {globalIndex + 1}
                           </span>
@@ -5138,7 +5138,7 @@ const DataTableRenderer = ({ schema }: { schema: DataTableSchema }) => {
                               // the selected cell, so the copy buttons a value draws are not drawn.
                               selectFirst && "group/cell [&_[data-cell-copy]]:hidden",
                               cellError !== undefined && "ring-2 ring-inset ring-destructive",
-                              isFrozen && ['sticky z-10 bg-background', STICKY_ROW_TINT],
+                              isFrozen && ['sticky z-10 bg-card', STICKY_ROW_TINT],
                               isFrozen && colIndex === frozenColumns - 1 && scrolledX && FROZEN_EDGE_SHADOW,
                               // objectstack#35688 — the cell under an open layer paints above
                               // the sticky header and the frozen columns.
@@ -5675,10 +5675,10 @@ const DataTableRenderer = ({ schema }: { schema: DataTableSchema }) => {
               && columns.length > 0
               && !isPinnedRightColumn(columns[0]);
             return (
-            <tfoot className="sticky bottom-0 z-10 bg-background" data-testid="data-table-summary-row">
+            <tfoot className="sticky bottom-0 z-10 bg-card" data-testid="data-table-summary-row">
               <TableRow className="border-t border-b-0 hover:bg-transparent">
                 {leadingCellCount > 0 && !leadSpansLeading && (
-                  <TableCell className={cn(LEADING_CELL_WIDTH, "h-8 py-0 bg-background", frozenColumns > 0 && "sticky left-0 z-20")} />
+                  <TableCell className={cn(LEADING_CELL_WIDTH, "h-8 py-0 bg-card", frozenColumns > 0 && "sticky left-0 z-20")} />
                 )}
                 {columns.map((col, colIndex) => {
                   const isFrozen = frozenColumns > 0 && colIndex < frozenColumns;
@@ -5694,7 +5694,7 @@ const DataTableRenderer = ({ schema }: { schema: DataTableSchema }) => {
                       data-column-key={col.accessorKey}
                       data-testid={figure != null ? `data-table-summary-${col.accessorKey}` : undefined}
                       className={cn(
-                        "h-8 px-3 py-0 whitespace-nowrap text-xs font-medium text-muted-foreground tabular-nums bg-background",
+                        "h-8 px-3 py-0 whitespace-nowrap text-xs font-medium text-muted-foreground tabular-nums bg-card",
                         col.align === 'right' && 'text-right',
                         col.align === 'center' && 'text-center',
                         // After the align arms: `list-frame-geometry-35548.spec.ts`
@@ -5720,7 +5720,7 @@ const DataTableRenderer = ({ schema }: { schema: DataTableSchema }) => {
                     </TableCell>
                   );
                 })}
-                {drawRowActionsColumn && <TableCell className="w-24 h-8 py-0 bg-background" />}
+                {drawRowActionsColumn && <TableCell className="w-24 h-8 py-0 bg-card" />}
                 {addColumnEnabled && <TableCell aria-hidden className="w-10 h-8 py-0" />}
               </TableRow>
             </tfoot>

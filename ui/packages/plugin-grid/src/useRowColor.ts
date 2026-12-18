@@ -18,7 +18,7 @@ import type { RowColorConfig } from '@object-ui/types';
  * The tint has two painters. The `<tr>` paints it through
  * `ROW_TINT_SURFACE` below; the row's STICKY cells (selection checkbox, row
  * number, frozen columns, the right-pinned actions column) paint their own
- * opaque `bg-background`, because they sit over content scrolling beneath
+ * opaque `bg-card`, because they sit over content scrolling beneath
  * them, and a `bg-*` class on the row never reaches them. Those cells layer
  * `--os-row-tint` over that opaque fill as a background IMAGE
  * (`data-table.tsx`'s `STICKY_ROW_TINT`, `ObjectGrid`'s right-pinned cell

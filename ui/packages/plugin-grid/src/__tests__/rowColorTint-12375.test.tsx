@@ -12,12 +12,12 @@
  *
  * Before: each colour name resolved to one light-only `bg-*-100`, so the dark
  * theme put its light text on a light fill; and every sticky cell (frozen
- * columns, the right-pinned actions column) painted its own `bg-background`,
+ * columns, the right-pinned actions column) painted its own `bg-card`,
  * so the tint stopped short of both ends of the row.
  *
  * Now each name resolves to the `--os-row-tint` custom property, a light and a
  * dark value, painted by the row and layered by every sticky cell over its
- * opaque `bg-background`.
+ * opaque `bg-card`.
  *
  * What these pins cannot see: happy-dom loads no stylesheet, so they pin the
  * classes, not the painted colour. The painted colours and their contrast
@@ -146,17 +146,17 @@ describe('the tint reaches the right-pinned actions column and the frozen column
       const t = tokens(td.className);
       expect(t).toContain(STICKY_ROW_TINT);
       // Opaque: the only unconditional background colour is the theme's.
-      expect(t.filter((c) => c.startsWith('bg-') && !c.startsWith('bg-[image:'))).toEqual(['bg-background']);
+      expect(t.filter((c) => c.startsWith('bg-') && !c.startsWith('bg-[image:'))).toEqual(['bg-card']);
     }
   });
 
-  it('an untinted row keeps no tint, so its sticky cells paint `bg-background` alone', async () => {
+  it('an untinted row keeps no tint, so its sticky cells paint `bg-card` alone', async () => {
     renderGrid();
     await waitFor(() => expect(screen.getAllByTestId('row-action-inline-open').length).toBe(2));
     const tr = rowOf('Plain');
     expect(tokens(tr.className)).toContain('[--os-row-tint:transparent]');
     expect(tokens(tr.className).filter((c) => c.startsWith('[--os-row-tint:var('))).toEqual([]);
-    for (const td of stickyCells(tr)) expect(tokens(td.className)).toContain('bg-background');
+    for (const td of stickyCells(tr)) expect(tokens(td.className)).toContain('bg-card');
   });
 
   it('the actions column HEADER does not take the row layer', async () => {
