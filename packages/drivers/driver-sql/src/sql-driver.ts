@@ -413,7 +413,10 @@ export class SqlDriver implements IDataDriver {
       // here. Every dialect; `SqliteWasmDriver` and `TursoDriver` inherit it
       // (Turso's remote transport compiles the leaf with its own compiler).
       readableIdsLeaf: true,
-      translatedSort: true, // [ADR-0169 D6]
+      // [ADR-0169 D6] Ordering by the served value of a translatable field: the dialects whose
+      // statement was measured (SQLite, PostgreSQL). Every other dialect orders by the column, the
+      // documented fallback; widen the bit when a dialect is measured.
+      translatedSort: this.isSqlite || this.isPostgres,
     };
   }
 

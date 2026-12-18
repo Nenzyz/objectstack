@@ -103,6 +103,14 @@ export class SqliteWasmDriver extends SqlDriver {
     return false;
   }
 
+  /**
+   * [ADR-0169 D6] The translated order was measured on native SQLite and PostgreSQL, not through
+   * sql.js: this driver declares nothing for it and the column orders.
+   */
+  public override get supports() {
+    return { ...super.supports, translatedSort: false };
+  }
+
   private wasmConfig: SqliteWasmDriverConfig;
   private beforeExitHandler: (() => void) | null = null;
 

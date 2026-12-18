@@ -1901,6 +1901,10 @@ export class TursoDriver extends SqlDriver {
     return {
       ...super.supports,
 
+      // [ADR-0169 D6] The remote transport compiles its own statements and the translated order was
+      // never measured through it: the column orders.
+      translatedSort: false,
+
       // Turso/libSQL batches DDL over one round-trip — see `syncSchemasBatch`.
       // The engine ANDs this bit with that method's presence, which is why the
       // bit is load-bearing rather than inferable: this class inherits the

@@ -81,3 +81,16 @@ function suite(cell: DialectCell) {
 
 suite(dialectCell('sqlite'));
 suite(PG_CELL);
+
+describe('ADR-0169 D6: translatedSort is declared only on the dialects measured (F3)', () => {
+  const caps = (client: string, connection: any = {}) => new SqlDriver({ client, connection } as any).supports.translatedSort;
+  it('declares it on SQLite and PostgreSQL', () => {
+    expect(caps('better-sqlite3', { filename: ':memory:' })).toBe(true);
+    expect(caps('pg', { host: '127.0.0.1' })).toBe(true);
+  });
+  it('declares nothing on MySQL, SQL Server and Oracle: those order by the column', () => {
+    expect(caps('mysql2', { host: '127.0.0.1' })).toBeFalsy();
+    expect(caps('mssql', { server: '127.0.0.1' })).toBeFalsy();
+    expect(caps('oracledb', { connectString: 'x' })).toBeFalsy();
+  });
+});
