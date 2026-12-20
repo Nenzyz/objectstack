@@ -116,11 +116,23 @@ export function resolveApprovalLock({
  */
 export type InlineEditMode = 'session' | 'open';
 
+/** The sibling keys an expanded reference carries next to its `id` (the row's display label). */
+const REFERENCE_LABEL_KEYS = new Set(['name', 'label', 'title', 'display_name', 'displayName', 'value', '_label', 'object']);
+
+const hasScalarId = (row: Record<string, unknown>): boolean =>
+  row.id !== undefined && row.id !== null && typeof row.id !== 'object';
+
+/** `{ id, name }`: an id with at most a display label beside it. Any other sibling is data, not a reference. */
+function isReferenceShape(row: Record<string, unknown>): boolean {
+  return hasScalarId(row) && Object.keys(row).every((key) => key === 'id' || REFERENCE_LABEL_KEYS.has(key));
+}
+
 /**
  * Normalise a value for the saved-versus-staged comparison (ADR-0170 D2): `null`,
  * `undefined` and `''` are one empty value; a reference is its id whether the
- * row holds the id or the expanded row; arrays and plain objects compare by
- * their normalised members.
+ * row holds the id or the expanded `{ id, label }` row; arrays and plain objects
+ * compare by their normalised members. An object that merely has an `id` beside
+ * other data is not a reference and keeps every key.
  */
 function normaliseForDiff(value: unknown): unknown {
   if (value === null || value === undefined || value === '') return null;
@@ -128,8 +140,7 @@ function normaliseForDiff(value: unknown): unknown {
   if (value instanceof Date) return value.toISOString();
   if (typeof value === 'object') {
     const row = value as Record<string, unknown>;
-    // An expanded reference: the id stands for the row.
-    if (row.id !== undefined && row.id !== null && typeof row.id !== 'object') return normaliseForDiff(row.id);
+    if (isReferenceShape(row)) return normaliseForDiff(row.id);
     const out: Record<string, unknown> = {};
     for (const key of Object.keys(row).sort()) out[key] = normaliseForDiff(row[key]);
     return out;
@@ -137,8 +148,20 @@ function normaliseForDiff(value: unknown): unknown {
   return value;
 }
 
-/** Whether a staged value equals the saved one under {@link normaliseForDiff}. */
+/**
+ * Whether a staged value equals the saved one under {@link normaliseForDiff}. A
+ * row with an `id` also equals the bare id (a full expanded row against the
+ * stored id), at any depth through arrays.
+ */
 export function sameInlineValue(a: unknown, b: unknown): boolean {
+  const isRow = (v: unknown): v is Record<string, unknown> =>
+    typeof v === 'object' && v !== null && !Array.isArray(v) && !(v instanceof Date) && hasScalarId(v as Record<string, unknown>);
+  const isBare = (v: unknown) => v !== null && v !== undefined && v !== '' && typeof v !== 'object';
+  if (Array.isArray(a) && Array.isArray(b)) {
+    return a.length === b.length && a.every((item, i) => sameInlineValue(item, b[i]));
+  }
+  if (isRow(a) && isBare(b)) return JSON.stringify(normaliseForDiff(a.id)) === JSON.stringify(normaliseForDiff(b));
+  if (isRow(b) && isBare(a)) return JSON.stringify(normaliseForDiff(b.id)) === JSON.stringify(normaliseForDiff(a));
   return JSON.stringify(normaliseForDiff(a)) === JSON.stringify(normaliseForDiff(b));
 }
 

@@ -1823,6 +1823,7 @@ const InlineEditHeaderFace: React.FC<{
   tt: (key: string, fallback: string) => string;
 }> = ({ face, barFace, onVisible, tt }) => {
   const ref = React.useRef<HTMLSpanElement>(null);
+  const reasonId = React.useId();
   React.useEffect(() => {
     const el = ref.current;
     if (!el || typeof IntersectionObserver === 'undefined') {
@@ -1854,7 +1855,7 @@ const InlineEditHeaderFace: React.FC<{
         disabled={face.saving || face.saveBlocked}
         onClick={face.save}
         title={face.saveBlockedReason}
-        aria-describedby={face.saveBlocked && face.saveBlockedReason ? 'inline-edit-header-save-reason' : undefined}
+        aria-describedby={face.saveBlocked && face.saveBlockedReason ? reasonId : undefined}
       >
         {face.saving ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Check className="h-4 w-4" aria-hidden="true" />}
         <span>{face.saving ? tt('detail.saving', 'Saving…') : tt('detail.save', 'Save')}</span>
@@ -1864,7 +1865,7 @@ const InlineEditHeaderFace: React.FC<{
         <span>{tt('detail.cancel', 'Cancel')}</span>
       </Button>
       {face.saveBlocked && face.saveBlockedReason && (
-        <span id="inline-edit-header-save-reason" className="sr-only">{face.saveBlockedReason}</span>
+        <span id={reasonId} className="sr-only">{face.saveBlockedReason}</span>
       )}
     </span>
   );

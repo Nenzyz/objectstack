@@ -782,12 +782,36 @@ const MountedPicker: React.FC<InlineFieldInputProps & { via: Activation; hostRef
 const OpenCardInput: React.FC<InlineFieldInputProps> = (props) => {
   const kind = heavyKindOf(props.field);
   const face = props.density === 'compact' ? 'compact' : 'comfortable';
+  // A widget may normalise its value on mount (a select clearing a value its
+  // options no longer offer). On an open card that fires at page load, with no
+  // user involved, and would open the record dirty. Changes before the first
+  // focus, pointer, key, input or change event inside this host are therefore dropped.
+  const touched = React.useRef(false);
+  const touch = React.useCallback(() => {
+    touched.current = true;
+  }, []);
+  const { onChange } = props;
+  const guardedChange = React.useCallback(
+    (value: any) => {
+      if (touched.current) onChange(value);
+    },
+    [onChange],
+  );
+  const guarded = { ...props, onChange: guardedChange };
   return (
-    <div className={`min-w-0 ${OPEN_FACE_CLASS[face]}`} data-inline-face={face}>
+    <div
+      className={`min-w-0 ${OPEN_FACE_CLASS[face]}`}
+      data-inline-face={face}
+      onFocusCapture={touch}
+      onPointerDownCapture={touch}
+      onKeyDownCapture={touch}
+      onInputCapture={touch}
+      onChangeCapture={touch}
+    >
       {kind ? (
-        <LazyPicker {...props} kind={kind} />
+        <LazyPicker {...guarded} kind={kind} />
       ) : (
-        <InlineFieldInputBody {...props} />
+        <InlineFieldInputBody {...guarded} />
       )}
     </div>
   );

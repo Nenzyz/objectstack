@@ -228,3 +228,20 @@ describe('InlineEditProvider — a create session holds a draft from mount (D3)'
     expect([text('editing'), text('holds')]).toEqual(['true', 'true']);
   });
 });
+
+describe('sameInlineValue — only references collapse to their id (N1)', () => {
+  it('an object with an id and other data stays dirty when that data changes', async () => {
+    const { sameInlineValue } = await import('@object-ui/react');
+    expect(sameInlineValue({ id: 1, foo: 'a' }, { id: 1, foo: 'b' })).toBe(false);
+    expect(sameInlineValue({ id: 1, foo: 'a' }, { id: 1, foo: 'a' })).toBe(true);
+  });
+
+  it('references still equal their id, expanded or not', async () => {
+    const { sameInlineValue } = await import('@object-ui/react');
+    expect(sameInlineValue({ id: 'c1', name: 'Acme' }, 'c1')).toBe(true);
+    expect(sameInlineValue('c1', { id: 'c1', name: 'Acme', industry: 'x' })).toBe(true);
+    expect(sameInlineValue({ id: 'c1', name: 'A' }, { id: 'c1', name: 'B' })).toBe(true);
+    expect(sameInlineValue([{ id: 'c1', name: 'A' }], ['c1'])).toBe(true);
+    expect(sameInlineValue({ id: 'c1' }, { id: 'c2' })).toBe(false);
+  });
+});
