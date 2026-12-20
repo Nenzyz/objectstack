@@ -13,12 +13,12 @@
 
 ## Summary
 
-163 records under `docs/adr/` (158 numbers), 11 under `ui/docs/adr/` (listed separately below).
+164 records under `docs/adr/` (159 numbers), 11 under `ui/docs/adr/` (listed separately below).
 
 | Status | Records |
 |---|---|
 | Accepted | 138 |
-| Proposed | 11 |
+| Proposed | 12 |
 | Superseded | 4 |
 | Draft | 3 |
 | Deferred | 2 |
@@ -26,7 +26,7 @@
 | Amended | 1 |
 | Partially implemented | 1 |
 | Revised | 1 |
-| **Total** | **163** |
+| **Total** | **164** |
 
 ## Shared numbers
 
@@ -230,6 +230,7 @@ A bare `ADR-0006` names the decision; its current text is [0006-project-environm
 | [ADR-0160](./0160-lookup-keyed-stages-path-and-board-over-a-reference-field.md) | Lookup-keyed stages: the stage path and the stage board over a reference field | Accepted — 2026-12-13; operator accepted Q1–Q3 as recommended. Fork-only f… | 2026-12-13 | — | — |
 | [ADR-0168](./0168-record-page-card-primitives-field-entries-metrics-and-a-toggleable-aside.md) | Record-page card primitives: field entries, one-hop reference paths, empty fields shown, conditional field st… | Proposed — 2026-12-17. Fork-only for now; written so it can be offered ups… | 2026-12-17 | — | — |
 | [ADR-0169](./0169-translatable-text-fields-record-data-in-the-readers-locale.md) | Translatable text fields: record data served in the reader's locale, one companion store, the base column as… | Proposed — 2026-12-17. Fork-only for now; written so it can be offered ups… | 2026-12-17 | ADR-0160 | — |
+| [ADR-0170](./0170-record-page-edit-mode-open-inputs-at-rest-save-when-dirty.md) | Record-page edit mode `open` — inputs at rest, Save and Cancel only when there are unsaved changes | Proposed — 2026-12-20. Fork-only for now; written so it can be offered ups… | 2026-12-20 | — | — |
 
 ## ObjectUI registry — `ui/docs/adr/` (`ui-` prefix)
 
