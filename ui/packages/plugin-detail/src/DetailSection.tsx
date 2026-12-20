@@ -25,7 +25,7 @@ import {
   useIsMobile,
   LazyIcon,
 } from '@object-ui/components';
-import { ChevronDown, ChevronRight, Copy, Check, Eye, EyeOff, Lock, Pencil } from 'lucide-react';
+import { ChevronDown, ChevronRight, Copy, Check, Eye, EyeOff, Pencil } from 'lucide-react';
 import {
   SchemaRenderer,
   toRenderableSchema,
@@ -284,6 +284,8 @@ export const DetailSection: React.FC<DetailSectionProps> = ({
    * session to read, exactly as it has no draft.
    */
   const inlineSession = useInlineEdit();
+  // ADR-0170 D9: an `'open'` card is an editor at rest.
+  const openCard = inlineSession?.mode === 'open';
   const serverFieldErrors = inlineSession?.fieldErrors ?? null;
   /**
    * The caller's permissions, for the field question in-place edit asks of each
@@ -913,6 +915,8 @@ export const DetailSection: React.FC<DetailSectionProps> = ({
               onChange={(v) => onFieldChange?.(field.name, v)}
               dataSource={dataSource}
               autoFocus={autoFocusField === field.name}
+              open={openCard}
+              density={compact ? 'compact' : 'comfortable'}
               error={serverFieldErrors?.[field.name]}
               // The record a `dependsOn` field scopes itself by — the only
               // channel it has (objectui#7190, objectui#7206). `DetailView`
@@ -962,7 +966,10 @@ export const DetailSection: React.FC<DetailSectionProps> = ({
             }
           } : undefined}
           role={copyInteractive ? "button" : undefined}
-          tabIndex={copyInteractive ? 0 : undefined}
+          // ADR-0170 D9: on an open card a read-only face is not a tab stop (a
+          // card of inputs would otherwise stop on every computed row); its
+          // links are. Click still copies.
+          tabIndex={copyInteractive && !openCard ? 0 : undefined}
           title={canInlineEditField ? t('detail.editInlineHint') : undefined}
         >
           <div className="text-sm flex-1 min-w-0 break-words py-1">
@@ -1010,6 +1017,7 @@ export const DetailSection: React.FC<DetailSectionProps> = ({
                     // objectui#12625 — an icon-only button; the tooltip is
                     // closed at rest, so without this it has no name.
                     aria-label={t('detail.copyToClipboard')}
+                    tabIndex={openCard ? -1 : undefined}
                     onClick={(e) => {
                       e.stopPropagation();
                       handleCopyField(field.name, value);

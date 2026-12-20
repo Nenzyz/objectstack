@@ -389,6 +389,7 @@ export const HeaderHighlight: React.FC<HeaderHighlightProps> = ({
                       onChange={(v) => inline!.setField(field.name, v)}
                       dataSource={dataSource}
                       autoFocus={inline!.autoFocusField === field.name}
+                      open={inline!.mode === 'open'}
                       error={inline!.fieldErrors?.[field.name]}
                       dependentValues={stagedRecord}
                     />

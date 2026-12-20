@@ -7,7 +7,11 @@
  */
 
 import * as React from 'react';
+import { ExternalLink } from 'lucide-react';
+import { useRelatedRecordActions } from '@object-ui/react';
+import { useObjectTranslation, useSafeTranslate } from '@object-ui/i18n';
 import {
+  RecordHoverCard,
   SelectField,
   BooleanField,
   LookupField,
@@ -183,6 +187,22 @@ export function usesInlinePlainTextInput(field: Record<string, any>): boolean {
   return type === 'select' && !field.multiple;
 }
 
+/** A `user` field: a reference to the platform user object. */
+function isUserReferenceField(field: Record<string, any>): boolean {
+  return field.type === 'user';
+}
+
+/** A lookup-like reference (lookup, master_detail, tree, or any typed field carrying a `reference`). */
+function isLookupReferenceField(field: Record<string, any>): boolean {
+  const editType = field.type;
+  return (
+    editType === 'lookup' ||
+    editType === 'master_detail' ||
+    editType === 'tree' ||
+    (!!field.reference && !TEXTUAL_REF_FALLBACK_TYPES.has(editType as string))
+  );
+}
+
 /**
  * Extract the id a reference widget expects from a value that may already be
  * an `$expand`-ed record object (`{ id, name, ... }`), an array of those, or a
@@ -257,6 +277,15 @@ export interface InlineFieldInputProps {
    * form does. Only the lookup widgets read it.
    */
   onAutofill?: (patch: Record<string, unknown>) => void;
+  /**
+   * The input sits on an `'open'` record card (ADR-0170 D9): a compact face sized
+   * to the read row it replaces, heavy pickers (lookup, user, multi-select, date,
+   * date-time) drawn as a light trigger until focused, and an "open record" link
+   * beside a reference. Omitted ⇒ the session's input, exactly as before.
+   */
+  open?: boolean;
+  /** The card's `record:details` density (ADR-0168 D9); sizes the compact face. */
+  density?: 'comfortable' | 'compact';
 }
 
 /**
@@ -306,7 +335,7 @@ export interface InlineFieldInputProps {
  * `error` through here would buy the a11y marking, and the visible hint would
  * still be this package's markup to render.
  */
-export const InlineFieldInput: React.FC<InlineFieldInputProps> = ({
+const InlineFieldInputBody: React.FC<InlineFieldInputProps> = ({
   field,
   value,
   onChange,
@@ -439,12 +468,8 @@ export const InlineFieldInput: React.FC<InlineFieldInputProps> = ({
   // membership above (both faces were measured together on objectui#4814's
   // patch round). A retired spelling never reaches this line now: the refusal
   // at the top of the component answers it first.
-  const isUserRef = editType === 'user';
-  const isLookupRef =
-    editType === 'lookup' ||
-    editType === 'master_detail' ||
-    editType === 'tree' ||
-    (!!field.reference && !TEXTUAL_REF_FALLBACK_TYPES.has(editType as string));
+  const isUserRef = isUserReferenceField(field);
+  const isLookupRef = isLookupReferenceField(field);
   if (isUserRef || isLookupRef) {
     const RefWidget = isUserRef ? UserField : LookupField;
     return (
@@ -580,3 +605,198 @@ export const InlineFieldInput: React.FC<InlineFieldInputProps> = ({
     />
   );
 };
+
+// ─── The open card's input face (ADR-0170 D9) ─────────────────────────────────
+
+type HeavyKind = 'reference' | 'multiselect' | 'date';
+
+/** The pickers that mount on focus instead of at page load. */
+function heavyKindOf(field: Record<string, any>): HeavyKind | null {
+  const type = field.type;
+  if (typeof type === 'string' && RETIRED_FIELD_TYPES[type]) return null;
+  if (isUserReferenceField(field) || isLookupReferenceField(field)) return 'reference';
+  if ((type === 'select' || type === 'multiselect') && (type === 'multiselect' || field.multiple) && Array.isArray(field.options) && field.options.length > 0) {
+    return 'multiselect';
+  }
+  if (type === 'date' || type === 'datetime') return 'date';
+  return null;
+}
+
+/** Sizes the at-rest input to the read row it replaces; the card's `density` picks the step. */
+const OPEN_FACE_CLASS = {
+  compact:
+    'text-xs [&_input:not([type=checkbox]):not([type=radio]):not([type=range])]:h-7 [&_[role=combobox]]:h-7 [&_[data-inline-lazy-trigger]]:h-7 [&_[data-inline-lazy-trigger]]:text-xs',
+  comfortable:
+    'text-sm [&_input:not([type=checkbox]):not([type=radio]):not([type=range])]:h-8 [&_[role=combobox]]:h-8 [&_[data-inline-lazy-trigger]]:h-8',
+} as const;
+
+/** What the closed trigger shows: the value as its read face would, never fetched. */
+function lazyDisplayOf(kind: HeavyKind, field: Record<string, any>, value: unknown, locale: string): string {
+  if (value == null || value === '' || (Array.isArray(value) && value.length === 0)) return '';
+  if (kind === 'date') {
+    const text = String(value);
+    const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(text);
+    const parsed = dateOnly ? new Date(`${text}T00:00:00`) : new Date(text);
+    if (Number.isNaN(parsed.getTime())) return text;
+    try {
+      return new Intl.DateTimeFormat(locale || undefined, field.type === 'datetime' && !dateOnly
+        ? { dateStyle: 'medium', timeStyle: 'short' }
+        : { dateStyle: 'medium' }).format(parsed);
+    } catch {
+      return text;
+    }
+  }
+  if (kind === 'multiselect') {
+    const options: Array<{ value: unknown; label?: unknown }> = Array.isArray(field.options) ? field.options : [];
+    const labelOf = (v: unknown) => {
+      const hit = options.find((o) => String(o?.value) === String(v));
+      return hit?.label != null ? String(hit.label) : String(v);
+    };
+    return (Array.isArray(value) ? value : [value]).map(labelOf).join(', ');
+  }
+  const one = (v: unknown) => (typeof v === 'object' && v !== null ? String(coerceToSafeValue(v) ?? '') : String(v));
+  return Array.isArray(value) ? value.map(one).filter(Boolean).join(', ') : one(value);
+}
+
+type Activation = 'focus' | 'click' | 'key';
+
+/**
+ * Focus the picker the trigger stood for, and open it when the user asked to
+ * (a click or a key, not a Tab). The widget may draw a frame late, so the first
+ * focusable control is looked for a few times.
+ */
+function useFocusMountedWidget(ref: React.RefObject<HTMLElement | null>, via: Activation) {
+  React.useLayoutEffect(() => {
+    let tries = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const attempt = () => {
+      const host = ref.current;
+      const control = host?.querySelector<HTMLElement>('button:not([data-inline-open-link]), input, [tabindex]:not([tabindex="-1"])');
+      if (control) {
+        control.focus();
+        if (via !== 'focus' && control.tagName === 'BUTTON') control.click();
+        return;
+      }
+      if (++tries < 20) timer = setTimeout(attempt, 25);
+    };
+    attempt();
+    return () => {
+      if (timer) clearTimeout(timer);
+    };
+    // once per activation
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+}
+
+/** The "open record" link on an editable reference (ADR-0170 D9): the input edits, the icon navigates. */
+const OpenReferenceLink: React.FC<{ field: Record<string, any>; value: unknown }> = ({ field, value }) => {
+  const host = useRelatedRecordActions();
+  const tt = useSafeTranslate();
+  if (Array.isArray(value)) return null;
+  const id = extractLookupId(value);
+  const objectName: string | undefined = isUserReferenceField(field) ? 'sys_user' : field.reference;
+  if (!objectName || id == null || id === '' || typeof id === 'object') return null;
+  const href = host?.recordHref ? host.recordHref(objectName, id as string | number) : null;
+  if (!href) return null;
+  const label = tt('grid.openRecord', 'Open record');
+  const display = typeof value === 'object' ? String(coerceToSafeValue(value) ?? '') : undefined;
+  return (
+    <RecordHoverCard objectName={objectName} recordId={id as string | number} label={display || undefined}>
+      <a
+        href={href}
+        data-inline-open-link={field.name}
+        aria-label={label}
+        title={label}
+        className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        onClick={(e) => {
+          e.stopPropagation();
+          // Modifier and non-primary clicks belong to the browser (new tab).
+          if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+          if (!host?.openRecord) return;
+          e.preventDefault();
+          host.openRecord(objectName, id as string | number);
+        }}
+      >
+        <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+      </a>
+    </RecordHoverCard>
+  );
+};
+
+/**
+ * One heavy picker on an open card: a trigger at rest (no option read, no picker
+ * component), the real widget once the user focuses, clicks or types into it.
+ */
+const LazyPicker: React.FC<InlineFieldInputProps & { kind: HeavyKind }> = ({ kind, ...props }) => {
+  const { field, value } = props;
+  const { language } = useObjectTranslation();
+  const [via, setVia] = React.useState<Activation | null>(props.autoFocus ? 'focus' : null);
+  const pointer = React.useRef(false);
+  const hostRef = React.useRef<HTMLDivElement>(null);
+  const display = lazyDisplayOf(kind, field, value, language);
+  const label = String(field.label ?? field.name ?? '');
+  return (
+    <div ref={hostRef} className="flex min-w-0 items-center gap-1" data-inline-picker={field.name} data-inline-picker-state={via ? 'mounted' : 'trigger'}>
+      <div className="min-w-0 flex-1">
+        {via ? (
+          <MountedPicker hostRef={hostRef} via={via} {...props} />
+        ) : (
+          <button
+            type="button"
+            data-inline-lazy-trigger={field.name}
+            aria-label={display ? `${label}: ${display}` : label}
+            aria-invalid={props.error ? true : undefined}
+            className="flex w-full min-w-0 items-center rounded-md border border-input bg-background px-2 text-left text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            onPointerDown={() => {
+              pointer.current = true;
+            }}
+            onFocus={() => {
+              setVia(pointer.current ? 'click' : 'focus');
+              pointer.current = false;
+            }}
+            onClick={() => setVia((current) => current ?? 'click')}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowDown' || (e.key.length === 1 && !e.ctrlKey && !e.metaKey)) {
+                setVia('key');
+              }
+            }}
+          >
+            <span className="truncate">{display}</span>
+          </button>
+        )}
+      </div>
+      {kind === 'reference' && <OpenReferenceLink field={field} value={value} />}
+    </div>
+  );
+};
+
+const MountedPicker: React.FC<InlineFieldInputProps & { via: Activation; hostRef: React.RefObject<HTMLDivElement | null> }> = ({
+  via,
+  hostRef,
+  ...props
+}) => {
+  useFocusMountedWidget(hostRef, via);
+  return <InlineFieldInputBody {...props} />;
+};
+
+const OpenCardInput: React.FC<InlineFieldInputProps> = (props) => {
+  const kind = heavyKindOf(props.field);
+  const face = props.density === 'compact' ? 'compact' : 'comfortable';
+  return (
+    <div className={`min-w-0 ${OPEN_FACE_CLASS[face]}`} data-inline-face={face}>
+      {kind ? (
+        <LazyPicker {...props} kind={kind} />
+      ) : (
+        <InlineFieldInputBody {...props} />
+      )}
+    </div>
+  );
+};
+
+/**
+ * The single inline-edit input for a record field. In a session it is the editor
+ * the field turns into; on an `'open'` card (`open`) it is the input at rest
+ * (ADR-0170 D9), with the heavy pickers deferred until focus.
+ */
+export const InlineFieldInput: React.FC<InlineFieldInputProps> = (props) =>
+  props.open ? <OpenCardInput {...props} /> : <InlineFieldInputBody {...props} />;

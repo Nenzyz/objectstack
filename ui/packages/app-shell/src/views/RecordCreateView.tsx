@@ -142,7 +142,9 @@ export function RecordCreateView({ dataSource, objectName, page, objectDef, pref
         dataSource={dataSource}
         headerSystemActions={[]}
       >
-        <InlineEditProvider creating canEdit>
+        {/* ADR-0170 D3/D9: a page that opts into the open card gets its header Save and
+            Cancel and its input faces on create too; the create session itself is unchanged. */}
+        <InlineEditProvider creating canEdit mode={(page as { recordEdit?: unknown } | null | undefined)?.recordEdit === 'open' ? 'open' : 'session'}>
           <HighlightFieldsProvider>
             <CreateLeaveGuard message={t('form.unsavedChanges')} />
             <div className="flex-1 overflow-auto p-3 sm:p-4 lg:p-6 scroll-pb-48">

@@ -24,7 +24,7 @@ import { ComponentRegistry, ExpressionEvaluator, declaredNameField, isElementDat
 import type { ComponentInput } from '@object-ui/core';
 import { actionRendersAt, placedHeaderActions, resolveDeclaredActionIds } from '@object-ui/types';
 import type { DeclaredActionsRefusal } from '@object-ui/types';
-import { useRecordContext, useAction, useCapabilityGate, usePredicateScope, usePageVariables, useInlineEdit, useActionTextLocalizer, useMetadataItem, reportUnresolvableVisibilityPredicate, resolveInlineAriaProps, buildNodeEvaluationScope } from '@object-ui/react';
+import { useRecordContext, useAction, useCapabilityGate, usePredicateScope, usePageVariables, useInlineEdit, useInlineEditFace, useInlineEditHeaderReporter, useActionTextLocalizer, useMetadataItem, reportUnresolvableVisibilityPredicate, resolveInlineAriaProps, buildNodeEvaluationScope } from '@object-ui/react';
 import { renderChildren, renderNodeSlot, cn } from '../../lib/utils';
 import { LazyIcon } from '../../lib/lazy-icon';
 import { RelatedCountStore, useRelatedCountVersion } from '../../hooks/related-count-store';
@@ -67,7 +67,7 @@ import { renderBlockChildren } from './page-block-grid';
 import { isFileIdToken } from '@objectstack/spec/data';
 import { readActionEntryParamValues } from '../action/static-params';
 import { useObjectLabel, useSafeFieldLabel, useObjectTranslation, useSafeTranslate, createSafeTranslation, pickLocalized, useDisplayLocale, resolveBuiltInLanguage } from '@object-ui/i18n';
-import { Loader2, MoreHorizontal, RefreshCw } from 'lucide-react';
+import { Check, Loader2, MoreHorizontal, RefreshCw, X } from 'lucide-react';
 
 /**
  * The one authorable key the three thin containers publish — `page:section`,
@@ -1810,6 +1810,100 @@ function recordPictureUrl(value: unknown): string | undefined {
 const PHONE_ACTION_BAR_BUTTONS = 2;
 
 /**
+ * The session's Save and Cancel as the first items of the header row (ADR-0170
+ * D3). They run the very commands the sticky bar's buttons run (published by
+ * the bar through the session), so one save and one `saving` state serve both
+ * faces. The group reports whether it is in view (Q3): where nothing can
+ * observe (no `IntersectionObserver`: SSR, a test DOM) it counts as in view.
+ */
+const InlineEditHeaderFace: React.FC<{
+  face: import('@object-ui/react').InlineEditSaveFace;
+  barFace: boolean;
+  onVisible: (visible: boolean) => void;
+  tt: (key: string, fallback: string) => string;
+}> = ({ face, barFace, onVisible, tt }) => {
+  const ref = React.useRef<HTMLSpanElement>(null);
+  React.useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof IntersectionObserver === 'undefined') {
+      onVisible(true);
+      return;
+    }
+    const observer = new IntersectionObserver((entries) => {
+      const last = entries[entries.length - 1];
+      if (last) onVisible(last.isIntersecting);
+    });
+    observer.observe(el);
+    return () => {
+      observer.disconnect();
+      onVisible(true);
+    };
+  }, [onVisible]);
+  return (
+    <span
+      ref={ref}
+      className={cn('inline-flex items-center gap-2', barFace && 'w-full')}
+      role="group"
+      aria-label={tt('detail.editFieldsInline', 'Edit fields inline')}
+      data-inline-edit-face="header"
+    >
+      <Button
+        variant="default"
+        size="sm"
+        className="gap-2"
+        disabled={face.saving || face.saveBlocked}
+        onClick={face.save}
+        title={face.saveBlockedReason}
+        aria-describedby={face.saveBlocked && face.saveBlockedReason ? 'inline-edit-header-save-reason' : undefined}
+      >
+        {face.saving ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Check className="h-4 w-4" aria-hidden="true" />}
+        <span>{face.saving ? tt('detail.saving', 'Saving…') : tt('detail.save', 'Save')}</span>
+      </Button>
+      <Button variant="ghost" size="sm" className="gap-2" disabled={face.saving} onClick={face.cancel}>
+        <X className="h-4 w-4" aria-hidden="true" />
+        <span>{tt('detail.cancel', 'Cancel')}</span>
+      </Button>
+      {face.saveBlocked && face.saveBlockedReason && (
+        <span id="inline-edit-header-save-reason" className="sr-only">{face.saveBlockedReason}</span>
+      )}
+    </span>
+  );
+};
+
+/**
+ * The refusal of the last save, directly under `page:header` (ADR-0170 D3): a
+ * server `VALIDATION_FAILED`, a `requiredWhen` refusal the body published, a
+ * refusal attributed to no drawn field, or a lock that arrived while a change
+ * was pending (Save is then disabled and says why). Drawn on an `'open'` page
+ * only; the sticky bar keeps its own copy for the page that has no header.
+ */
+const InlineEditHeaderRefusal: React.FC = () => {
+  const inline = useInlineEdit();
+  const face = useInlineEditFace();
+  if (!inline || inline.mode !== 'open' || !inline.holdsDraft || !face) return null;
+  const lines = face.refusal;
+  const lockReason = face.saveBlocked ? face.saveBlockedReason : undefined;
+  if (lines.length === 0 && !lockReason) return null;
+  return (
+    <div
+      role="alert"
+      data-inline-edit-refusal=""
+      className="mt-2 rounded-md border border-destructive/20 bg-destructive/10 px-3 py-2 text-sm text-destructive"
+    >
+      <ul className="space-y-0.5">
+        {lines.map((line, i) => (
+          <li key={`${line.field ?? 'record'}-${i}`} {...(line.field ? { 'data-inline-field-error': line.field } : { 'data-inline-record-error': '' })}>
+            {line.field && <span className="font-medium">{line.label ?? line.field}{': '}</span>}
+            {line.message}
+          </li>
+        ))}
+        {lockReason && <li data-inline-edit-lock="">{lockReason}</li>}
+      </ul>
+    </div>
+  );
+};
+
+/**
  * The props of {@link PageHeaderActions}.
  *
  * `actions`, `maxVisible` and `mobileMaxVisible` are `page:header`'s own
@@ -1827,6 +1921,12 @@ export interface PageHeaderActionsProps {
   placedActions?: unknown;
   /** The inline-button budget on desktop, as `page:header`'s `maxVisible`; an out-of-contract value falls back to 3. */
   maxVisible?: unknown;
+  /**
+   * Draw the inline-edit session's Save and Cancel at the start of the row while
+   * an `'open'` page holds a change (ADR-0170 D3). Only the record page's own
+   * `page:header` sets it, so no second row ever draws a second Save.
+   */
+  inlineEditFace?: boolean;
   /** The inline-button budget on mobile, as `page:header`'s `mobileMaxVisible`; an out-of-contract value falls back to 1. */
   mobileMaxVisible?: unknown;
   /** Drawn in place of the action row when no action survives the gates. */
@@ -1882,6 +1982,7 @@ export const PageHeaderActions: React.FC<PageHeaderActionsProps> = ({
   placedActions: rawPlacedActions,
   maxVisible: rawMaxVisible,
   mobileMaxVisible: rawMobileMaxVisible,
+  inlineEditFace = false,
   emptySlot = null,
   refresh,
   trailing,
@@ -1897,7 +1998,15 @@ export const PageHeaderActions: React.FC<PageHeaderActionsProps> = ({
   // ADR-0170 D2: "a change is pending", not "inputs are drawn" — an `'open'` page
   // draws inputs from mount, and its clean card must leave the actions enabled.
   // In `'session'` mode `holdsDraft` is `editing`, so this reads as it always did.
-  const inlineEditing = !!useInlineEdit()?.holdsDraft;
+  const inlineSession = useInlineEdit();
+  const inlineEditing = !!inlineSession?.holdsDraft;
+  // ADR-0170 D3: on an `'open'` page the session's Save and Cancel lead this
+  // row while a change is pending. They take none of the `maxVisible` slots and
+  // never fold into `⋯`; the sticky bar stands down while they are in view (Q3).
+  const saveFace = useInlineEditFace();
+  const openFaceHere = inlineEditFace && inlineSession?.mode === 'open';
+  const reportSaveVisible = useInlineEditHeaderReporter(openFaceHere);
+  const showSaveFace = openFaceHere && inlineEditing && !!saveFace;
   // Ambient host scope (signed-in user / app / features), fed by app-shell's
   // ExpressionProvider. Needed so header-action `visible` CEL predicates can
   // gate on `ctx.user.*` (e.g. sys_environment "Change Plan (admin)" →
@@ -2419,7 +2528,7 @@ export const PageHeaderActions: React.FC<PageHeaderActionsProps> = ({
 
   const hasTrailing = trailing !== null && trailing !== undefined && trailing !== false;
   const renderHeaderActions = () => {
-    if (headerActions.length === 0 && !refresh && !hasTrailing) return null;
+    if (headerActions.length === 0 && !refresh && !hasTrailing && !showSaveFace) return null;
     // The label is already resolved — the `headerActions` memo above ran every
     // action through the shared localizer (`{ns}.objects.{objectName}
     // ._actions.{name}.label`, authored literal as fallback), together with the
@@ -2726,6 +2835,9 @@ export const PageHeaderActions: React.FC<PageHeaderActionsProps> = ({
     };
     const toolbarItems = (
       <>
+        {showSaveFace && saveFace && (
+          <InlineEditHeaderFace face={saveFace} barFace={barFace} onVisible={reportSaveVisible} tt={tt} />
+        )}
         {inlineActions.map(renderButton)}
         {useOverflow && (
           <DropdownMenu>
@@ -2838,7 +2950,7 @@ export const PageHeaderActions: React.FC<PageHeaderActionsProps> = ({
   return <>{renderHeaderActions() ?? emptySlot}</>;
 };
 
-const PageHeaderRenderer: React.FC<any> = ({ schema, className, ...props }) => {
+const PageHeaderBody: React.FC<any> = ({ schema, className, ...props }) => {
   const { designer } = splitDesignerProps(props);
   // The block's `aria` bag, on the `header` root of both layouts below (see
   // "The `aria` bag of the four page blocks" above).
@@ -2948,6 +3060,7 @@ const PageHeaderRenderer: React.FC<any> = ({ schema, className, ...props }) => {
         emptySlot={phoneFace ? null : emptySlot}
         refresh={hostRefresh ? { label: tt('common.refresh', 'Refresh'), onSelect: handleManualRefresh } : undefined}
         trailing={headerTrailing}
+        inlineEditFace
         face={phoneFace ? 'bar' : 'row'}
       />
     );
@@ -3307,6 +3420,16 @@ const PageHeaderRenderer: React.FC<any> = ({ schema, className, ...props }) => {
     </header>
   );
 };
+
+// `page:header` plus, on an `'open'` record page, the refusal of the last save
+// directly beneath it (ADR-0170 D3). The alert draws nothing otherwise, so every
+// other page's DOM is the header's alone.
+const PageHeaderRenderer: React.FC<any> = (props) => (
+  <>
+    <PageHeaderBody {...props} />
+    <InlineEditHeaderRefusal />
+  </>
+);
 
 ComponentRegistry.register('header', PageHeaderRenderer, {
   namespace: 'page',

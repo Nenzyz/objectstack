@@ -75,6 +75,9 @@ import {
   extractWriteErrorMessage,
   isExternalWriteRefusal,
   sameInlineValue,
+  useInlineEditHeaderState,
+  usePublishInlineEditFace,
+  type InlineEditRefusalLine,
   type WriteFieldError,
 } from '@object-ui/react';
 import { useDetailTranslation } from './useDetailTranslation';
@@ -612,7 +615,8 @@ export function useInlineEditSave(
   // save or cancel. In an `'open'` page Esc reverts only the focused field; it
   // never discards the whole card (Cancel does that).
   const holdsDraft = !!inline?.holdsDraft;
-  const openMode = inline?.mode === 'open';
+  // A create is never "revert the field": its Esc cancels the whole insert.
+  const openMode = inline?.mode === 'open' && !create;
   const saving = !!inline?.saving;
   const cancelSession = inline?.cancel;
   const revertField = inline?.revertField;
@@ -632,17 +636,25 @@ export function useInlineEditSave(
         void handleSave();
         return;
       }
+      if (e.key === 'Enter' && openMode) {
+        // ADR-0170 D9: Enter saves from a single-line input of the card, and only
+        // from there. Never mid-composition (the IME's Enter confirms a candidate),
+        // never while a floating layer is open, never inside a picker or a
+        // multi-line / choice control, whose Enter keeps its own meaning.
+        if (e.defaultPrevented || e.shiftKey || e.altKey) return;
+        if (e.isComposing || (e as { keyCode?: number }).keyCode === 229) return;
+        if (saving || saveBlocked || conflictOpen) return;
+        if (isFloatingLayerOpen()) return;
+        if (!isSingleLineCardInput(e.target)) return;
+        e.preventDefault();
+        void handleSave();
+        return;
+      }
       if (e.key === 'Escape') {
         if (e.defaultPrevented || saving || conflictOpen) return;
         // An open floating layer (lookup/select popover, dropdown, dialog)
         // owns this Esc — let it close instead of tearing down the draft.
-        if (
-          document.querySelector(
-            '[data-radix-popper-content-wrapper], [role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"]',
-          )
-        ) {
-          return;
-        }
+        if (isFloatingLayerOpen()) return;
         if (openMode) {
           // Q2: revert the focused field only.
           const host = (document.activeElement as HTMLElement | null)?.closest?.('[data-inline-input]');
@@ -664,6 +676,19 @@ export function useInlineEditSave(
   const recordMessages =
     inline && recordRefusal && recordRefusal.error === inline.error ? recordRefusal.messages : [];
 
+  /** The last refusal as lines: one per field, then the record-level sentences. */
+  const refusal = React.useMemo<InlineEditRefusalLine[]>(() => {
+    if (!inline?.error) return [];
+    const lines: InlineEditRefusalLine[] = [];
+    for (const [field, message] of Object.entries(inline.fieldErrors ?? {})) {
+      lines.push({ field, label: labelForField(field), message });
+    }
+    for (const message of recordMessages) lines.push({ message });
+    return lines.length > 0 ? lines : [{ message: inline.error }];
+    // `recordMessages` is rebuilt per render from a stable pair; its text is the key.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [inline?.error, inline?.fieldErrors, recordMessages.join('\u0000'), labelForField]);
+
   return {
     inline,
     /** A change is pending: the face draws Save and Cancel. */
@@ -679,6 +704,8 @@ export function useInlineEditSave(
     saveBlockedReason: saveBlocked ? (lockedHint ?? (locked ? undefined : t('detail.saveBlockedNotEditable'))) : undefined,
     /** Record-level refusal lines the server attributed to no drawn field. */
     recordMessages,
+    /** The last refusal as lines (field reasons, then record-level sentences). */
+    refusal,
     labelForField,
     /** The 409 dialog; a face renders it once. */
     conflictDialog: (
@@ -692,6 +719,30 @@ export function useInlineEditSave(
       />
     ),
   };
+}
+
+/** An open floating layer (popover, menu, dialog) owns Enter and Esc for itself. */
+function isFloatingLayerOpen(): boolean {
+  return !!document.querySelector(
+    '[data-radix-popper-content-wrapper], [role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"]',
+  );
+}
+
+/** Input types whose Enter means "done with this line" rather than anything of their own. */
+const SINGLE_LINE_INPUT_TYPES = new Set(['', 'text', 'number', 'email', 'tel', 'url', 'search']);
+
+/**
+ * Whether `target` is a single-line text-like input drawn by the card itself
+ * (ADR-0170 D9): not a textarea, a select, a combobox trigger or the search box
+ * of a picker, whose Enter selects an option or commits a typed date.
+ */
+function isSingleLineCardInput(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLInputElement)) return false;
+  if (!SINGLE_LINE_INPUT_TYPES.has(target.type)) return false;
+  if (!target.closest('[data-inline-input]')) return false;
+  if (target.closest('[data-inline-picker], [role="combobox"], [role="listbox"], [cmdk-root]')) return false;
+  if (target.getAttribute('role') === 'combobox' || target.getAttribute('aria-haspopup')) return false;
+  return true;
 }
 
 /** The draft keys whose value differs from the saved record's (ADR-0170 D2). */
@@ -715,11 +766,26 @@ function changedKeysOf(
 export const InlineEditSaveBar: React.FC<InlineEditSaveBarProps> = (props) => {
   const { className } = props;
   const { t } = useDetailTranslation();
-  const { inline, holdsDraft, save, cancel, saveBlocked, saveBlockedReason, recordMessages, labelForField, conflictDialog } =
+  const { inline, holdsDraft, save, cancel, saving, saveBlocked, saveBlockedReason, recordMessages, refusal, labelForField, conflictDialog } =
     useInlineEditSave(props);
+
+  // ADR-0170 D3: on an `'open'` page the `page:header` row carries Save and
+  // Cancel while a change is pending. The bar publishes the session's face for
+  // that row and stands down — except where the header cannot be reached: no
+  // `page:header` on the page, or its Save scrolled out of view (Q3).
+  usePublishInlineEditFace(
+    inline && holdsDraft && inline.mode === 'open'
+      ? { saving, saveBlocked, saveBlockedReason, error: inline.error, refusal }
+      : null,
+    { save, cancel },
+  );
+  const header = useInlineEditHeaderState();
+  const headerFace = !!inline && inline.mode === 'open' && header.mounted;
+  const drawBar = !headerFace || !header.saveVisible;
 
   // Render nothing unless a provider is present and a change is pending.
   if (!inline || !holdsDraft) return null;
+  if (!drawBar) return <>{conflictDialog}</>;
 
   return (
     <>
@@ -736,6 +802,7 @@ export const InlineEditSaveBar: React.FC<InlineEditSaveBarProps> = (props) => {
         // asks such chrome to step aside while the two overlap; the console's
         // `ConsoleChatbotFab` reads it. A DOM attribute, not a prop.
         data-fab-yield=""
+        data-inline-edit-face="sticky"
       >
         {/* objectui#6868: a field-scoped refusal reads as one reason PER FIELD,
             named by the field's own label, instead of the raw server string.

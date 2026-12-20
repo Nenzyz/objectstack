@@ -23,6 +23,7 @@
  */
 
 import React from 'react';
+import { InlineEditFaceStoreProvider, useCreateInlineEditFaceStore } from './InlineEditFaces.js';
 
 /**
  * Server-computed decision aggregation of the record's pending approval node
@@ -460,6 +461,8 @@ export const InlineEditProvider: React.FC<InlineEditProviderProps> = ({
   const [editingState, setEditing] = React.useState(false);
   const [draft, setDraft] = React.useState<Record<string, any>>({});
   const open = mode === 'open';
+  // ADR-0170 D3: the seam the sticky bar and the `page:header` face share.
+  const faceStore = useCreateInlineEditFaceStore();
   // ADR-0170 D2: the draft counts only where it differs from the saved record.
   const dirty = React.useMemo(
     () => Object.keys(draft).some((key) => !baseline || !sameInlineValue(draft[key], baseline[key])),
@@ -575,7 +578,11 @@ export const InlineEditProvider: React.FC<InlineEditProviderProps> = ({
     [registerValidator, validate, editing, mode, dirty, holdsDraft, creating, canEdit, locked, pending, approvalReadAnswered, approvalProgress, approvalIsSubmitter, approvalRecallDrawnByHost, lockedReason, draft, autoFocusField, saving, error, fieldErrors, enter, setField, revertField, teardown],
   );
 
-  return <InlineEditContext.Provider value={value}>{children}</InlineEditContext.Provider>;
+  return (
+    <InlineEditContext.Provider value={value}>
+      <InlineEditFaceStoreProvider value={faceStore}>{children}</InlineEditFaceStoreProvider>
+    </InlineEditContext.Provider>
+  );
 };
 
 /**
