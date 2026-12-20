@@ -128,7 +128,7 @@ export function misplacedDefaultPageRefusal(page: unknown): string | undefined {
   const p = page as Record<string, unknown>;
   const type = p.type === undefined ? PAGE_TYPE_DEFAULT : p.type;
   const placed = type === 'record' && typeof p.object === 'string' && p.object !== '';
-  if (placed) return servesPlacementRefusal(p, type);
+  if (placed) return servesPlacementRefusal(p, type) ?? recordEditPlacementRefusal(p, type);
   if (p.isDefault === true) {
     if (type === 'record') {
       return '`isDefault: true` is refused on a record page bound to no `object` since @objectstack/spec 18: it makes a record page the '
@@ -141,7 +141,7 @@ export function misplacedDefaultPageRefusal(page: unknown): string | undefined {
       + 'first in the app\'s `navigation`; the root landing follows the app\'s own `isDefault`. Delete '
       + '`isDefault` from this page.';
   }
-  if (p.apps === undefined) return servesPlacementRefusal(p, type);
+  if (p.apps === undefined) return servesPlacementRefusal(p, type) ?? recordEditPlacementRefusal(p, type);
   if (type === 'record') {
     return '`apps` is refused on a record page bound to no `object`: it names the apps whose routes open this page '
       + 'for the object it binds, and this page binds none. Bind the page (`object: \'<object name>\'`), or delete `apps`.';
@@ -170,6 +170,24 @@ function servesPlacementRefusal(p: Record<string, unknown>, type: unknown): stri
   }
   return `\`serves\` is refused on a \`type: '${String(type)}'\` page: it makes a record page the one its object's New opens, `
     + 'and nothing reads it on any other page. Delete `serves` from this page.';
+}
+
+/**
+ * The refusal of `recordEdit` (ADR-0170 D1) on a page that is not a record page
+ * bound to an object: nothing reads it there. Placed where `serves` is, judged
+ * after it, and valid on both `kind: 'full'` and slotted record pages (the
+ * synthesised body is `record:details`, which honours the mode).
+ */
+function recordEditPlacementRefusal(p: Record<string, unknown>, type: unknown): string | undefined {
+  if (p.recordEdit === undefined) return undefined;
+  const bound = typeof p.object === 'string' && p.object !== '';
+  if (type === 'record' && bound) return undefined;
+  if (type === 'record') {
+    return '`recordEdit` is refused on a record page bound to no `object`: it chooses how the record page of an object '
+      + 'is edited, and this page binds none. Bind the page (`object: \'<object name>\'`), or delete `recordEdit`.';
+  }
+  return `\`recordEdit\` is refused on a \`type: '${String(type)}'\` page: it chooses how a record page is edited, `
+    + 'and nothing reads it on any other page. Delete `recordEdit` from this page.';
 }
 
 /**

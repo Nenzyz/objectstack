@@ -76,6 +76,13 @@ export interface PageAssignmentResult {
    * that omitted slots fall through to synthesized defaults.
    */
   slots: any | null;
+  /**
+   * The matched record page's `recordEdit` (ADR-0170 D1), for a full and a
+   * slotted page alike, or `undefined` when the page does not declare it (read
+   * as `'session'`). It is a page-level key, so it is read here rather than off
+   * `page`, which a slotted page does not populate.
+   */
+  recordEdit?: 'session' | 'open';
   /** True while the metadata cache is still loading the `page` type. */
   loading: boolean;
   /** Loader error, if any. */
@@ -252,9 +259,12 @@ export function usePageAssignment(
     return { page: matched, slots: null };
   }, [matched]);
 
+  const recordEdit = matched?.recordEdit === 'open' || matched?.recordEdit === 'session' ? matched.recordEdit : undefined;
+
   return {
     page,
     slots,
+    ...(recordEdit ? { recordEdit } : {}),
     loading: meta.loading || !ensured,
     error: ensureError ?? meta.error ?? null,
   };

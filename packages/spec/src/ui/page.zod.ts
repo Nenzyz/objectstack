@@ -1639,18 +1639,20 @@ export const PageTemplateSchema = lazySchema(() => enumWithRetiredValues(
  * attached by identifier — pinned in `object-refinement-check-exports.test.ts`.
  */
 export function checkPageDefaultPlacement(
-  page: { isDefault?: unknown; apps?: unknown; serves?: unknown; kind?: unknown; type?: unknown; object?: unknown },
+  page: { isDefault?: unknown; apps?: unknown; serves?: unknown; recordEdit?: unknown; kind?: unknown; type?: unknown; object?: unknown },
   ctx: z.RefinementCtx,
 ): void {
   // Each key is judged on its own, so a page carrying both misplaced keys is
   // told about both, each at its own path, in the one sentence per key the
   // registry door prints too.
-  const isDefaultRefusal = misplacedDefaultPageRefusal({ ...page, apps: undefined, serves: undefined });
+  const isDefaultRefusal = misplacedDefaultPageRefusal({ ...page, apps: undefined, serves: undefined, recordEdit: undefined });
   if (isDefaultRefusal !== undefined) ctx.addIssue({ code: 'custom', path: ['isDefault'], message: isDefaultRefusal });
-  const appsRefusal = misplacedDefaultPageRefusal({ ...page, isDefault: undefined, serves: undefined });
+  const appsRefusal = misplacedDefaultPageRefusal({ ...page, isDefault: undefined, serves: undefined, recordEdit: undefined });
   if (appsRefusal !== undefined) ctx.addIssue({ code: 'custom', path: ['apps'], message: appsRefusal });
-  const servesRefusal = misplacedDefaultPageRefusal({ ...page, isDefault: undefined, apps: undefined });
+  const servesRefusal = misplacedDefaultPageRefusal({ ...page, isDefault: undefined, apps: undefined, recordEdit: undefined });
   if (servesRefusal !== undefined) ctx.addIssue({ code: 'custom', path: ['serves'], message: servesRefusal });
+  const recordEditRefusal = misplacedDefaultPageRefusal({ ...page, isDefault: undefined, apps: undefined, serves: undefined });
+  if (recordEditRefusal !== undefined) ctx.addIssue({ code: 'custom', path: ['recordEdit'], message: recordEditRefusal });
 }
 
 /**
@@ -2127,6 +2129,21 @@ export const PageSchema = lazySchema(() => strictObject({
    */
   serves: z.array(z.enum(['create'])).min(1).max(1).optional()
     .describe("What this record page serves beyond viewing and editing a saved record: `['create']` makes it the page its object's New opens, in create mode over a draft record, with Save handing off to the same page on the saved record. Absent, New opens the object's form. Refused on any page that is not a record page bound to an object."),
+  /**
+   * Edit mode of this record page (ADR-0170 D1). `'session'` (the default when
+   * absent; there is no schema default) is today's behaviour: fields are read
+   * faces and a double-click or the pencil starts a record-wide session. `'open'`
+   * makes the open card the editor: every writable field is an input at rest and
+   * Save and Cancel appear only while there are unsaved changes. A phone viewport
+   * falls back to `'session'`. A block-level `inlineEdit: false` on a
+   * `record:details` still wins for that block.
+   *
+   * Placed where `serves` is: refused on a page that is not a record page bound
+   * to an object ({@link checkPageDefaultPlacement}); valid on `kind: 'full'` and
+   * slotted record pages alike.
+   */
+  recordEdit: z.enum(['session', 'open']).optional()
+    .describe("How this record page is edited: `'session'` (absent reads as this) enters a record-wide inline edit on double-click; `'open'` draws every writable field as an input at rest, with Save and Cancel shown only while there are unsaved changes. A phone viewport falls back to `'session'`. Refused on any page that is not a record page bound to an object."),
   apps: z.array(SnakeCaseIdentifierSchema).min(1).superRefine(checkPageAppsUnique).optional()
     .describe("The apps whose routes open this record page for its `object`: inside an app named here, the object's record view (`/apps/<app>/<object>/record/<id>`) opens this page; everywhere else, Setup included, the object's one `isDefault` record page still opens, so the default and an app's page coexist. App names, non-empty and unique. At most one record page per object per app: a second page naming the same app for the same object is refused (by defineStack / os validate, at package registration and at metadata save), naming both pages. Refused on any page that is not a record page bound to an object."),
   // `assignedProfiles` REMOVED (ADR-0090 D2 / ADR-0049) — it named the concept

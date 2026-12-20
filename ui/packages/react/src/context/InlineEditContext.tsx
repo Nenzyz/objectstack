@@ -109,9 +109,59 @@ export function resolveApprovalLock({
   return { pending: columnPending, locked: columnPending };
 }
 
+/**
+ * The record page's edit mode (ADR-0170 D1, the page's `recordEdit` key): `'session'` enters a record-wide
+ * edit on demand, `'open'` draws every writable field as an input at rest.
+ */
+export type InlineEditMode = 'session' | 'open';
+
+/**
+ * Normalise a value for the saved-versus-staged comparison (ADR-0170 D2): `null`,
+ * `undefined` and `''` are one empty value; a reference is its id whether the
+ * row holds the id or the expanded row; arrays and plain objects compare by
+ * their normalised members.
+ */
+function normaliseForDiff(value: unknown): unknown {
+  if (value === null || value === undefined || value === '') return null;
+  if (Array.isArray(value)) return value.map(normaliseForDiff);
+  if (value instanceof Date) return value.toISOString();
+  if (typeof value === 'object') {
+    const row = value as Record<string, unknown>;
+    // An expanded reference: the id stands for the row.
+    if (row.id !== undefined && row.id !== null && typeof row.id !== 'object') return normaliseForDiff(row.id);
+    const out: Record<string, unknown> = {};
+    for (const key of Object.keys(row).sort()) out[key] = normaliseForDiff(row[key]);
+    return out;
+  }
+  return value;
+}
+
+/** Whether a staged value equals the saved one under {@link normaliseForDiff}. */
+export function sameInlineValue(a: unknown, b: unknown): boolean {
+  return JSON.stringify(normaliseForDiff(a)) === JSON.stringify(normaliseForDiff(b));
+}
+
 export interface InlineEditContextValue {
-  /** True while the record is in inline-edit mode. */
+  /**
+   * True while the record page draws inputs: in `'session'` mode while the
+   * record is in inline-edit mode, in `'open'` mode whenever `canEdit` holds.
+   * It does NOT mean a change is pending; see {@link holdsDraft}.
+   */
   editing: boolean;
+  /** The host's effective edit mode (ADR-0170 D1 after the D7 phone fallback). */
+  mode: InlineEditMode;
+  /**
+   * At least one draft key differs from the saved record (ADR-0170 D2). Without
+   * a `baseline`, any draft key counts.
+   */
+  dirty: boolean;
+  /**
+   * "A change is pending; hold other writes" (ADR-0170 D2): `dirty` in `'open'`
+   * mode, `editing` in `'session'` mode, and always true in a create session.
+   * The stage path, the header action greying, the save bar and the keyboard
+   * save read this, never `editing`.
+   */
+  holdsDraft: boolean;
   /**
    * True when the session is a CREATE (ADR-0158): there is no saved record, the
    * session starts already editing, and `cancel()` / `reset()` clear the draft
@@ -281,9 +331,17 @@ export interface InlineEditContextValue {
   enter: (field?: string) => void;
   /** Stage a single field edit into the draft. */
   setField: (field: string, value: any) => void;
-  /** Exit edit mode and discard the draft (Cancel). */
+  /**
+   * Drop one field's draft key so it shows its saved value again (ADR-0170 D9
+   * Esc, and the read-only-by-condition rule). A no-op when the field has none.
+   */
+  revertField: (field: string) => void;
+  /**
+   * Discard the draft (Cancel). In `'session'` mode this also exits edit mode;
+   * in `'open'` mode and in a create it stays editing.
+   */
   cancel: () => void;
-  /** Exit edit mode and clear the draft — used after a successful save. */
+  /** Clear the draft — used after a successful save. Same exit rule as `cancel`. */
   reset: () => void;
   /** Set the in-flight saving flag (used by the save bar). */
   setSaving: (saving: boolean) => void;
@@ -366,6 +424,18 @@ export interface InlineEditProviderProps {
    * mode on its own. Omitted ⇒ `false` ⇒ an edit session exactly as before.
    */
   creating?: boolean;
+  /**
+   * The effective edit mode (ADR-0170 D1/D7). `'open'` is always editing while
+   * `canEdit` holds, like a create, and `cancel()` / `reset()` keep it editing.
+   * Omitted ⇒ `'session'` ⇒ exactly the behaviour before the mode existed.
+   */
+  mode?: InlineEditMode;
+  /**
+   * The saved record the draft is compared against (ADR-0170 D2). With it,
+   * `setField` drops a key whose value equals the saved one and `dirty` is the
+   * normalised diff. Omitted ⇒ every staged key is kept and counts as dirty.
+   */
+  baseline?: Record<string, any> | null;
   children: React.ReactNode;
 }
 
@@ -379,6 +449,8 @@ export const InlineEditProvider: React.FC<InlineEditProviderProps> = ({
   approvalRecallDrawnByHost = false,
   lockedReason,
   creating = false,
+  mode = 'session',
+  baseline,
   children,
 }) => {
   // A locked record always has an approval running; the converse is what
@@ -386,8 +458,18 @@ export const InlineEditProvider: React.FC<InlineEditProviderProps> = ({
   // previous behavior with no code change.
   const pending = approvalPending ?? locked;
   const [editingState, setEditing] = React.useState(false);
-  const editing = creating || editingState;
   const [draft, setDraft] = React.useState<Record<string, any>>({});
+  const open = mode === 'open';
+  // ADR-0170 D2: the draft counts only where it differs from the saved record.
+  const dirty = React.useMemo(
+    () => Object.keys(draft).some((key) => !baseline || !sameInlineValue(draft[key], baseline[key])),
+    [draft, baseline],
+  );
+  // A create is always editing; `'open'` is editing while the host allows it
+  // (a lock falls back to read faces); a `'session'` edit holds until it ends,
+  // and a staged change keeps it editing across a switch from `'open'`.
+  const editing = creating || (open ? canEdit : editingState || dirty);
+  const holdsDraft = creating || (open ? dirty : editing);
   const [autoFocusField, setAutoFocusField] = React.useState<string | null>(null);
   const [saving, setSaving] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
@@ -416,15 +498,34 @@ export const InlineEditProvider: React.FC<InlineEditProviderProps> = ({
       // host has marked non-editable, even if a stray affordance fires.
       if (!canEdit) return;
       setAutoFocusField(field ?? null);
-      setEditing(true);
+      if (!open) setEditing(true); // `'open'` is already editing: only the focus target changes
       setError(null);
       setFieldErrors(null);
     },
-    [canEdit],
+    [canEdit, open],
   );
 
-  const setField = React.useCallback((field: string, value: any) => {
-    setDraft((prev) => ({ ...prev, [field]: value }));
+  const setField = React.useCallback(
+    (field: string, value: any) => {
+      setDraft((prev) => {
+        // ADR-0170 D2: typing the saved value back is no change at all.
+        if (baseline && sameInlineValue(value, baseline[field])) {
+          if (!(field in prev)) return prev;
+          const { [field]: _dropped, ...rest } = prev;
+          return rest;
+        }
+        return { ...prev, [field]: value };
+      });
+    },
+    [baseline],
+  );
+
+  const revertField = React.useCallback((field: string) => {
+    setDraft((prev) => {
+      if (!(field in prev)) return prev;
+      const { [field]: _dropped, ...rest } = prev;
+      return rest;
+    });
   }, []);
 
   // Cancel and reset share the same teardown (clear draft, exit edit, clear
@@ -443,6 +544,9 @@ export const InlineEditProvider: React.FC<InlineEditProviderProps> = ({
   const value = React.useMemo<InlineEditContextValue>(
     () => ({
       editing,
+      mode,
+      dirty,
+      holdsDraft,
       creating,
       canEdit,
       locked,
@@ -459,6 +563,7 @@ export const InlineEditProvider: React.FC<InlineEditProviderProps> = ({
       fieldErrors,
       enter,
       setField,
+      revertField,
       cancel: teardown,
       reset: teardown,
       setSaving,
@@ -467,7 +572,7 @@ export const InlineEditProvider: React.FC<InlineEditProviderProps> = ({
       registerValidator,
       validate,
     }),
-    [registerValidator, validate, editing, creating, canEdit, locked, pending, approvalReadAnswered, approvalProgress, approvalIsSubmitter, approvalRecallDrawnByHost, lockedReason, draft, autoFocusField, saving, error, fieldErrors, enter, setField, teardown],
+    [registerValidator, validate, editing, mode, dirty, holdsDraft, creating, canEdit, locked, pending, approvalReadAnswered, approvalProgress, approvalIsSubmitter, approvalRecallDrawnByHost, lockedReason, draft, autoFocusField, saving, error, fieldErrors, enter, setField, revertField, teardown],
   );
 
   return <InlineEditContext.Provider value={value}>{children}</InlineEditContext.Provider>;

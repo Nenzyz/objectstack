@@ -74,6 +74,7 @@ import {
   extractFieldErrors,
   extractWriteErrorMessage,
   isExternalWriteRefusal,
+  sameInlineValue,
   type WriteFieldError,
 } from '@object-ui/react';
 import { useDetailTranslation } from './useDetailTranslation';
@@ -298,19 +299,39 @@ export async function updateVia(
   }
 }
 
-export const InlineEditSaveBar: React.FC<InlineEditSaveBarProps> = ({
-  dataSource,
-  objectName,
-  recordId,
-  data,
-  refresh,
-  fieldLabelFor,
-  onFieldSave,
-  locked = false,
-  lockedHint,
-  className,
-  create,
-}) => {
+/**
+ * The save logic of the record page's inline-edit session (ADR-0170 D3): the
+ * empty-draft path, the pre-save checks, the atomic `ifMatch` write of the
+ * changed keys, the 409 dialog, the server's `VALIDATION_FAILED` presented per
+ * field, the record-level refusal lines and the keyboard. It is lifted out of
+ * {@link InlineEditSaveBar} so every face of the session (the sticky bar here,
+ * the `page:header` Save and Cancel) shares ONE save and one `saving` state; a
+ * face changes where the buttons are drawn, never what a save does.
+ *
+ * Which faces apply follows the page's `recordEdit` mode: a `'session'` page has
+ * the sticky bar only, an `'open'` page puts Save and Cancel in the header while
+ * a change is pending and keeps the sticky bar as the fallback.
+ *
+ * `options.keyboard` (default `true`) installs the Cmd/Ctrl+Enter, Enter and Esc
+ * listener; a host that mounts two faces sets it on one of them so a key never
+ * saves twice.
+ */
+export function useInlineEditSave(
+  {
+    dataSource,
+    objectName,
+    recordId,
+    data,
+    refresh,
+    fieldLabelFor,
+    onFieldSave,
+    locked = false,
+    lockedHint,
+    create,
+  }: InlineEditSaveBarProps,
+  options: { keyboard?: boolean } = {},
+) {
+  const keyboard = options.keyboard !== false;
   const { t } = useDetailTranslation();
   // One insert per create: `saving` is state, so two clicks in one tick would
   // both see it false. The ref is the synchronous half of the same guard.
@@ -477,7 +498,11 @@ export const InlineEditSaveBar: React.FC<InlineEditSaveBarProps> = ({
       }
       return;
     }
-    const draft = inline.draft;
+    // ADR-0170 D2: the write carries the CHANGED keys only. The provider already
+    // drops a key typed back to the saved value; this also holds against a saved
+    // record that moved under the draft, so an unchanged value is never written
+    // (and never creates an accidental translation, ADR-0169 D4).
+    const draft = changedKeysOf(inline.draft, data);
     const entries = Object.entries(draft);
     // No edits staged → just leave edit mode (matches the old empty-save path).
     if (entries.length === 0) {
@@ -560,7 +585,7 @@ export const InlineEditSaveBar: React.FC<InlineEditSaveBarProps> = ({
     try {
       // Re-key the write against the version the server reported in the 409 —
       // "I've seen the newer record, apply my whole draft on top of it."
-      const draft = inline?.draft ?? {};
+      const draft = changedKeysOf(inline?.draft ?? {}, data);
       const opts = conflict.currentVersion ? { ifMatch: conflict.currentVersion } : undefined;
       await updateVia(dataSource, objectName!, recordId!, draft, opts);
       await refresh?.();
@@ -572,28 +597,37 @@ export const InlineEditSaveBar: React.FC<InlineEditSaveBarProps> = ({
     } finally {
       closeConflict();
     }
-  }, [conflict, canAtomic, inline, dataSource, objectName, recordId, refresh, closeConflict, presentRefusal]);
+  }, [conflict, canAtomic, inline, data, dataSource, objectName, recordId, refresh, closeConflict, presentRefusal]);
 
   // Record-level keyboard shortcuts for the shared edit session
   // (objectui#2572 item 5): Cmd/Ctrl+Enter commits the draft, Esc cancels.
-  // Installed only while editing. Esc defers to any open Radix layer
+  // Installed only while a draft is held. Esc defers to any open Radix layer
   // (popover / select / dropdown / dialog) — those own Escape for "close the
   // layer", so the session only cancels when nothing is stacked on top.
   // Both respect the in-flight `saving` state; save also respects `locked`
   // and stands down while the conflict dialog drives the session.
-  const editing = !!inline?.editing;
+  //
+  // ADR-0170 D2/D9: the listener lives while a change is PENDING (`holdsDraft`),
+  // not while inputs are drawn — an open card with no change has nothing to
+  // save or cancel. In an `'open'` page Esc reverts only the focused field; it
+  // never discards the whole card (Cancel does that).
+  const holdsDraft = !!inline?.holdsDraft;
+  const openMode = inline?.mode === 'open';
   const saving = !!inline?.saving;
   const cancelSession = inline?.cancel;
+  const revertField = inline?.revertField;
   const cancel = React.useCallback(() => {
     cancelSession?.();
     create?.onCancel();
   }, [cancelSession, create]);
   const conflictOpen = !!conflict;
+  const canEditNow = !!inline?.canEdit || !!create;
+  const saveBlocked = locked || !canEditNow;
   React.useEffect(() => {
-    if (!editing) return;
+    if (!holdsDraft || !keyboard) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
-        if (saving || locked || conflictOpen) return;
+        if (saving || saveBlocked || conflictOpen) return;
         e.preventDefault();
         void handleSave();
         return;
@@ -609,19 +643,83 @@ export const InlineEditSaveBar: React.FC<InlineEditSaveBarProps> = ({
         ) {
           return;
         }
+        if (openMode) {
+          // Q2: revert the focused field only.
+          const host = (document.activeElement as HTMLElement | null)?.closest?.('[data-inline-input]');
+          const field = host?.getAttribute('data-inline-input');
+          if (field && revertField) {
+            e.preventDefault();
+            revertField(field);
+          }
+          return;
+        }
         e.preventDefault();
         cancel?.();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [editing, saving, locked, conflictOpen, handleSave, cancel]);
-
-  // Render nothing unless a provider is present and the record is being edited.
-  if (!inline || !inline.editing) return null;
+  }, [holdsDraft, keyboard, openMode, saving, saveBlocked, conflictOpen, handleSave, cancel, revertField]);
 
   const recordMessages =
-    recordRefusal && recordRefusal.error === inline.error ? recordRefusal.messages : [];
+    inline && recordRefusal && recordRefusal.error === inline.error ? recordRefusal.messages : [];
+
+  return {
+    inline,
+    /** A change is pending: the face draws Save and Cancel. */
+    holdsDraft,
+    /** Run the save (create insert, atomic update, or per-field callbacks). */
+    save: handleSave,
+    /** Discard the draft (and, in a create, leave through the host's `onCancel`). */
+    cancel,
+    saving,
+    /** Save cannot run now: the record is locked or no longer editable. Cancel still works. */
+    saveBlocked,
+    /** Why Save is disabled, when it is: the host's lock hint, else the generic reason. */
+    saveBlockedReason: saveBlocked ? (lockedHint ?? (locked ? undefined : t('detail.saveBlockedNotEditable'))) : undefined,
+    /** Record-level refusal lines the server attributed to no drawn field. */
+    recordMessages,
+    labelForField,
+    /** The 409 dialog; a face renders it once. */
+    conflictDialog: (
+      <ConcurrentUpdateDialog
+        open={!!conflict}
+        conflict={conflict}
+        busy={conflictBusy}
+        onCancel={closeConflict}
+        onReload={handleConflictReload}
+        onOverwrite={handleConflictOverwrite}
+      />
+    ),
+  };
+}
+
+/** The draft keys whose value differs from the saved record's (ADR-0170 D2). */
+function changedKeysOf(
+  draft: Record<string, any>,
+  saved: Record<string, any> | null | undefined,
+): Record<string, any> {
+  if (!saved || typeof saved !== 'object') return draft;
+  const out: Record<string, any> = {};
+  for (const [key, value] of Object.entries(draft)) {
+    if (!sameInlineValue(value, saved[key])) out[key] = value;
+  }
+  return out;
+}
+
+/**
+ * The sticky bottom bar: the fallback face of the session's Save and Cancel
+ * (ADR-0170 D3), drawn while a change is pending (`holdsDraft`) on a page that
+ * has no `page:header` row to carry them, and the one face of a `'session'` page.
+ */
+export const InlineEditSaveBar: React.FC<InlineEditSaveBarProps> = (props) => {
+  const { className } = props;
+  const { t } = useDetailTranslation();
+  const { inline, holdsDraft, save, cancel, saveBlocked, saveBlockedReason, recordMessages, labelForField, conflictDialog } =
+    useInlineEditSave(props);
+
+  // Render nothing unless a provider is present and a change is pending.
+  if (!inline || !holdsDraft) return null;
 
   return (
     <>
@@ -687,10 +785,10 @@ export const InlineEditSaveBar: React.FC<InlineEditSaveBarProps> = ({
         <Button
           variant="default"
           size="sm"
-          onClick={handleSave}
-          disabled={inline.saving || locked}
+          onClick={save}
+          disabled={inline.saving || saveBlocked}
           className="h-11 gap-2 sm:h-9"
-          title={locked ? lockedHint : undefined}
+          title={saveBlockedReason}
         >
           {inline.saving ? (
             <Loader2 className="h-4 w-4 animate-spin" />
@@ -700,14 +798,7 @@ export const InlineEditSaveBar: React.FC<InlineEditSaveBarProps> = ({
           <span>{inline.saving ? t('detail.saving') : t('detail.save')}</span>
         </Button>
       </div>
-      <ConcurrentUpdateDialog
-        open={!!conflict}
-        conflict={conflict}
-        busy={conflictBusy}
-        onCancel={closeConflict}
-        onReload={handleConflictReload}
-        onOverwrite={handleConflictOverwrite}
-      />
+      {conflictDialog}
     </>
   );
 };

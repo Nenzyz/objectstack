@@ -283,7 +283,8 @@ export const DetailSection: React.FC<DetailSectionProps> = ({
    * `<InlineEditProvider>` — a bare / read-only `DetailSection` simply has no
    * session to read, exactly as it has no draft.
    */
-  const serverFieldErrors = useInlineEdit()?.fieldErrors ?? null;
+  const inlineSession = useInlineEdit();
+  const serverFieldErrors = inlineSession?.fieldErrors ?? null;
   /**
    * The caller's permissions, for the field question in-place edit asks of each
    * field (objectui#12103). With no provider mounted `isLoaded` is false and
@@ -424,6 +425,17 @@ export const DetailSection: React.FC<DetailSectionProps> = ({
     ),
     [section.fields, data, objectSchema, predicateScope, pageVariables, objectName, isEditing, hydratedReferences],
   );
+  // ADR-0170 Q5: a condition that makes a field read-only drops the field's
+  // staged value (the server would refuse or strip it, and the input is gone);
+  // one that merely HIDES it keeps the value, so the field comes back as typed.
+  const stagedKeys = inlineSession?.draft;
+  const revertStaged = inlineSession?.revertField;
+  React.useEffect(() => {
+    if (!stagedKeys || !revertStaged) return;
+    for (const [name, state] of cellRules) {
+      if (state.readonly && Object.prototype.hasOwnProperty.call(stagedKeys, name)) revertStaged(name);
+    }
+  }, [cellRules, stagedKeys, revertStaged]);
   const ruledFields = React.useMemo(
     () => (cellRules.size === 0 ? section.fields : section.fields.filter((f) => cellRules.get(f.name)?.visible !== false)),
     [section.fields, cellRules],
@@ -888,7 +900,13 @@ export const DetailSection: React.FC<DetailSectionProps> = ({
           </div>
         )}
         {isEditing && fieldEditable ? (
-          <div className="min-h-[44px] sm:min-h-0">
+          <div
+            className="min-h-[44px] sm:min-h-0"
+            // ADR-0170 D9: names the input's field for the keyboard (Esc reverts
+            // the focused field). Drawn on an `'open'` page only, so a session's
+            // DOM is what it was.
+            {...(inlineSession?.mode === 'open' ? { 'data-inline-input': field.name } : {})}
+          >
             <InlineFieldInput
               field={enrichedField}
               value={value}

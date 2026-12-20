@@ -421,6 +421,17 @@ const LEDGER: ReadonlyArray<OmitEntry | SubsetEntry> = [
     key: 'serves',
     why: "live, not offered in this form — the console's New entrances open the record page the key names in create mode (ADR-0158), but no registered form widget spells a one-value list of services, and the page form is not where a package decides which of its record pages is also its create surface. Authored in source or the page JSON",
   },
+  // ADR-0170 D1 — a record page's edit mode. `live` once the record page host
+  // reads it; not offered in the Studio form: it is a two-value choice a
+  // package declares in source, and the page form's editor has no control for
+  // it yet.
+  {
+    kind: 'omit',
+    type: 'page',
+    path: ROOT_PATH,
+    key: 'recordEdit',
+    why: "live, not offered in this form — the record page host draws every writable field as an input at rest when it is `'open'` (ADR-0170) and keeps the double-click session when it is `'session'` or absent, but the key is refused on any page that is not a record page bound to an object and this form cannot condition a control on the page's type; a package declares it in source beside `serves`, and a form offer is a ruling for the page editor, not for this gate",
+  },
   // #32955 — an object's schema-read delegate is `live` (the object-schema
   // posture asks it), and deliberately never offered: each declaration is a
   // recorded exception to ruling record 6787890900 (ADR-0106, "Exception

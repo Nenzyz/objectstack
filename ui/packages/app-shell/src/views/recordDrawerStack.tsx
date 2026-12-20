@@ -68,6 +68,7 @@ import { overlayWidthFor } from '@object-ui/plugin-view/core';
 import type { FieldContainerLike } from '@object-ui/core';
 import { useObjectLabel, useObjectTranslation } from '@object-ui/i18n';
 import { servedObjectLabel, servedObjectPluralLabel } from '../hooks/servedObjectLabel.js';
+import { confirmUnsavedLeave } from '../chrome/unsavedEdits.js';
 import { prefetchRelatedCounts, relatedCountTargetsIn } from '@object-ui/plugin-detail';
 import { useFilterScope } from '@object-ui/react';
 import {
@@ -425,7 +426,10 @@ export function useRecordDrawerStack({
     if (depth === 0 && !onRootStep) return undefined;
     const index = current.siblings.indexOf(current.recordId);
     if (index < 0) return undefined;
-    const go = (recordId: string, direction: 1 | -1) => () => {
+    // ADR-0170 D6: a step swaps the record on screen, so it leaves through the
+    // unsaved-edits guard: a staged draft on the page shown asks first, and a
+    // refusal keeps the row.
+    const go = (recordId: string, direction: 1 | -1) => () => confirmUnsavedLeave(() => {
       setStepDirection(direction);
       if (depth === 0) {
         onRootStep?.(recordId);
@@ -437,7 +441,7 @@ export function useRecordDrawerStack({
         next[next.length - 1] = { objectName: top.objectName, recordId, siblings: top.siblings, scope: top.scope };
         return { ...prev, path: next };
       });
-    };
+    });
     return {
       onPrevious: index > 0 ? go(current.siblings[index - 1], -1) : undefined,
       onNext: index < current.siblings.length - 1 ? go(current.siblings[index + 1], 1) : undefined,
@@ -490,7 +494,7 @@ export function RecordStackDrawer({
   objects,
   mainContent,
   stepScope,
-  onClose,
+  onClose: closeDrawer,
   onOpenAsPage,
   renderRecord,
 }: {
@@ -512,6 +516,9 @@ export function RecordStackDrawer({
   onOpenAsPage?: (path: RecordDrawerLevel[]) => void;
   renderRecord: (level: RecordDrawerLevel) => ReactNode;
 }) {
+  // ADR-0170 D6: closing the drawer is a departure that is not a link, so it
+  // goes through the unsaved-edits guard like the shell's own exits.
+  const onClose = useCallback(() => confirmUnsavedLeave(closeDrawer), [closeDrawer]);
   const { objectLabel, objectPluralLabel } = useObjectLabel();
   const { t, language } = useObjectTranslation();
   const { path, depth, current, push, popTo, stepper, upcoming } = stack;

@@ -1,7 +1,8 @@
 {
   "file": "ui/packages/react/src/context/InlineEditContext.tsx",
   "adrs": [
-    "ADR-0168"
+    "ADR-0168",
+    "ADR-0170"
   ],
-  "invariant": "The inline-edit session carries pre-save checks a body registers (`registerValidator`) and runs them over the staged draft (`validate`); registration is a ref, never state, so it does not re-render the session (ADR-0168 D8)."
+  "invariant": "The inline-edit session carries pre-save checks a body registers (`registerValidator`) and runs them over the staged draft (`validate`); registration is a ref, never state, so it does not re-render the session (ADR-0168 D8). `editing` (inputs are drawn) and `holdsDraft` (a change is pending; hold other writes) are two facts: in `'open'` mode `editing` is true from mount while `canEdit` holds and `holdsDraft` is `dirty`, a normalised diff of the draft against the saved `baseline`; in `'session'` mode `holdsDraft === editing`, so every reader re-keyed to `holdsDraft` answers as it did. `cancel()` / `reset()` clear the draft without leaving an open or create session, and a draft is kept, not dropped, when `canEdit` turns false. (ADR-0170 D2)"
 }

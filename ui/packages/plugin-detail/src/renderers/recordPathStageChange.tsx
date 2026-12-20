@@ -134,6 +134,12 @@ export interface StageChange {
   /** Whether this reader may press a stage of this record's path. */
   pressable: boolean;
   /**
+   * An `'open'` page's unsaved draft is the only thing keeping the path a
+   * readout (ADR-0170 D5): the path says the changes must be saved or cancelled
+   * first.
+   */
+  held: boolean;
+  /**
    * Whether the field's blocking `state_machine` admits a move from the
    * stored value to `value` — `true` for every value when no such rule
    * governs the field. Only meaningful while `pressable`.
@@ -178,11 +184,16 @@ export function useStageChange(allowStageChange: boolean, statusField: string | 
     && !!ctx?.data
     && canUpdate(dataSource)
     && !!inline?.canEdit
-    && !inline.editing
+    // ADR-0170 D2/D5: a held draft (not the mere presence of inputs) turns the path into a readout.
+    && !inline.holdsDraft
     && fieldDef?.readonly !== true
     && !isComputedDetailField(undefined, fieldDef)
     && !NON_EDITABLE_SYSTEM_FIELDS.has(statusField)
     && resolveFieldAffordance('recordEdit', perms, objectName, statusField);
+
+  // ADR-0170 D5: on an open card a pending draft is why the path cannot be
+  // pressed, and the reader is told so. A session keeps its silent readout.
+  const held = allowStageChange && inline?.mode === 'open' && inline.holdsDraft && !!inline.canEdit;
 
   const storedRaw = statusField ? (ctx?.data as Record<string, unknown> | undefined)?.[statusField] : undefined;
   // A reference is stored as an id; an expanded one (`{ id, … }`) is read as its id.
@@ -260,5 +271,5 @@ export function useStageChange(allowStageChange: boolean, statusField: string | 
     </AlertDialog>
   );
 
-  return { pressable, admits, busy, refusal, request, dialog };
+  return { pressable, held, admits, busy, refusal, request, dialog };
 }

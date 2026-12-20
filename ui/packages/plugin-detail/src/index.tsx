@@ -144,7 +144,7 @@ export { SectionGroup } from './SectionGroup';
 export { HeaderHighlight } from './HeaderHighlight';
 export { InlineFieldInput } from './InlineFieldInput';
 export type { InlineFieldInputProps } from './InlineFieldInput';
-export { InlineEditSaveBar } from './InlineEditSaveBar';
+export { InlineEditSaveBar, useInlineEditSave } from './InlineEditSaveBar';
 export type { InlineEditSaveBarProps } from './InlineEditSaveBar';
 export { isWideFieldType } from './autoLayout';
 export { useDetailTranslation, DETAIL_DEFAULT_TRANSLATIONS, createSafeTranslationHook } from './useDetailTranslation';

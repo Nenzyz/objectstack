@@ -328,6 +328,8 @@ export const DETAIL_DEFAULT_TRANSLATIONS: Record<string, string> = {
   'detail.pathStageChangeConflict': 'Someone else changed this record, and the latest version is now shown. Press the stage again if the move still applies.',
   'detail.pathStageChangeDenied': "You don't have permission to change this record's stage.",
   'detail.pathStageChangeFailed': 'The stage could not be changed.',
+  'detail.pathStageChangeHeld': 'Save or cancel your changes before moving the stage.',
+  'detail.saveBlockedNotEditable': 'This record can no longer be edited. Cancel to discard your changes.',
   'detail.pathStageNotConfigured': '{{stage}}, stage not configured',
   'detail.pathStageOutside': '{{stage}}, current stage, outside this path',
   'detail.pathStageOutsideMark': 'Outside this path',

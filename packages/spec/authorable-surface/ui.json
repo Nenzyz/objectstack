@@ -1099,6 +1099,7 @@
     "ui/Page:overrides",
     "ui/Page:print",
     "ui/Page:record",
+    "ui/Page:recordEdit",
     "ui/Page:regions",
     "ui/Page:requires",
     "ui/Page:serves",

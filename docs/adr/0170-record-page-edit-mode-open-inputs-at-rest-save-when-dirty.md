@@ -1,6 +1,6 @@
 # ADR-0170: Record-page edit mode `open` — inputs at rest, Save and Cancel only when there are unsaved changes
 
-**Status**: Proposed (2026-12-20). Fork-only for now; written so it can be offered upstream later. `docs/adr/` is Tier H (Prime Directive #14): this record declares and implements nothing; code lands in the slices of the execution plan below, after acceptance.
+**Status**: Accepted (2026-12-20); the operator accepted Q1–Q5 as recommended (rulings recorded under "Questions for the operator"). Fork-only for now; written so it can be offered upstream later. `docs/adr/` is Tier H (Prime Directive #14): this record declares and implements nothing; code lands in the slices of the execution plan below. Slice 1 (`feat/ie-fork1-record-edit-open`) is implemented; the status line moves to Implemented in its own change after the last slice merges.
 - **Date**: 2026-12-20
 - **Builds on**: [ADR-0158](./0158-a-record-page-may-serve-create.md) (a page-level key on the record page, and the create session that already starts editing), [ADR-0168](./0168-record-page-card-primitives-field-entries-metrics-and-a-toggleable-aside.md) D8 (conditional field state evaluated on the inline draft; pre-save `requiredWhen`) and D9 (the details card `density`), [ADR-0169](./0169-translatable-text-fields-record-data-in-the-readers-locale.md) D4 (the writer's locale picks the write target; consoles send dirty fields only), [ADR-0124](./0124-server-enforces-client-is-courtesy.md) (the server enforces; the client courtesy layer is required where it is declared), [ADR-0049](./0049-no-unenforced-security-properties.md) (a declared value needs an enforcing reader). Upstream rulings kept unchanged: objectui#2407 (one atomic, OCC-guarded record write for the inline session), objectui#6868 (the server is the validation authority on the inline surface; no client rule evaluator), objectui#2572 (the session's keyboard and the header CTA greyed while a draft is held), objectui#2401 (inline edit is entered from the body, not from a header button).
 - **Supersedes**: nothing. The default mode is today's behaviour, unchanged.
@@ -153,11 +153,18 @@ Every criterion is a test written and run red first. Fork tests use the **generi
 
 ## Questions for the operator
 
+**Rulings (2026-12-20): all five accepted as recommended.** Each question keeps its text; the ruling follows it.
+
 - **Q1. "Edit in form" in `⋯` (D4).** **Recommendation:** keep it while v1 leaves rich text and files without inline editors; revisit when the rich-text slice lands. Alternative: draw no form entry at all in `'open'` mode, leaving those fields editable only from list or form surfaces.
+  **Ruling: accepted.** `"Edit in form"` stays in the `⋯` menu in `'open'` mode, disabled while a draft is held.
 - **Q2. Esc reverts the focused field, not the card (D9).** **Recommendation:** accept: on an always-open card Esc is pressed often to close things, and one keystroke should not throw away a whole card of changes. Alternative: today's meaning (Esc cancels everything).
+  **Ruling: accepted.** In `'open'` mode `Esc` reverts only the focused field; Cancel discards the whole card.
 - **Q3. Header Save when the header scrolls away (D3).** **Recommendation:** draw the sticky bar too while the header's Save is off-screen. Alternative: make the record page header sticky in `'open'` mode (a page-frame change; upstream `objectstack-ai/objectstack` is deciding the page frame in its own record 0167, "the page frame", which this fork does not hold, so a sticky record header is not decided here).
+  **Ruling: accepted.** The sticky bar is also drawn while the header's Save is off-screen (slice 2 builds the header face and this rule; slice 1 builds the sticky fallback).
 - **Q4. Viewport, not container, decides the phone fallback (D7).** **Recommendation:** accept: the drawer on a desktop has a keyboard and a pointer. Alternative: the page's container tier (one column below 760 px), which would also turn a narrow drawer into `'session'`.
+  **Ruling: accepted.** The viewport width (`useIsMobile`, below 768 px) decides the phone fallback to `'session'`, not the page's container tier.
 - **Q5. A field hidden or made read-only by a condition while it holds a draft value (ADR-0168 D8).** The base read found no code that drops such a key (see "Differences from the feasibility read"). **Recommendation:** drop the key when the field becomes read-only (the server would refuse or strip it anyway); keep it when the field becomes hidden, and list it in the refusal area if the server refuses it, as the record form does with fields off the page. Alternative: drop on both.
+  **Ruling: accepted.** A condition that makes a staged field read-only drops its draft key; a condition that hides a staged field keeps it.
 
 ## Consequences
 

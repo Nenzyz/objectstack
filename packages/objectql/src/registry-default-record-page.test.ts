@@ -230,6 +230,35 @@ describe('`isDefault: true` on a page that is not a record page bound to an obje
   });
 });
 
+// ADR-0170 D1: `recordEdit` is placed where `serves` is. A page a package
+// registers reaches the registry without a parse, so the door refuses it there,
+// with the parse's own sentence.
+const HOME_RECORD_EDIT = { name: 'tenant_home', label: 'Home', type: 'home', recordEdit: 'open', regions: [] };
+
+describe('`recordEdit` on a page that is not a record page bound to an object (ADR-0170 D1)', () => {
+  it('is refused at the package door, with the parse\'s sentence, naming the key', async () => {
+    const { registry, register } = await boot();
+    const err = await register(pkg('com.acme.tenant', [HOME_RECORD_EDIT]));
+    expect(err, 'the registration was refused').toBeDefined();
+    expect((err as { name?: string }).name).toBe('MisplacedDefaultPageError');
+    expect(err!.message).toContain(misplacedDefaultPageRefusal(HOME_RECORD_EDIT)!);
+    expect(err!.message).toContain('`recordEdit` is refused');
+    expect(registry.getPackage('com.acme.tenant')).toBeUndefined();
+  });
+
+  it('the item seam refuses a package-bound registration of one', async () => {
+    const { registry } = await boot();
+    const err = await caught(() => registry.registerItem('page', HOME_RECORD_EDIT, 'name', 'com.acme.direct'));
+    expect(err?.message).toContain('`recordEdit` is refused');
+    expect(registry.listItems<any>('page')).toEqual([]);
+  });
+
+  it('control: a record page bound to an object may declare it', async () => {
+    const { register } = await boot();
+    expect(await register(pkg('com.acme.tenant', [{ ...recordPage('tenant_task_detail', 'acme_task'), recordEdit: 'open' }]))).toBeUndefined();
+  });
+});
+
 describe('two default record pages for one object inside one manifest', () => {
   it('is refused at the package door, naming both of the package\'s pages', async () => {
     const { registry, register } = await boot();

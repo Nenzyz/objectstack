@@ -1003,6 +1003,11 @@ const RecordPathBody: React.FC<RecordPathRendererProps> = ({
           </ul>
         </div>
       )}
+      {stageChange.held && (
+        <p role="status" data-stage-change-held="" className="mt-2 text-xs text-muted-foreground">
+          {t('detail.pathStageChangeHeld')}
+        </p>
+      )}
       {stageChange.pressable && stageChange.dialog}
     </div>
   );

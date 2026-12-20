@@ -1,0 +1,7 @@
+{
+  "file": "packages/spec/src/ui/default-record-page.ts",
+  "adrs": [
+    "ADR-0170"
+  ],
+  "invariant": "`PageSchema.recordEdit` is refused on any page that is not a record page bound to an object, by the one function every door asks (`misplacedDefaultPageRefusal`, through `recordEditPlacementRefusal`), judged after `serves` and valid on both `kind: 'full'` and slotted record pages. It carries no schema default: absent reads as `'session'` in the renderer, so no existing page or published artifact changes value."
+}

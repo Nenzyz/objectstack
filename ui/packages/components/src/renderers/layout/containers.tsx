@@ -1894,7 +1894,10 @@ export const PageHeaderActions: React.FC<PageHeaderActionsProps> = ({
   // stacked on top of the live draft — two competing edit sessions with no
   // reconciliation. `useInlineEdit` is null outside an InlineEditProvider
   // (non-record pages), which leaves everything enabled.
-  const inlineEditing = !!useInlineEdit()?.editing;
+  // ADR-0170 D2: "a change is pending", not "inputs are drawn" — an `'open'` page
+  // draws inputs from mount, and its clean card must leave the actions enabled.
+  // In `'session'` mode `holdsDraft` is `editing`, so this reads as it always did.
+  const inlineEditing = !!useInlineEdit()?.holdsDraft;
   // Ambient host scope (signed-in user / app / features), fed by app-shell's
   // ExpressionProvider. Needed so header-action `visible` CEL predicates can
   // gate on `ctx.user.*` (e.g. sys_environment "Change Plan (admin)" →

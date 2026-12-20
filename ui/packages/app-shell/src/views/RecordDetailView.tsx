@@ -16,7 +16,7 @@ import { Empty, EmptyTitle, EmptyDescription, Button, PageHeaderActions, PageHea
 import { useAuth, createAuthenticatedFetch } from '@object-ui/auth';
 import { usePermissions } from '@object-ui/permissions';
 import { useDisplayLocale, useLocalization, pickLocalized } from '@object-ui/i18n';
-import { ActionProvider, useObjectTranslation, useObjectLabel, useActionTextLocalizer, usePageAssignment, isRecordPageOf, useMetadata, RecordContextProvider, SchemaRenderer, DiscussionContextProvider, HighlightFieldsProvider, InlineEditProvider, resolveApprovalLock, useGlobalUndo, useDataInvalidation, notifyDataChanged, subscribeDataChanges, dataChangeMatches, useRowPredicate, usePredicateScope, classifyLoadError, answeredLoadFailure, extractWriteErrorMessage, isExternalWriteRefusal } from '@object-ui/react';
+import { ActionProvider, useObjectTranslation, useObjectLabel, useActionTextLocalizer, usePageAssignment, isRecordPageOf, useMetadata, RecordContextProvider, SchemaRenderer, DiscussionContextProvider, HighlightFieldsProvider, InlineEditProvider, useInlineEdit, resolveApprovalLock, useGlobalUndo, useDataInvalidation, notifyDataChanged, subscribeDataChanges, dataChangeMatches, useRowPredicate, usePredicateScope, classifyLoadError, answeredLoadFailure, extractWriteErrorMessage, isExternalWriteRefusal } from '@object-ui/react';
 import type { AnsweredLoadFailure } from '@object-ui/react';
 import { buildExpandFields, captureUpdateUndoData, recordDelete, resolveAffordance, resolveRecordIdParamSeed, userActionPredicates, withoutDeniedFields, type AffordanceGrantPrincipal, type SchemaLike } from '@object-ui/core';
 import { toast } from 'sonner';
@@ -106,6 +106,7 @@ import {
   objectPreferenceScope,
   useWorkspacePreference,
 } from '../utils/workspacePreference.js';
+import { useRegisterUnsavedEdits } from '../chrome/unsavedEdits.js';
 import { shortcutKeycaps, useAdvertiseShortcut, type AdvertisedShortcut, type ShortcutChord, type ShortcutLabelTranslate } from '../chrome/advertisedShortcuts.js';
 import { nativeShare } from '@object-ui/mobile';
 import { useActionModal } from '../hooks/useActionModal.js';
@@ -185,6 +186,19 @@ const TOGGLE_RELATED_SHORTCUT: AdvertisedShortcut = {
 const PANEL_CHORD_KEYS: Readonly<Record<string, { code: string; keys: readonly string[] }>> = {
   ',': { code: 'Comma', keys: [',', '<'] },
 };
+
+/**
+ * The record page's unsaved-edits leave guard (ADR-0170 D6). Mounted inside the
+ * page's inline-edit session, it registers while a change is pending (`dirty`:
+ * the draft differs from the saved record), so a link click, a reload and the
+ * drawer's own exits ask first. Cancel and a successful Save clear the session,
+ * which releases it. Browser Back/Forward is not covered (`unsavedEdits.ts`).
+ */
+function RecordDraftLeaveGuard({ message }: { message: string }) {
+  const inline = useInlineEdit();
+  useRegisterUnsavedEdits(!!inline?.dirty, message);
+  return null;
+}
 
 function matchesPanelChord(
   e: Pick<KeyboardEvent, 'key' | 'code' | 'metaKey' | 'ctrlKey' | 'shiftKey' | 'altKey'>,
@@ -1179,6 +1193,7 @@ export function RecordDetailView({ dataSource, objects, onEdit, objectNameOverri
   const {
     page: resolvedPage,
     slots: resolvedSlots,
+    recordEdit: declaredRecordEdit,
     loading: pageAssignmentLoading,
   } = usePageAssignment(objectName, requestedPageName ? { pageName: requestedPageName } : { app: routeAppName });
   const namedPageState: 'none' | 'pending' | 'accepted' | 'refused' = useMemo(() => {
@@ -4402,6 +4417,12 @@ export function RecordDetailView({ dataSource, objects, onEdit, objectNameOverri
   // was scrolled. A record drawn in a pane is never on a phone.
   const phone = usePhoneViewport();
   const phonePage = phone && !embedded;
+  // ADR-0170 D1/D7: the page declares its edit mode; a phone VIEWPORT (not the
+  // page's container tier, so a desktop overlay drawer stays open) falls back to
+  // a session: inputs at rest double a card's height there, and the touch
+  // session already exists. Re-read on resize; a staged draft survives the
+  // switch because a session holding one keeps editing.
+  const recordEditMode: 'session' | 'open' = declaredRecordEdit === 'open' && !phone ? 'open' : 'session';
   const [phoneActionBarEl, setPhoneActionBarEl] = useState<HTMLDivElement | null>(null);
   const [pageScrollerEl, setPageScrollerEl] = useState<HTMLDivElement | null>(null);
   useRecordPageScrollMemory(phonePage ? pageScrollerEl : null, pageRecordStatus === 'loaded');
@@ -4759,7 +4780,13 @@ export function RecordDetailView({ dataSource, objects, onEdit, objectNameOverri
       // (record-details.tsx). See #2401.
       items.push({
         name: 'sys_edit',
-        label: t('detail.edit', { defaultValue: 'Edit' }),
+        // ADR-0170 D4: on an open card the card IS the editor, so there is no
+        // "Edit" button to press. Types without an inline editor (rich text,
+        // files) stay reachable through the full record form, as a `⋯` entry
+        // that `disableDuringInlineEdit` greys while a change is pending.
+        label: recordEditMode === 'open'
+          ? t('detail.editInForm', { defaultValue: 'Edit in form' })
+          : t('detail.edit', { defaultValue: 'Edit' }),
         // objectui#12529 — each system entry declares its icon through the
         // same `icon` key the app's actions use, so every row draws one kind
         // of entry. `page:header` keeps this CTA a labelled button in the row
@@ -4805,7 +4832,7 @@ export function RecordDetailView({ dataSource, objects, onEdit, objectNameOverri
         // slot. The approval band above states the lock. The desktop row
         // keeps it greyed in place, and a record with no approval lock is
         // untouched.
-        ...(phonePage && approvalLocked ? { component: 'action:menu' } : {}),
+        ...((phonePage && approvalLocked) || recordEditMode === 'open' ? { component: 'action:menu' } : {}),
         onClick: () => onEdit({ id: pureRecordId }, objectName),
       } as any);
     }
@@ -5376,6 +5403,8 @@ export function RecordDetailView({ dataSource, objects, onEdit, objectNameOverri
             && !editDisabledByPredicate
             && !editLockedByState
           }
+          mode={recordEditMode}
+          baseline={readablePageRecord ?? undefined}
           locked={approvalLocked}
           approvalPending={approvalPending}
           approvalReadAnswered={approvals.answered}
@@ -5386,6 +5415,9 @@ export function RecordDetailView({ dataSource, objects, onEdit, objectNameOverri
             defaultValue: 'This record has a pending approval request; editing is locked',
           })}
         >
+        {/* ADR-0170 D6: a staged draft is lost silently on any departure today.
+            Registered from inside the session, in both modes. */}
+        <RecordDraftLeaveGuard message={t('form.unsavedChanges', { defaultValue: 'You have unsaved changes. Leave and discard them?' })} />
         <HighlightFieldsProvider>
         <DiscussionContextProvider
           items={feedItems as any}

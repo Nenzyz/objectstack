@@ -46,6 +46,14 @@ export interface HeaderHighlightProps {
   dataSource?: any;
 }
 
+/**
+ * ADR-0170 D9: names the input's field for the keyboard (Esc reverts the focused
+ * field). Wraps only on an `'open'` page (`field` set); otherwise it is a bare
+ * fragment, so a session's DOM is what it was.
+ */
+const InputScope: React.FC<{ field?: string; children: React.ReactNode }> = ({ field, children }) =>
+  field === undefined ? <>{children}</> : <div className="contents" data-inline-input={field}>{children}</div>;
+
 export const HeaderHighlight: React.FC<HeaderHighlightProps> = ({
   fields,
   data,
@@ -374,7 +382,7 @@ export const HeaderHighlight: React.FC<HeaderHighlightProps> = ({
                 </span>
 
                 {editorActive ? (
-                  <>
+                  <InputScope field={inline!.mode === 'open' ? field.name : undefined}>
                     <InlineFieldInput
                       field={enrichedField}
                       value={value}
@@ -397,7 +405,7 @@ export const HeaderHighlight: React.FC<HeaderHighlightProps> = ({
                         {inline!.fieldErrors[field.name]}
                       </p>
                     )}
-                  </>
+                  </InputScope>
                 ) : (
                   <div
                     className={cn(
