@@ -141,7 +141,7 @@ function logSameTargetObjectExtensions(
 export function objectExtensionContribution(ext: any): {
   definition: {
     name: string; fields: unknown; fieldPatches: unknown; label: unknown; pluralLabel: unknown;
-    description: unknown; validations: unknown; indexes: unknown; place: unknown;
+    description: unknown; validations: unknown; indexes: unknown; enable: unknown; place: unknown;
     fieldGroups: unknown; relatedLists: unknown; actionLayout: unknown;
   };
   priority: number;
@@ -160,6 +160,8 @@ export function objectExtensionContribution(ext: any): {
       description: ext.description,
       validations: ext.validations,
       indexes: ext.indexes,
+      // Additive `enable.files: true` only (ObjectExtensionSchema.enable).
+      enable: ext.enable,
       // [#35901] Where its own fields, groups and child lists go —
       // applied by the registry fold after every contributor's
       // fields are merged (`applyExtensionPlacements`).

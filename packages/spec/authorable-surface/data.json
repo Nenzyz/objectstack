@@ -748,6 +748,7 @@
     "data/ObjectDependencyNode:references",
     "data/ObjectExtension:actionLayout",
     "data/ObjectExtension:description",
+    "data/ObjectExtension:enable",
     "data/ObjectExtension:extend",
     "data/ObjectExtension:fieldGroups",
     "data/ObjectExtension:fieldPatches",
