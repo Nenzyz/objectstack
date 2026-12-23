@@ -1573,6 +1573,7 @@
     "api/PublishMetaItemResponse:success",
     "api/PublishMetaItemResponse:version",
     "api/PublishPackageDraftsRequest:backfill",
+    "api/PublishPackageDraftsRequest:holdsPackage",
     "api/PublishPackageDraftsRequest:message",
     "api/PublishPackageDraftsResponse:backfillApplied",
     "api/PublishPackageDraftsResponse:commitId",

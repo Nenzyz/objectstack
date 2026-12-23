@@ -88,12 +88,15 @@ export function useStudioChangesSheet() {
 /** The pending-drafts ledger, its count and the refusals kept on its entries. */
 export function useStudioDraftLedger({
   draftScope,
+  holdsPackage,
   publishNonce,
   setDraftNonce,
   locale,
 }: {
   /** The package whose drafts the ledger lists (a read-only base's pair), or `null` on the cross-package leg: the environment's. */
   draftScope: string | null;
+  /** [AC16] The package route holding a shared pair's drafts: only its own are listed (see `routeHoldsPackage`). */
+  holdsPackage: string | null;
   publishNonce: number;
   setDraftNonce: React.Dispatch<React.SetStateAction<number>>;
   locale: SupportedLocale;
@@ -116,7 +119,7 @@ export function useStudioDraftLedger({
     entries: pendingEntries,
     refresh: refreshPending,
     behindSave,
-  } = usePendingDrafts({ packageId: draftScope });
+  } = usePendingDrafts({ packageId: draftScope, holdsPackage });
 
   // A draft save asks for its own read (`onDraftSaved` below, objectui#11787);
   // this one serves the mount and a publish.

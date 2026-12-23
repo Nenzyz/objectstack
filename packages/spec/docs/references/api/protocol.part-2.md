@@ -818,6 +818,7 @@ Install package response
 | **member** | `string` | optional | The bundle member this draft is, for a metadata type whose identity is a pair (today only `email_template`, identified by `(name, locale)`): its discriminator value (`zh-CN`), and the canonical member spelled out (`en-US`). Present on every draft of such a type, so two members of one name are two entries; absent for a type whose identity is its name alone. Pass it back as the by-name doors' `member` selector (`?member=`) to read, publish or discard this draft. |
 | **label** | `string \| Record<string, string> \| null` | ✅ | The draft body's own top-level `label`, as authored: a plain string or an inline locale map (`I18nLabel`), resolved by the reader. `null` when the body declares none, or none this shape admits — never the item name standing in for it. |
 | **packageId** | `string \| null` | ✅ | Package the draft is bound to, `null` for a package-less draft. |
+| **overridesPackage** | `string` | optional | The package the draft declares it overrides (`overrides.package` of its body): for a draft held in an App's customization pair, the member package whose item it edits. Absent when the body declares none. |
 | **updatedAt** | `string \| null` | ✅ | Last-touch timestamp of the draft row (ISO-8601 string), `null` when the row recorded none. |
 | **updatedBy** | `string \| null` | ✅ | Who last touched the draft, `null` when the row recorded none. |
 
@@ -1134,6 +1135,7 @@ The authoring surface of a metadata write. Closed: `copilot` is an AI assistant'
 
 | Property | Type | Required | Description |
 | :--- | :--- | :--- | :--- |
+| **holdsPackage** | `string` | optional | The package route the publish is made from, when the package is an App's shared customization pair: only the drafts that route holds are published, those that declare this package as the one they override (`overrides.package`) or declare none. The others stay pending. Absent: every draft of the package. |
 | **message** | `string` | optional | The author's change note (ADR-0146 D1). The package commit records it, and so does every item history row this publish writes, as `change_note` (read back as each history event's `message`). Absent or empty, those rows record the sentence naming the package instead. |
 | **backfill** | `{ object: string; field: string }[]` | optional | Opt-in: fields this publish adds whose literal `defaultValue` is written into the object's existing rows once the drafts are live, as the signed-in caller. Absent or `[]`, no row is touched. Each entry names an object and a field and nothing else, and names it once. The whole request is refused `400 VALIDATION_ERROR` before anything is published when an entry is malformed, repeated, or names a field that is not new in this publish or declares no literal default; `backfillApplied` in the response reports the rows written per field. |
 

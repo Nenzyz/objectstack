@@ -42,7 +42,7 @@ export type StudioSurfaceFrameProps = Pick<
 > &
   Pick<
     ReturnType<typeof useStudioPackageFacts>,
-    'pkgMissing' | 'pkgEntry' | 'readOnly' | 'draftScope' | 'publishReadOnly' | 'pairId' | 'baseLabel'
+    'pkgMissing' | 'pkgEntry' | 'readOnly' | 'draftScope' | 'holdsPackage' | 'publishReadOnly' | 'pairId' | 'baseLabel'
   > &
   Pick<ReturnType<typeof useStudioSurfaceSave>, 'saveBar' | 'confirmLeavePillar'> &
   Pick<ReturnType<typeof useStudioChangesSheet>, 'changesOpen' | 'setChangesOpen' | 'publishing'> &
@@ -80,6 +80,7 @@ export function StudioSurfaceFrame({
   pkgEntry,
   readOnly,
   draftScope,
+  holdsPackage,
   publishReadOnly,
   pairId,
   baseLabel,
@@ -231,6 +232,7 @@ export function StudioSurfaceFrame({
             onOpenChange={setChangesOpen}
             // objectstack#28562 — a read-only base reviews its pair's drafts.
             packageId={draftScope}
+            holdsPackage={holdsPackage}
             onPublish={publishReadOnly ? undefined : doPublish}
             publishing={publishing}
             posture="review"

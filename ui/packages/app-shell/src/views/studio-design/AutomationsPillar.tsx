@@ -262,7 +262,7 @@ export function AutomationsPillar({
   const customizePair = flowCustomizing && customization ? customization.pairId : null;
   const customizeBaseLabel = customization?.baseLabel ?? railPackageId ?? '';
   // objectstack#30436 — the pair the "saved to" note names.
-  const customizeNotePair = customization ? (customization.pairId ?? pairIdOf(customization.base)) : null;
+  const customizeNotePair = customization ? (customization.pairId ?? customization.intendedPairId ?? pairIdOf(customization.base)) : null;
   const customizeWalled = flowCustomizing && customization?.walled === true;
   const customizeBlock: CustomizeBlock = customizeWalled
     ? 'walled'

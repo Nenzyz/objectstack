@@ -67,6 +67,7 @@ export function useStudioPublishAction({
   packageId,
   pairId,
   draftScope,
+  holdsPackage,
   refreshPending,
   locale,
   heldEdit,
@@ -80,6 +81,8 @@ export function useStudioPublishAction({
   packageId: string | null;
   pairId: string | null;
   draftScope: string | null;
+  /** [AC16] A member route publishes only the drafts it holds (the pair is shared). */
+  holdsPackage: string | null;
   refreshPending: UsePendingDraftsResult['refresh'];
   locale: SupportedLocale;
   heldEdit: string | null;
@@ -151,8 +154,9 @@ export function useStudioPublishAction({
       // unchecked publish is the very call it was before.
       // objectstack#28562 — on a read-only base, its pair's drafts.
       const publishTarget = pairId ?? packageId;
-      const payload = (await (options
-        ? shellClient.publishPackageDrafts(publishTarget, options)
+      const publishOptions = holdsPackage ? { ...options, holdsPackage } : options;
+      const payload = (await (publishOptions
+        ? shellClient.publishPackageDrafts(publishTarget, publishOptions)
         : shellClient.publishPackageDrafts(publishTarget))) as {
         success?: boolean;
         outcome?: string;
@@ -273,6 +277,7 @@ export function useStudioPublishAction({
     packageId,
     pairId,
     draftScope,
+    holdsPackage,
     refreshPending,
     locale,
     heldEdit,

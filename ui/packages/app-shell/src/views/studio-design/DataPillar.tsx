@@ -2055,7 +2055,7 @@ export function DataPillar({
               customization !== null && extOpen !== null && (extOpen.published.size > 0 || extHasDraft || extDirty) ? (
                 <SavedToCustomizationNote
                   baseLabel={customization.baseLabel}
-                  pairId={customization.pairId ?? pairIdOf(customization.base)}
+                  pairId={customization.pairId ?? customization.intendedPairId ?? pairIdOf(customization.base)}
                   testId="data-object-saved-to"
                 />
               ) : undefined

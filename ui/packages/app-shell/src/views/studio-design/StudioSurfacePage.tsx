@@ -33,7 +33,7 @@ export type StudioSurfacePageProps = Pick<
 > &
   Pick<
     ReturnType<typeof useStudioPackageFacts>,
-    'pkgMissing' | 'pkgEntry' | 'pkgWritable' | 'readOnly' | 'draftScope' | 'publishReadOnly' | 'pairId' | 'baseLabel'
+    'pkgMissing' | 'pkgEntry' | 'pkgWritable' | 'readOnly' | 'draftScope' | 'holdsPackage' | 'publishReadOnly' | 'pairId' | 'baseLabel'
   > &
   Pick<ReturnType<typeof useStudioSurfaceSave>, 'setHeldEdit' | 'setPillarDirty' | 'confirmLeavePillar'> &
   Pick<ReturnType<typeof useStudioChangesSheet>, 'publishNonce' | 'publishing' | 'setChangesOpen'> &
@@ -69,6 +69,7 @@ export function StudioSurfacePage({
   pkgWritable,
   readOnly,
   draftScope,
+  holdsPackage,
   publishReadOnly,
   pairId,
   baseLabel,
@@ -173,6 +174,7 @@ export function StudioSurfacePage({
           onOpenChange={() => {}}
           reloadKey={`${publishNonce}:${shownPendingCount ?? ''}`}
           packageId={draftScope}
+          holdsPackage={holdsPackage}
           onPublish={publishReadOnly ? undefined : doPublish}
           publishing={publishing}
           renderEntryNote={renderPublishRefusal}

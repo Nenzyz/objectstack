@@ -988,6 +988,25 @@ describe('a read-only package’s Pending tab says why nothing can be published 
     expect(screen.getByTestId('studio-overview-tab-pending')).not.toHaveAttribute('aria-describedby');
     expect(screen.queryByTestId('studio-overview-pending-readonly')).toBeNull();
   });
+
+  it('[AC16] on a member route the embedded panel is handed the route as `holdsPackage`, as the top bar sheet is, so it lists only the drafts that route holds; CONTROL: a package that is its own scope filters nothing', async () => {
+    listed = [...PACKAGE_LIST.data, PAIR_ROW];
+    drafts = { [PAIR]: [{ type: 'view', name: 'vcrm_account.all' }] };
+    renderAt(`/studio/${INSTALLED}/overview?tab=pending`);
+    await screen.findByTestId('pending-panel-probe', undefined, { timeout: 8000 });
+    await waitFor(() => expect(panels.embedded?.packageId).toBe(PAIR), { timeout: 8000 });
+    expect(panels.embedded?.holdsPackage).toBe(INSTALLED);
+    await waitFor(() => expect(panels.sheet?.holdsPackage).toBe(INSTALLED));
+
+    cleanup();
+    panels.embedded = null;
+    panels.sheet = null;
+    renderAt(`/studio/${OWN}/overview?tab=pending`);
+    await screen.findByTestId('pending-panel-probe', undefined, { timeout: 8000 });
+    const own = panels.embedded as Record<string, unknown> | null;
+    expect(own?.packageId).toBe(OWN);
+    expect(own?.holdsPackage ?? null).toBeNull();
+  });
 });
 
 // ---------------------------------------------------------------------------

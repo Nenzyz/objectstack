@@ -150,6 +150,7 @@ function StudioDesignSurfaceBody({ aiSlot, area }: StudioDesignSurfaceProps): Re
     baseRead,
     pairId,
     draftScope,
+    holdsPackage,
     publishReadOnly,
     customizeWalled,
     ensurePairPackage,
@@ -193,13 +194,14 @@ function StudioDesignSurfaceBody({ aiSlot, area }: StudioDesignSurfaceProps): Re
     publishRefusalFor,
     shownPendingCount,
     pillarPendingDrafts,
-  } = useStudioDraftLedger({ draftScope, publishNonce, setDraftNonce, locale });
+  } = useStudioDraftLedger({ draftScope, holdsPackage, publishNonce, setDraftNonce, locale });
 
   const { openAccessRef, doPublish } = useStudioPublishAction({
     shellClient,
     packageId,
     pairId,
     draftScope,
+    holdsPackage,
     refreshPending,
     locale,
     heldEdit,
@@ -306,6 +308,7 @@ function StudioDesignSurfaceBody({ aiSlot, area }: StudioDesignSurfaceProps): Re
       pkgEntry={pkgEntry}
       readOnly={readOnly}
       draftScope={draftScope}
+      holdsPackage={holdsPackage}
       publishReadOnly={publishReadOnly}
       pairId={pairId}
       baseLabel={baseLabel}
@@ -348,6 +351,7 @@ function StudioDesignSurfaceBody({ aiSlot, area }: StudioDesignSurfaceProps): Re
         pkgWritable={pkgWritable}
         readOnly={readOnly}
         draftScope={draftScope}
+        holdsPackage={holdsPackage}
         publishReadOnly={publishReadOnly}
         pairId={pairId}
         baseLabel={baseLabel}

@@ -22,6 +22,7 @@ import { type StudioAppTarget } from './StudioBackToApp.js';
 import type { StudioBaseCustomization } from './StudioPillarKit.js';
 import { STUDIO_HOME_PILLAR } from './studioInterfacesRetired.js';
 import { STUDIO_METADATA_AREA, isStudioAllPackagesScope } from './metadataArea.js';
+import { routeHoldsPackage } from '../../preview/usePendingDrafts.js';
 import { useMetadataRefreshNonce } from './useMetadataRefreshNonce.js';
 // objectui#11787 — the shared draft autosave, moved to its own module unchanged.
 import {
@@ -30,6 +31,7 @@ import {
   fetchListedPackageManifests,
   fetchPackages,
   listedCustomizationPairOf,
+  customizationPairIdOf,
   listedPackageEntry,
   listedPackageVersion,
   type EnsuredCustomizationPackage,
@@ -59,7 +61,7 @@ export function useStudioSurfaceScope(area: typeof STUDIO_METADATA_AREA | undefi
 }
 
 /** A read-only base's facts off the package list, held with the id they answered for. */
-export type StudioBaseFacts = { for: string; basedOn: string | null; listedPair: string | null };
+export type StudioBaseFacts = { for: string; basedOn: string | null; listedPair: string | null; intendedPair: string | null };
 
 /** What the package list answers about the open package, and its `.custom` pair. */
 export function useStudioPackageFacts(packageId: string | null) {
@@ -95,6 +97,8 @@ export function useStudioPackageFacts(packageId: string | null) {
     for: string;
     basedOn: string | null;
     listedPair: string | null;
+    /** The App's pair id, installed or not: what the ensure door will answer. */
+    intendedPair: string | null;
   } | null>(null);
   React.useEffect(() => {
     // The cross-package leg has no package to look up; its writability is
@@ -121,6 +125,7 @@ export function useStudioPackageFacts(packageId: string | null) {
             for: packageId,
             basedOn: listedPackageVersion(manifests, packageId),
             listedPair: listedCustomizationPairOf(manifests, packageId),
+            intendedPair: customizationPairIdOf(manifests, packageId),
           });
         },
         () => {},
@@ -185,6 +190,8 @@ export function useStudioPackageFacts(packageId: string | null) {
         ? ensuredPair.packageId
         : (baseRead?.listedPair ?? null);
   const draftScope = pairId ?? packageId;
+  // [AC16] The pair is shared by the App's packages: this route lists, and publishes, only the drafts it holds.
+  const holdsPackage = routeHoldsPackage(packageId, draftScope);
   // A read-only base with no pair has nothing of its own to publish.
   const publishReadOnly = readOnly && pairId === null;
   const customizeWalled = useCustomizeDoorWalled();
@@ -205,6 +212,7 @@ export function useStudioPackageFacts(packageId: string | null) {
     baseRead,
     pairId,
     draftScope,
+    holdsPackage,
     publishReadOnly,
     customizeWalled,
     ensurePairPackage,
@@ -254,6 +262,7 @@ export function useStudioBaseCustomization({
             basedOn: baseRead.basedOn,
             walled: customizeWalled,
             pairId,
+            intendedPairId: baseRead.intendedPair,
             ensure: ensurePair,
             ensurePackage: ensurePairPackage,
             marks: baseCustomizations,
