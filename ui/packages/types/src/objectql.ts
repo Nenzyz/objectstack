@@ -2584,6 +2584,7 @@ type ObjectFormSlotKey =
   | 'tabPosition'
   | 'testId'
   | 'title'
+  | 'validationMode'
   | 'visible'
   | 'visibleOn'
   | 'visibleWhen';

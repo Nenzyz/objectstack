@@ -154,7 +154,12 @@
  *     a delta to this number; count the registry. Nothing asserts it against a written
  *     one, so this line is prose and can rot; the pin that cannot is the one
  *     comparing the two halves to each other.
- *   - **51 entries** in `KnownDrift`, **91 keys** across them — 51 / 92 until
+ *   - **51 entries** in `KnownDrift`, **92 keys** across them — 51 / 91 until
+ *     `ObjectFormSchema.onDirtyChange`, the page host's dirty-state hand-off, was
+ *     declared as a runtime slot refused by name on the mirror, so it JOINED the same
+ *     `objectql.zod.ts#ObjectFormSchema` entry: the key total rose by one and the entry
+ *     count did not move. (`stickyActions` and `validationMode` joined that interface
+ *     in the same change and were MIRRORED, so they record nothing here.) It was 51 / 92 until
  *     objectstack#35827 retired `DataTableSchema.onBatchSave` with the staged
  *     edit model: its TS face is `never` now and its mirror arm refuses it as
  *     retired, so it LEFT the `data-display.zod.ts#DataTableSchema` entry: the
@@ -2718,7 +2723,7 @@ interface KnownDrift {
    * "no renderer reads this key" against a read that runs.
    */
   'objectql.zod.ts#ObjectFormSchema':
-    | 'onCancel' | 'onError' | 'onOpenChange' | 'onStepChange' | 'onSuccess';
+    | 'onCancel' | 'onDirtyChange' | 'onError' | 'onOpenChange' | 'onStepChange' | 'onSuccess';
   /**
    * RUNTIME SLOT (objectui#6124 shape, declared by objectui#7804) ×2 — the
    * `objectql.ts` slice again, and the only pair in it whose keys were declared
