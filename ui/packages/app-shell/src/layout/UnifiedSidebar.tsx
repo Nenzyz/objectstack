@@ -96,6 +96,9 @@ import {
 } from './consoleSidebarRail.js';
 import { SidebarWidthHandle } from './SidebarWidthHandle.js';
 import { useWorkspacePreference } from '../utils/workspacePreference.js';
+import { SidebarAppearanceScope } from './sidebarAppearanceScope.js';
+import { DARK_SIDEBAR_SCOPE_CLASS, sidebarAppearanceAttrs, type SidebarAppearance } from './sidebarAppearance.js';
+import { getSidebarScale, isDarkSidebarEnabled } from '../runtime-config.js';
 import { SidebarItemMenu, sidebarItemDesignPath, favoriteDesignPath } from './SidebarItemMenu.js';
 import { SortableFavoriteRows, type FavoriteRowDragProps } from './SortableFavoriteRows.js';
 import {
@@ -301,6 +304,9 @@ export function UnifiedSidebar({
   const { openCommandPalette } = useCommandPalette();
   const paletteMounted = useCommandPaletteProviderMounted();
   const hasCommandPalette = paletteMounted && (!docsPortal || docsPortalSearch);
+  // The operator's sidebar appearance; read per render from the runtime
+  // config, which is in place before first paint.
+  const appearance: SidebarAppearance = { dark: isDarkSidebarEnabled(), scale: getSidebarScale() };
 
   // Swipe-from-left-edge gesture to open sidebar on mobile
   React.useEffect(() => {
@@ -927,8 +933,13 @@ export function UnifiedSidebar({
   return (
     <div
       data-testid="console-sidebar-frame"
-      className={cn(railPanel.frameClassName, dragWidth !== null && SIDEBAR_RESIZING_FRAME)}
+      className={cn(
+        railPanel.frameClassName,
+        dragWidth !== null && SIDEBAR_RESIZING_FRAME,
+        appearance.dark && DARK_SIDEBAR_SCOPE_CLASS,
+      )}
       style={rail.desktop ? ({ '--sidebar-width': `${sidebarWidth}px` } as React.CSSProperties) : undefined}
+      {...sidebarAppearanceAttrs(appearance)}
     >
     <Sidebar
       ref={sidebarRef}
@@ -936,6 +947,7 @@ export function UnifiedSidebar({
       className={cn((!rail.desktop || designMode) && CONSOLE_BELOW_TOP_BAR, railPanel.panelClassName)}
       {...railPanel.panelProps}
     >
+      <SidebarAppearanceScope appearance={appearance} enabled={isMobile}>
       {/* Mobile-only drawer header — the app's glyph and name (objectui#12201
           item 3). On a phone the top bar hides the app pill, so this is the
           one place that says which app the user is in. It replaces the old
@@ -1164,6 +1176,7 @@ export function UnifiedSidebar({
       {railPanel.docked && (
         <SidebarWidthHandle width={sidebarWidth} onPreview={setDragWidth} onCommit={setKeptWidth} />
       )}
+      </SidebarAppearanceScope>
     </Sidebar>
     {/* objectstack#35062 — the window's left edge while the sidebar is
         hidden: resting the pointer on it, or a press, floats the menu. For
